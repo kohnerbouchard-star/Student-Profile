@@ -225,10 +225,6 @@
   gap: var(--admin-space-1);
 }
 
-.admin-crafting-route__primary-copy {
-  inline-size: min(24rem, 31vw);
-}
-
 .admin-crafting-route__primary-copy strong,
 .admin-crafting-route__player,
 .admin-crafting-route__context span,
@@ -307,7 +303,7 @@
 
 .admin-crafting-route__row-actions {
   display: flex;
-  min-inline-size: max-content;
+  min-inline-size: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--admin-space-2);
@@ -428,10 +424,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .admin-crafting-route__primary-copy {
-    inline-size: min(20rem, 55vw);
-  }
-
   .admin-crafting-form__context {
     grid-template-columns: 1fr;
   }
@@ -456,10 +448,6 @@
     gap: var(--admin-space-2);
   }
 
-  .admin-crafting-route__primary-copy {
-    inline-size: min(17rem, 70vw);
-  }
-
   .admin-crafting-route__row-actions,
   .admin-crafting-form__actions {
     min-inline-size: 0;
@@ -471,4 +459,105 @@
     flex: 1 1 100%;
     justify-content: center;
   }
+}
+
+.admin-page-frame:has(.admin-crafting-route) .admin-page-frame__header {
+  flex-wrap: wrap;
+}
+
+.admin-page-frame:has(.admin-crafting-route) .admin-page-frame__actions {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.admin-crafting-route__panel {
+  container: crafting-records / inline-size;
+}
+
+.admin-crafting-route__panel :is(.admin-data-table__scroll, .admin-data-table__table) {
+  min-inline-size: 0;
+  overflow: visible;
+}
+
+.admin-crafting-route__panel .admin-data-table__table { table-layout: fixed; }
+.admin-crafting-route__panel .admin-data-table__heading:first-child { inline-size: 25%; }
+.admin-crafting-route__panel .admin-data-table__record-label { display: none; }
+
+.admin-crafting-route__panel :is(.admin-data-table__heading, .admin-data-table__cell, .admin-data-table__record-value, .admin-data-table__sort, .admin-button, .admin-crafting-route__status),
+.admin-crafting-dialog :is(.admin-dialog__heading-group, .admin-dialog__body, .admin-dialog__footer, .admin-field, .admin-button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.admin-crafting-form__grid,
+.admin-crafting-form__context {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+@container crafting-records (max-width: 66rem) {
+  .admin-crafting-route__panel :is(table, thead, tbody) { display: block; }
+  .admin-crafting-route__panel .admin-data-table__scroll { border: 0; }
+
+  .admin-crafting-route__panel thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .admin-crafting-route__panel .admin-data-table__heading:nth-child(n) {
+    inline-size: auto;
+    padding: var(--admin-space-2);
+  }
+
+  .admin-crafting-route__panel thead th:not(:has(button)) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .admin-crafting-route__panel .admin-data-table__row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    margin-block: var(--admin-space-2);
+    border: 1px solid var(--admin-color-line);
+    border-block-start: 2px solid var(--admin-color-cyan);
+    background: var(--admin-color-surface-2);
+  }
+
+  .admin-crafting-route__panel .admin-data-table__cell {
+    display: grid;
+    align-content: start;
+    gap: var(--admin-space-1);
+    text-align: start;
+  }
+
+  .admin-crafting-route__panel .admin-data-table__cell:is([scope="row"], [data-column="actions"]) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-crafting-route__panel .admin-data-table__record-label {
+    display: block;
+    color: var(--admin-color-text-muted);
+    font-size: var(--admin-text-xs);
+  }
+
+  .admin-crafting-route__row-actions { justify-content: start; }
+}
+
+.admin-confirm-dialog:has(.admin-crafting-supply-review) :is(.admin-confirm-dialog__change, .admin-confirm-dialog__change dd) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-confirm-dialog:has(.admin-crafting-supply-review) :is(.admin-dialog__heading-group, .admin-confirm-dialog__message, .admin-confirm-dialog__changes, .admin-button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }

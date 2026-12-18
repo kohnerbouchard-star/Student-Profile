@@ -66,7 +66,7 @@ async function fixture(t, { residency = false } = {}) {
 test("actual World installer creates, reviews and executes only the owned quote with unchanged payload", async t=>{
  const f=await fixture(t);f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);
  const q=f.flow.getState().quote, html=renderWorldPage(f.runtime,{quote:q,capabilities:f.capabilities});
- assert.match(html,/<small>AUTHORITATIVE QUOTE<\/small>/);
+ assert.match(html,/<dt>Quoted cost<\/dt>/);
  assert.match(html,/Expires/);assert.match(html,/route revision 3/);assert.match(html,/Quoted cost/);assert.match(html,/0\.00/);
  f.submit("travelExecute",{quoteId:"trq_"+"3".repeat(32)});await tick();assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,0);
  f.submit("travelExecute",{quoteId:q.publicQuoteId});await f.until(()=>f.calls.some(c=>c.endpointKey==="travelExecute"));
@@ -98,7 +98,7 @@ for (const outcome of ["committed","failed"]) test(`retired travel execute ${out
    assert.match(f.mount.html,/Departure committed. Refresh World/);
    f.submit("travelQuote",{toLocationId:"loc_finish"});await tick();assert.equal(f.calls.length,2);
    await f.flow.refresh();assert.equal(f.flow.getState().departureStatus,null);assert.equal(f.calls.filter(c=>c.method==="GET").length,1);
- } else {assert.match(f.mount.html,/Departure outcome unconfirmed/);assert.match(f.mount.html,/Recover departure result/);assert.doesNotMatch(f.mount.html,/disabled>Recover departure result/);}
+ } else {assert.match(f.mount.html,/We couldn’t confirm your departure/);assert.match(f.mount.html,/Check departure/);assert.doesNotMatch(f.mount.html,/disabled>Check departure/);}
  if(outcome==="failed"){
    // Canonical PlayerApi, not the display owner, retains the uncertain command key.
    const original=f.calls[1];assert.equal(f.flow.getState().departureStatus,"uncertain");
@@ -145,7 +145,7 @@ test("revoked execute capability preserves uncertainty without dispatch or false
  const f=await fixture(t);f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);const q=f.flow.getState().quote;
  f.holds.push(Promise.reject(Object.assign(new Error("timeout"),{code:"REQUEST_TIMEOUT",status:0})));f.submit("travelExecute",{quoteId:q.publicQuoteId});await f.until(()=>f.flow.getState().departureStatus==="uncertain");
  f.capabilities.actions.travelExecute=false;f.submit("travelExecute",{quoteId:q.publicQuoteId});await tick();
- assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,1);assert.equal(f.flow.getState().departureStatus,"uncertain");assert.match(f.mount.html,/Departure outcome unconfirmed/);assert.doesNotMatch(f.mount.html,/Departure submission is pending/);assert.match(f.mount.html,/disabled>Recover departure result/);
+ assert.equal(f.calls.filter(c=>c.endpointKey==="travelExecute").length,1);assert.equal(f.flow.getState().departureStatus,"uncertain");assert.match(f.mount.html,/We couldn’t confirm your departure/);assert.doesNotMatch(f.mount.html,/Departure submission is pending/);assert.match(f.mount.html,/disabled>Check departure/);
 });
 
 
@@ -164,7 +164,7 @@ test("existing preview onboarding travel contract retains the authoritative quot
  const {quote:reviewed}=await transport.request({endpointKey:"travelQuote",method:"POST",payload:{toLocationId:"loc_valerion_capital_v1",allowedModes:["land"]}});
  assert.equal(reviewTravelQuote(reviewed,runtime).usable,true);
  const html=renderWorldPage(runtime,{quote:reviewed,capabilities:{actions:{travelExecute:true,travelQuote:true}}});
- assert.match(html,/<small>AUTHORITATIVE QUOTE<\/small>/);
+ assert.match(html,/<dt>Quoted cost<\/dt>/);
  assert.match(html,/<h3>Review travel quote<\/h3>/);
  assert.doesNotMatch(html,/disabled>Confirm travel/);
  const {journey}=await transport.request({endpointKey:"travelExecute",method:"POST",payload:{quoteId:reviewed.publicQuoteId}});

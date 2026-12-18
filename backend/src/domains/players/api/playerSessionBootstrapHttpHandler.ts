@@ -9,6 +9,7 @@ import {
 } from "../../../platform/supabase/edgeStaffSession.ts";
 import { sha256Hex } from "../../../platform/supabase/edgeCrypto.ts";
 import { readBalanceNumber } from "../../../platform/supabase/edgeParsing.ts";
+import { readPlayerAttendanceToday } from "../../attendance/index.ts";
 import {
   invalidPlayerSessionResponse,
   readPlayerSessionTokenFromRequest,
@@ -93,11 +94,13 @@ export async function handlePlayerSessionBootstrapRequest(
       readonly revoked_at: string | null;
     } | null;
 
+    const now = (dependencies.now ?? Date.now)();
+    const expires = Date.parse(session?.expires_at ?? "");
     if (
       !session?.id ||
       session.status !== "active" ||
       session.revoked_at !== null ||
-      Date.parse(session.expires_at) <= (dependencies.now ?? Date.now)()
+      !Number.isFinite(expires) || expires <= now
     ) {
       return invalidPlayerSessionResponse();
     }
@@ -158,12 +161,18 @@ export async function handlePlayerSessionBootstrapRequest(
       return invalidPlayerSessionResponse();
     }
 
-    const balancesResponse = await serviceClient
-      .from("account_balances")
-      .select("account_type,balance,currency_code")
-      .eq("game_session_id", session.game_session_id)
-      .eq("player_id", session.player_id)
-      .order("account_type", { ascending: true });
+    const [balancesResponse, attendanceToday] = await Promise.all([
+      serviceClient.from("account_balances")
+        .select("account_type,balance,currency_code")
+        .eq("game_session_id", session.game_session_id)
+        .eq("player_id", session.player_id)
+        .order("account_type", { ascending: true }),
+      readPlayerAttendanceToday(serviceClient, {
+        gameSessionId: session.game_session_id,
+        playerId: session.player_id,
+        now: new Date(now),
+      }),
+    ]);
 
     if (balancesResponse.error) {
       return jsonError(500, {
@@ -270,6 +279,7 @@ export async function handlePlayerSessionBootstrapRequest(
       })),
       attendance: {
         status: "not_configured",
+        today: attendanceToday,
       },
       availableActions: [
         "dashboard.view",

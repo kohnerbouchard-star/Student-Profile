@@ -48,14 +48,16 @@ for (const status of ["initial-loading", "failed", "ready", "empty", "refreshing
     if (status === "empty") { model.isEmpty = true; model.instruments = []; }
     const route = h.MarketRoute({
       state: { status, data: ["initial-loading", "failed"].includes(status) ? null : model, error },
+      className: "Thursday economics lab",
       onRefresh: () => { refreshed += 1; },
     });
     const content = route.options.content;
     assert.equal(content.dataset.adminV2State, status);
     assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status));
     assert.equal(route.options.title, "Market Monitor");
-    assert.match(route.options.description, /read-only/);
-    assert.equal(h.button("refresh").attrs.disabled, status === "refreshing");
+    assert.equal(route.options.eyebrow, "Thursday economics lab");
+    assert.match(route.options.description, /recorded prices, and market activity for this class/);
+    assert.equal(h.button("refresh").attrs.disabled, ["initial-loading", "refreshing"].includes(status));
     await h.button("refresh").dispatch("click");
     assert.equal(refreshed, 1);
     if (status === "initial-loading") assert.equal(content.children[0].kind, "skeleton");
@@ -242,7 +244,7 @@ test("Market safe failure text and no-data branches preserve fail-closed renderi
   const h = createMarketRouteHarness();
   const failed = h.MarketRoute({ state: { status: "failed", error: { userMessage: "40000000-0000-4000-8000-000000000004", retryable: false, retryAfterSeconds: 1.5 } } });
   const error = failed.options.content.children[0];
-  assert.equal(error.options.message, "Authoritative Market data is temporarily unavailable.");
+  assert.equal(error.options.message, "Market data is temporarily unavailable.");
   assert.equal(error.options.retry, null);
   assert.equal(error.options.retryAfterSeconds, null);
   const noData = h.MarketRoute({ state: { status: "ready", data: null } });

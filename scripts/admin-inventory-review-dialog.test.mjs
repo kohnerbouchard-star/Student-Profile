@@ -26,7 +26,7 @@ test("reject requires trimmed reason before invoking review", async () => {
   let calls = 0; const f = fixture({ onReview: async () => { calls++; } }); const dialog = await f.open("reject");
   const note = f.fields.get("note"); note.setValue("  "); await f.form().dispatch("submit");
   assert.equal(calls, 0); assert.equal(note.error, "A rejection reason is required."); assert.equal(note.focused, 1);
-  assert.equal(note.options.required, true); assert.equal(note.control.maxLength, 1000); assert.equal(note.control.rows, 5);
+  assert.equal(note.options.required, true); assert.equal(note.control.maxLength, 1000); assert.equal(note.control.rows, 3);
   assert.equal(dialog.options.closeOnBackdrop, false); assert.equal(dialog.options.initialFocus(), note.control);
 });
 for (const action of ["approve", "reject", "fulfill"]) test(`${action} preserves pending lock, public payload and committed recovery ordering`, async () => {
@@ -36,6 +36,7 @@ for (const action of ["approve", "reject", "fulfill"]) test(`${action} preserves
     onReviewCommitted: (value) => { assert.deepEqual(f.dialogs[0].closes, ["committed"]); events.push(value); } });
   const opener = f.button(action); const dialog = await f.open(action); const note = f.fields.get("note"); note.setValue("  reviewed  ");
   const pending = f.form().dispatch("submit");
+  await f.form().dispatch("submit");
   assert.deepEqual(dialog.opens, [opener]); assert.deepEqual(dialog.busy, [true]); assert.equal(note.control.disabled, true);
   assert.deepEqual(events, [{ rowKey: "public-row", action, note: "reviewed" }]);
   resolve(result); await pending; await Promise.resolve();
@@ -47,7 +48,7 @@ for (const userMessage of ["Server says unavailable", undefined]) test(`failure 
   await f.form().dispatch("submit");
   assert.deepEqual(dialog.busy, [true, false]); assert.equal(note.control.disabled, false); assert.equal(note.getValue(), "Keep me");
   assert.equal(f.status().dataset.tone, "error");
-  assert.equal(f.status().textContent, userMessage || "The inventory redemption action could not be completed.");
+  assert.equal(f.status().textContent, userMessage || "We couldn’t confirm the decision. Check the request before taking another action.");
   assert.deepEqual(dialog.closes, []); await f.form().dispatch("submit"); assert.equal(calls, 2);
 });
 test("cancel and route destruction retain dialog ownership", async () => {

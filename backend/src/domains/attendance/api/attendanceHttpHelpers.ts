@@ -146,6 +146,8 @@ export function readAttendanceDateQuery(
 export interface StaffAttendanceScanRequestBody {
   readonly playerId: string;
   readonly deviceTimezone: string | null;
+  readonly expectedAttendanceDate?: string;
+  readonly recoverOnly?: boolean;
 }
 
 export type AttendanceRewardCurrencyMode = "player_country" | "fixed";
@@ -256,6 +258,19 @@ export async function readStaffAttendanceScanRequestBody(
   return parseStaffAttendanceScanRequestBody(value);
 }
 
+const STAFF_SCAN_CREDENTIAL_FIELDS = [
+  "playerId",
+  "studentCode",
+  "accessCode",
+  "playerCode",
+  "scannedCode",
+  "scanValue",
+  "qrCode",
+  "code",
+  "value",
+  "scan",
+] as const;
+
 export function parseStaffAttendanceScanRequestBody(
   value: unknown,
 ): StaffAttendanceScanRequestBody {
@@ -268,24 +283,41 @@ export function parseStaffAttendanceScanRequestBody(
   }
 
   const payload = normalizedPayload(value);
+  const expectedDay = payload.expectedAttendanceDate;
+  const recoverOnly = payload.recoverOnly;
+  if (recoverOnly !== undefined && typeof recoverOnly !== "boolean") {
+    throw new EdgeActivationError(
+      "invalid_scan_recovery_mode",
+      "The scan recovery mode must be a Boolean value.",
+      400,
+    );
+  }
+  const hasOriginal = Object.hasOwn(payload, "originalPlayerId");
+  const hasScanCredential = STAFF_SCAN_CREDENTIAL_FIELDS.some((field) => Object.hasOwn(payload, field));
+  if ((recoverOnly === true && hasScanCredential) || (recoverOnly !== true && hasOriginal)) {
+    throw new EdgeActivationError(
+      "invalid_scan_recovery_mode",
+      "Choose either a new scan credential or the original credential for recovery.",
+      400,
+    );
+  }
+  if (expectedDay !== undefined &&
+    (typeof expectedDay !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(expectedDay))) {
+    throw new EdgeActivationError(
+      "invalid_attendance_date",
+      "The expected attendance date must use YYYY-MM-DD format.",
+      400,
+    );
+  }
 
   return {
-    playerId: parseRequiredText(
-      firstDefined(payload, [
-        "playerId",
-        "studentCode",
-        "accessCode",
-        "playerCode",
-        "scannedCode",
-        "scanValue",
-        "qrCode",
-        "code",
-        "value",
-        "scan",
-      ]),
-      "playerId",
-      "Player ID is required.",
-    ),
+    ...(typeof expectedDay === "string"
+      ? { expectedAttendanceDate: readAttendanceDateQuery(expectedDay, "UTC") }
+      : {}),
+    ...(recoverOnly === true ? { recoverOnly } : {}),
+    playerId: recoverOnly === true
+      ? parseRequiredText(payload.originalPlayerId, "originalPlayerId", "The original Player ID is required.")
+      : parseRequiredText(firstDefined(payload, STAFF_SCAN_CREDENTIAL_FIELDS), "playerId", "Player ID is required."),
     deviceTimezone: parseOptionalText(
       firstDefined(payload, ["deviceTimezone", "timezone", "timeZone"]),
     ),

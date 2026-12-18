@@ -256,11 +256,12 @@ export function createWorldManagementController({
     });
   }
 
-  function render() {
+  function render({ className } = {}) {
     if (destroyed) throw new Error("World Management controller has been destroyed.");
     currentView?.destroy?.();
     currentView = WorldManagementRoute({
       state,
+      className,
       onRefresh: load,
       onCampaignAction: controlCampaign,
       onRecoverEffect: recoverEffect,

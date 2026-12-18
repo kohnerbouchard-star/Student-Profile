@@ -1,4 +1,99 @@
-/* C4 Business treasury and funded procurement additions to the accepted Player Terminal. */
+/* Player Business treasury, funded procurement, and production. */
+.player-terminal-business-production-card {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.player-terminal-business-production-card > div {
+  display: grid;
+  gap: var(--player-space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-business-production-card > .player-terminal-status-pill {
+  grid-area: 1 / 2;
+}
+
+.player-terminal-business-production-card > :is(dl, form) {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.player-terminal-business-production-card > dl > div {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-business-production-card > .player-terminal-business-production-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.player-terminal-business-production-form > label {
+  min-inline-size: 0;
+}
+
+.player-terminal-business-production-form > button {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.player-terminal-business-production-form > button > span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-business-production {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  container: business-production / inline-size;
+}
+
+.player-terminal-business-production :is(.player-terminal-business-production-records, .player-terminal-business-production-intents) {
+  display: grid;
+  gap: var(--player-space-2);
+  min-inline-size: 0;
+}
+
+.player-terminal-business-production-workspace {
+  display: grid;
+  align-items: start;
+  gap: var(--player-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+}
+
+.player-terminal-business-production-workspace > details { min-inline-size: 0; }
+.player-terminal-business-production-card > div > strong { font-size: 1rem; }
+.player-terminal-business-production-card :is(p, dt, dd, label) { font-size: .875rem; }
+.player-terminal-business-production-card > dl { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+
+.player-terminal-business-production-card label > :is(input, select) {
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.player-terminal-business-production-card :is(button, a) {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.player-terminal-business-production-form > p { grid-column: 1 / -1; }
+
+@container business-production (max-width: 28rem) {
+  .player-terminal-business-production-card,
+  .player-terminal-business-production-card > .player-terminal-business-production-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .player-terminal-business-production-card > .player-terminal-status-pill {
+    grid-area: auto;
+    justify-self: start;
+  }
+}
+
 .player-terminal-business-treasury,
 .player-terminal-business-procurement {
   min-width: 0;

@@ -39,6 +39,6 @@ test("empty successful holdings are distinguished from empty unavailable holding
 test("unavailable nonempty holdings retain values with last-loaded warnings", () => {
   const html = render([position], "unavailable");
   assert.ok(html.includes("LAST LOADED POSITIONS"));
-  assert.ok(html.includes("1 last loaded holdings"));
+  assert.ok(html.includes("1 last loaded holding"));
   assert.ok(html.includes("+10.00%"));
 });

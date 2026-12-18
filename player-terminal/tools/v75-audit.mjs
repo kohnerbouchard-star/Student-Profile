@@ -7,10 +7,12 @@ const required = [
   "src/api/capabilities.js", "src/api/payload-normalizer.js", "src/api/player-api.js", "src/api/request-context.js",
   "src/api/resource-plan.js", "src/api/response-normalizer.js", "src/data/empty-read-models.js",
   "css/player-terminal-tokens.css", "css/player-terminal-foundation.css", "css/routes/player-terminal-dashboard.css",
+  "css/routes/player-terminal-country-map.css", "src/components/world-country-map.js",
   "css/player-terminal-interior-v2.css", "css/player-terminal-finance-v2.css", "css/player-terminal-communications-v2.css",
   "css/player-terminal-economy-items-v2.css", "css/player-terminal-operations-v2.css", "css/player-terminal-world-v2.css",
   "tests/player-terminal-css-foundation.mjs", "tests/player-terminal-map-protection.mjs", "tests/player-terminal-dashboard-refresh.mjs",
-  "tests/player-v2-legacy-retirement.mjs", "tests/browser/player-dashboard-refresh.spec.mjs", "tests/v75-hardening.mjs"
+  "tests/player-v2-legacy-retirement.mjs", "tests/browser/player-dashboard-refresh.spec.mjs",
+  "tests/browser/player-country-map-viewport.spec.mjs", "tests/v75-hardening.mjs"
 ];
 for (const file of required) await access(path.join(root, file));
 const packageJson = JSON.parse(await readFile(path.join(root, "package.json"), "utf8"));
@@ -51,20 +53,24 @@ const indexSource = await readFile(path.join(root, "index.html"), "utf8");
 for (const legacy of ["player-terminal-base.css", "player-terminal.css", "player-terminal-ux.css", "player-terminal-polish.css", "player-terminal-normalization.css", "player-terminal-shell-compat.css", "player-terminal-route-compat.css"]) {
   if (indexSource.includes(legacy)) throw new Error(`Retired Player visual layer is active: ${legacy}`);
 }
-const [tokensCss, foundationCss, dashboardCss, auditSource] = await Promise.all([
+const [tokensCss, foundationCss, dashboardCss, countryMapCss, auditSource] = await Promise.all([
   readFile(path.join(root, "css/player-terminal-tokens.css"), "utf8"),
   readFile(path.join(root, "css/player-terminal-foundation.css"), "utf8"),
   readFile(path.join(root, "css/routes/player-terminal-dashboard.css"), "utf8"),
+  readFile(path.join(root, "css/routes/player-terminal-country-map.css"), "utf8"),
   readFile(path.join(root, "tools/audit.mjs"), "utf8")
 ]);
-if (/!important\b/.test(tokensCss) || /!important\b/.test(foundationCss) || /!important\b/.test(dashboardCss)) throw new Error("Source-owned Player token/foundation/Dashboard CSS introduced !important debt.");
+if ([tokensCss, foundationCss, dashboardCss, countryMapCss].some((source) => /!important\b/.test(source))) throw new Error("Source-owned Player token, foundation, Dashboard or country map CSS introduced !important debt.");
 if (/lockedHashes|createHash\s*\(/.test(auditSource)) throw new Error("The retired visual hash lock returned.");
 if (/player-terminal-(?:command-map|world-map|country-|map-)/.test(foundationCss)) throw new Error("The shell foundation crossed into protected map ownership.");
-if (/\.player-terminal-(?:shell|left-menu|nav-item|app-topbar)/.test(dashboardCss)) throw new Error("The Dashboard route owner crossed into shell ownership.");
-for (const marker of [".player-terminal-country-overlay", ".player-terminal-map-hud", ".player-terminal-map-footer", ".player-terminal-country-modal"]) {
+if (/\.player-terminal-(?:shell|left-menu|nav-item|app-topbar)/.test(dashboardCss + countryMapCss)) throw new Error("The Dashboard or country map owner crossed into shell ownership.");
+for (const marker of [".player-terminal-map-hud", ".player-terminal-map-footer", ".player-terminal-country-modal"]) {
   if (!dashboardCss.includes(marker)) throw new Error(`Dashboard route ownership is incomplete: ${marker}`);
 }
-if ((await stat(path.join(root, "css/player-terminal-tokens.css"))).size > 8_000 || (await stat(path.join(root, "css/player-terminal-foundation.css"))).size > 24_000 || (await stat(path.join(root, "css/routes/player-terminal-dashboard.css"))).size > 36_000) {
+for (const marker of [".player-terminal-country-overlay", ".player-terminal-country-hit", ".player-terminal-world-map-viewport"]) {
+  if (!countryMapCss.includes(marker)) throw new Error(`Country map ownership is incomplete: ${marker}`);
+}
+if ((await stat(path.join(root, "css/player-terminal-tokens.css"))).size > 8_000 || (await stat(path.join(root, "css/player-terminal-foundation.css"))).size > 24_000 || (await stat(path.join(root, "css/routes/player-terminal-dashboard.css"))).size > 36_000 || (await stat(path.join(root, "css/routes/player-terminal-country-map.css"))).size > 8_000) {
   throw new Error("Player refresh CSS exceeded a bounded ownership budget.");
 }
 console.log(`v7.5 audit passed: ${required.length} hardening and V2 ownership artifacts verified with the legacy visual cascade disabled.`);

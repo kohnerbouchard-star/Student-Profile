@@ -1,14 +1,33 @@
+import { renderMessageSearch, renderSearchConversation } from "../features/messages/message-search-view.js";
 import { escapeHtml } from "../core/format.js";
 import { icon } from "../components/icons.js";
 import { renderEmptyState, renderStatusPill } from "../components/ui.js";
 
 const PUBLIC_THREAD_ID = /^thr_[0-9a-f]{32}$/;
 
+const messageTimeFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  second: "2-digit",
+  timeZoneName: "short",
+});
+
+function renderMessageTime(value) {
+  const timestamp = typeof value === "string" && /T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(value)
+    ? Date.parse(value) : NaN;
+  return Number.isFinite(timestamp)
+    ? `<time datetime="${escapeHtml(value)}">${escapeHtml(messageTimeFormat.format(timestamp))}</time>`
+    : escapeHtml(value);
+}
+
 function conversationButton(thread, selected) {
   const unread = Number(thread.unread || 0) > 0 && PUBLIC_THREAD_ID.test(String(thread.id || ""));
   const unreadAttribute = unread ? ' data-player-message-unread="true"' : "";
   const unreadLabel = unread ? " unread" : "";
-  return `<button class="player-terminal-thread-row${selected ? " active" : ""}" type="button" data-player-message-thread="${escapeHtml(thread.id)}"${unreadAttribute}${selected ? ' aria-current="true"' : ""} aria-label="Open${unreadLabel} conversation with ${escapeHtml(thread.title)}"><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.preview)}</small><em>${escapeHtml(thread.time)}</em></div>${thread.unread ? `<i>${escapeHtml(thread.unread)}</i>` : ""}</button>`;
+  return `<button class="player-terminal-thread-row${selected ? " active" : ""}" type="button" data-player-message-thread="${escapeHtml(thread.id)}"${unreadAttribute}${selected ? ' aria-current="true"' : ""} aria-label="Open${unreadLabel} conversation with ${escapeHtml(thread.title)}"><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><strong>${escapeHtml(thread.title)}</strong><small>${escapeHtml(thread.preview)}</small><em>${renderMessageTime(thread.time)}</em></div>${thread.unread ? `<i>${escapeHtml(thread.unread)}</i>` : ""}</button>`;
 }
 
 function conversationRow(thread, selected) {
@@ -25,7 +44,7 @@ function isWritableThread(thread) {
 
 function composer(thread) {
   if (!isWritableThread(thread)) {
-    return `<div class="player-terminal-message-compose" role="status"><small>This conversation does not accept Player replies.</small></div>`;
+    return `<div class="player-terminal-message-compose" role="status"><small>You can read this conversation, but you can’t reply.</small></div>`;
   }
   return `<form class="player-terminal-message-compose" data-player-form="message-send" data-endpoint="messageSend" data-thread-id="${escapeHtml(thread.id)}">
     <label><span>MESSAGE</span><textarea name="body" rows="3" maxlength="1000" required placeholder="Write a message…"></textarea></label>
@@ -35,16 +54,17 @@ function composer(thread) {
 
 function createThreadPanel() {
   return `<details class="player-terminal-disclosure player-terminal-message-create">
-    <summary><span>${icon("messages")}</span><div><strong>Start a Player thread</strong><small>Message an accepted friend</small></div>${icon("chevronRight")}</summary>
+    <summary><span>${icon("messages")}</span><div><strong>Message a friend</strong><small>Message an accepted friend</small></div>${icon("chevronRight")}</summary>
     <form data-player-form="message-thread-create" data-endpoint="messageThreadCreate">
       <label>RECIPIENT<select name="recipientPlayerId" data-player-friend-recipient required disabled>
         <option value="">Load your friends</option>
       </select></label>
+      <p role="status" data-player-friend-compose-status hidden>New conversations aren’t available right now. You can still read your conversations.</p>
       <button class="player-terminal-secondary-button" type="button" data-player-friends-load>Load friends</button>
       <label>THREAD TITLE<input name="title" maxlength="160" required placeholder="Conversation title"></label>
       <label>FIRST MESSAGE<textarea name="body" rows="4" maxlength="1000" required placeholder="Write the first message…"></textarea></label>
-      <p>Player UUIDs and attachments are never accepted. Administrators may moderate or retain this thread under the game policy.</p>
-      <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Create thread</button>
+      <p>Plain text and links only. Class staff can review messages.</p>
+      <button class="player-terminal-secondary-button" type="submit" data-player-friend-create disabled>${icon("send")} Send message</button>
     </form>
   </details>`;
 }
@@ -64,33 +84,41 @@ function friendsPanel() {
   </details>`;
 }
 
+function renderConversation(thread, fromSearch = false) {
+  const titleId = fromSearch ? "player-message-search-detail-title" : "player-message-conversation-title";
+  return `<section class="player-terminal-panel player-terminal-message-thread">
+    <header class="player-terminal-message-thread-head">
+      <div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span>
+        <div><small>${escapeHtml(thread.type)}</small><h3 id="${titleId}" tabindex="-1">${escapeHtml(thread.title)}</h3><span>${escapeHtml(thread.members)}</span></div>
+      </div>
+      ${renderStatusPill(fromSearch || !isWritableThread(thread) ? "Read-only" : "Open", fromSearch || !isWritableThread(thread) ? "cyan" : "green")}
+    </header>
+    <div class="player-terminal-message-log" role="region" aria-label="Conversation history" tabindex="0">
+      ${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${renderMessageTime(message.time)}</small></header><p>${escapeHtml(message.body)}</p>${message.moderated === true ? "<small>Moderated</small>" : ""}</div></article>`).join("")}
+    </div>
+    ${fromSearch ? "" : composer(thread)}
+  </section>`;
+}
+
 export function renderMessagesPage(data, ui) {
   const messages = data.messages || { unread: 0, threads: [] };
   const threads = Array.isArray(messages.threads) ? messages.threads : [];
   const thread = threads.find((item) => item.id === ui.messageThreadId) || threads[0];
-  const heading = `<div class="player-terminal-page-heading"><div><small>PLAYER COMMUNICATIONS</small><h2>Messages</h2><p>Auditable Player, Contract, system, and administrator communication.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${Number(messages.unread || 0)} UNREAD`, messages.unread ? "amber" : "green")}</div></div>`;
-  if (!thread) {
-    return `<section class="player-terminal-page player-terminal-messages-page">
-      ${heading}
-      ${friendsPanel()}
-      ${createThreadPanel()}
-      <section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Start a same-game Player thread or wait for a Contract, system, or administrator message.", iconName: "messages" })}</section>
-    </section>`;
-  }
+  const detail = ui.messageSearch?.detail;
+  const heading = `<div class="player-terminal-page-heading"><div><h2>Messages</h2><p>Read conversations and class updates.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${Number(messages.unread || 0)} UNREAD`, messages.unread ? "amber" : "green")}</div></div>`;
+  const inbox = threads.length ? `<section class="player-terminal-panel player-terminal-thread-list" aria-label="Inbox">
+    <header class="player-terminal-panel-header"><div><span>Conversations</span><strong>${threads.length} ${threads.length === 1 ? "conversation" : "conversations"}</strong></div></header>
+    <div>${threads.map((item) => conversationRow(item, !detail && item.id === thread?.id)).join("")}</div>
+  </section>` : "";
+  const selected = detail
+    ? renderSearchConversation(detail, detail.thread ? renderConversation(detail.thread, true) : "")
+    : thread ? renderConversation(thread) : "";
   return `<section class="player-terminal-page player-terminal-messages-page">
     ${heading}
     ${friendsPanel()}
     ${createThreadPanel()}
-    <div class="player-terminal-messages-layout">
-      <section class="player-terminal-panel player-terminal-thread-list">
-        <header class="player-terminal-panel-header"><div><span>CONVERSATIONS</span><strong>${escapeHtml(threads.length)} threads</strong></div></header>
-        <div>${threads.map((item) => conversationRow(item, item.id === thread.id)).join("")}</div>
-      </section>
-      <section class="player-terminal-panel player-terminal-message-thread">
-        <header class="player-terminal-message-thread-head"><div><span class="player-terminal-thread-avatar is-${escapeHtml(thread.tone)}">${escapeHtml(thread.initials)}</span><div><small>${escapeHtml(thread.type)}</small><strong>${escapeHtml(thread.title)}</strong><span>${escapeHtml(thread.members)} · ${escapeHtml(thread.status)}</span></div></div>${renderStatusPill(thread.status, thread.status === "Online" ? "green" : "cyan")}</header>
-        <div class="player-terminal-message-log">${thread.messages.map((message) => `<article class="${message.self ? "is-self" : ""}"><span>${escapeHtml(message.initials)}</span><div><header><strong>${escapeHtml(message.sender)}</strong><small>${escapeHtml(message.time)}</small></header><p>${escapeHtml(message.body)}</p></div></article>`).join("")}</div>
-        ${composer(thread)}
-      </section>
-    </div>
+    ${renderMessageSearch(ui.messageSearch)}
+    ${inbox || selected ? `<div class="player-terminal-messages-layout">${inbox}${selected}</div>`
+      : `<section class="player-terminal-panel">${renderEmptyState({ title: "No conversations yet", detail: "Your conversations and class updates will appear here.", iconName: "messages" })}</section>`}
   </section>`;
 }

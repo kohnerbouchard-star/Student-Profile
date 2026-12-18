@@ -33,7 +33,7 @@ const defaultMarketNews = {
 };
 const defaultWorldNews = {
   ...defaultMarketNews, category: "World", title: "World update",
-  effects: ["Magnitude 0.00", "Confidence 0%"], tick: {}, source: ""
+  severity: "", tick: {}, source: ""
 };
 function unchangedSiblings(before, after, changed) {
   assert.notStrictEqual(after, before);
@@ -129,7 +129,7 @@ test("World News projects all fields, normalized case and unbounded impact text"
   assert.deepEqual(result.news, {
     categories: ["All", "Macro POLICY News"], selectedId: "news", items: [{
       id: "news", category: "Macro POLICY News", time: "Current", title: "Headline", summary: "Explanation", analysis: "Explanation",
-      severity: "High", tone: "warn", effects: ["Magnitude -0.75", "Confidence 124%", "Volatility 0.00", "Volume 0.00"],
+      severity: "High", tone: "warn", effects: ["Magnitude -0.75", "Confidence 124%"],
       countryIds: ["ab"], assetIds: [], tick, source: "source"
     }]
   });
@@ -137,19 +137,19 @@ test("World News projects all fields, normalized case and unbounded impact text"
   assert.notStrictEqual(result.news.items[0], item);
   assert.notStrictEqual(result.news.items[0].effects, item.impact);
   assert.deepEqual(worldRead([{}]).news.items[0], defaultWorldNews);
-  assert.deepEqual(worldRead([{ impact: { volatility: null, volume: undefined, confidence: -0.125 } }]).news.items[0].effects, ["Magnitude 0.00", "Confidence -12%"]);
+  assert.deepEqual(worldRead([{ impact: { volatility: null, volume: undefined, confidence: -0.125 } }]).news.items[0].effects, ["Confidence -12%"]);
 });
 
 test("World News severity thresholds, numeric coercion and sentiment defaults stay exact", () => {
   for (const [magnitude, severity, formatted] of [
     [-0.75, "High", "-0.75"], [0.75, "High", "0.75"], [0.749, "Medium", "0.75"],
     [-0.25, "Medium", "-0.25"], [0.25, "Medium", "0.25"], [0.249, "Low", "0.25"],
-    ["0.8", "High", "0.80"], [true, "High", "1.00"], [[0.5], "Medium", "0.50"],
-    [null, "Low", "0.00"], ["", "Low", "0.00"], ["bad", "Low", "0.00"], [Infinity, "Low", "0.00"]
+    ["0.8", "High", "0.80"], [0, "Low", "0.00"], [true, "", null], [[0.5], "", null],
+    [null, "", null], ["", "", null], ["bad", "", null], [Infinity, "", null]
   ]) {
     const result = worldRead([{ impact: { magnitude } }]).news.items[0];
     assert.equal(result.severity, severity, String(magnitude));
-    assert.equal(result.effects[0], `Magnitude ${formatted}`);
+    assert.deepEqual(result.effects, formatted === null ? [] : [`Magnitude ${formatted}`]);
   }
   for (const [sentiment, tone] of [[" POSITIVE ", "good"], ["Negative", "warn"], ["mIxEd", "purple"], ["other", "cyan"], [true, "cyan"], [null, "cyan"]]) {
     assert.equal(worldRead([{ sentiment }]).news.items[0].tone, tone);
@@ -369,7 +369,7 @@ test("malformed rows and unsupported coercions preserve exact existing TypeError
   typeError(() => mergeTerminalRead({}, "news", {}), "Cannot read properties of undefined (reading 'assets')");
   typeError(() => mergeTerminalRead({}, "countries", {}), "Cannot read properties of undefined (reading 'assets')");
   typeError(() => countryRead([{ economy: { realGdpIndex: Symbol("number") } }]), "Cannot convert a Symbol value to a number");
-  typeError(() => worldRead([{ impact: { magnitude: Symbol("number") } }]), "Cannot convert a Symbol value to a number");
+  assert.deepEqual(worldRead([{ impact: { magnitude: Symbol("number") } }]).news.items[0].effects, []);
   typeError(() => worldRead([{ createdAt: Symbol("date") }]), "Cannot convert a Symbol value to a string");
   typeError(() => marketBootstrap([{ createdAt: Symbol("date") }]), "Cannot convert a Symbol value to a string");
 });

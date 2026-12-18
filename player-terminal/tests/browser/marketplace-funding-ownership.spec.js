@@ -86,6 +86,19 @@ test("lost committed response remains explicitly retryable after expiry and fres
   await page.evaluate(() => window.marketplaceHarness.resolveQuote());
   const confirm = page.getByRole("button", { name: "Confirm quoted purchase" });
   await expect(confirm).toBeFocused();
+  const review = page.locator("[data-player-marketplace-funding-quote]");
+  await expect(review.getByText("1.9126", { exact: true })).toBeVisible();
+  await expect(review.getByText("1.98", { exact: true })).toBeVisible();
+  await expect(review.getByText("ECO 8.12", { exact: true })).toBeVisible();
+  await expect(review.getByText("1%", { exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    const h = window.marketplaceHarness;
+    h.state.data.bankingFx.balances = h.state.data.bankingFx.balances.map((account) => ({ ...account, availableAmount: 95 }));
+    h.notify();
+  });
+  await expect(review.getByText("ECO 8.12", { exact: true })).toBeVisible();
+  await expect(review.getByText("1.9126", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => window.marketplaceHarness.calls.length)).toBe(1);
   await confirm.click();
   const retry = page.getByRole("button", { name: "Retry confirmed purchase" });
   await expect(retry).toBeEnabled();

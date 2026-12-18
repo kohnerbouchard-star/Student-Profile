@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createId, setText } from "../../admin/v2/src/components/dom.js";
+import * as dateTime from "../../admin/v2/src/core/date-time.js";
 import * as dataState from "../../admin/v2/src/core/data-state.js";
 import * as errorEnvelope from "../../admin/v2/src/core/error-envelope.js";
 import * as readModel from "../../admin/v2/src/routes/attendance/AttendanceReadModel.js";
@@ -26,6 +27,7 @@ export function createAttendanceRouteHarness({
       addEventListener(type, callback) { this.listeners[type] = callback; },
       async dispatch(type, extra = {}) { return this.listeners[type]?.({ currentTarget: this, preventDefault() {}, ...extra }); },
       focus(options) { this.focuses.push(options); },
+      getBoundingClientRect() { return { top: 0, bottom: 40 }; },
       querySelector(selector) {
         if (selector !== "#adminAttendanceScannerInput:not(:disabled)") throw new Error(`Unexpected selector ${selector}`);
         const find = (item) => item?.id === "adminAttendanceScannerInput" && !item.disabled ? item : (item?.children || []).map(find).find(Boolean);
@@ -67,11 +69,12 @@ export function createAttendanceRouteHarness({
   const directory = path.resolve(rootDirectory, "admin/v2/src/routes/attendance");
   const componentsDirectory = path.resolve(directory, "../../components");
   const actionButtonFile = path.join(componentsDirectory, "AdminActionButton.js");
-  const document = { createTextNode: (text) => ({ textContent: String(text) }) };
+  const document = { documentElement: { clientHeight: 100 }, createTextNode: (text) => ({ textContent: String(text) }) };
   const seams = new Map([
     [path.join(componentsDirectory, "index.js"), components],
     [path.join(componentsDirectory, "dom.js"), { createElement, createId, setText }],
     [path.join(componentsDirectory, "AdminIcon.js"), { AdminIcon: components.AdminIcon }],
+    [path.resolve(directory, "../../core/date-time.js"), dateTime],
     [path.resolve(directory, "../../core/data-state.js"), dataStateModule],
     [path.resolve(directory, "../../core/error-envelope.js"), errorEnvelopeModule],
     [path.resolve(directory, "AttendanceReadModel.js"), readModelModule],

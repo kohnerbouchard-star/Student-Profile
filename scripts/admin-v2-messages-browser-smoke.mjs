@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright";
+import {
+  ADMIN_V2_FIXTURE_CSRF,
+  ADMIN_V2_FIXTURE_GAME_ID,
+  ADMIN_V2_FIXTURE_LONG_GAME_NAME,
+  createAdminV2FixtureSession,
+  startAdminV2FixtureServer,
+} from "./admin-v2-browser-fixture-server.mjs";
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(SCRIPT_DIRECTORY, "..");
@@ -239,11 +247,11 @@ async function verifyReadyViewport(browser, server, viewport) {
   await assertNoHorizontalOverflow(page, `${viewport.width}x${viewport.height}`);
 
   const policyPanel = page.locator(".admin-messages-route__policy");
-  const retentionScope = /default expiry for new Player-created conversations in this game/;
+  const retentionScope = /default expiry for new player-created conversations in this class/;
   await policyPanel.locator("summary").click();
   assert.match(await policyPanel.textContent(), retentionScope);
   await page.getByRole("button", { name: "Load policy", exact: true }).click();
-  await policyPanel.getByText("Current game policy loaded.", { exact: true }).waitFor();
+  await policyPanel.getByText("Class policy loaded.", { exact: true }).waitFor();
   // AdminField includes its required indicator in the accessible label.
   const retention = page.getByRole("spinbutton", { name: /^Default retention for new Player conversations \(days\)\s*Required$/i });
   assert.equal(await retention.getAttribute("required"), "");
@@ -288,17 +296,170 @@ async function verifyState(browser, server, scenario, expectedText) {
   await context.close();
 }
 
+const MOUNTED_WIDTHS = [360, 390, 768, 1440];
+const LONG_TITLE = `Class economics discussion ${"에너지시장재생가능장기공급".repeat(8)}`;
+
+async function verifyMountedReview(browser, fixture, width, textScale) {
+  const context = await browser.newContext({
+    viewport: { width, height: width >= 768 ? 960 : 844 },
+    colorScheme: "dark",
+    reducedMotion: "reduce",
+  });
+  try {
+    await context.addCookies([
+      { name: "admin-v2-scenario", value: "ready", url: fixture.origin },
+      { name: "admin-v2-run", value: randomUUID(), url: fixture.origin },
+    ]);
+    await context.addInitScript((session) => {
+      sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
+      localStorage.setItem("econovaria.device.v1", "a0000000-0000-4000-8000-00000000000a");
+    }, createAdminV2FixtureSession("ready"));
+
+    const page = await context.newPage();
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", (message) => { if (message.type() === "error") errors.push(message.text()); });
+    if (textScale === 200) {
+      await page.route("**/admin/v2/styles/routes/messages.css", async (route) => {
+        const response = await route.fetch();
+        await route.fulfill({ response, body: `${await response.text()}\nhtml { font-size: 200%; }` });
+      });
+    }
+    const writes = [];
+    let hidden = false;
+    let reason = "";
+    const base = `/functions/v1/web-session-api/proxy/games/${ADMIN_V2_FIXTURE_GAME_ID}/messages`;
+    await page.route(`**${base}**`, async (route) => {
+      const request = route.request();
+      const url = new URL(request.url());
+      let data;
+      if (url.pathname === `${base}/threads/${PUBLIC_THREAD_ID}/messages/${PUBLIC_MESSAGE_ID}/hide`) {
+        assert.equal(request.method(), "POST");
+        const headers = await request.allHeaders();
+        assert.equal(headers["x-econovaria-csrf-token"], ADMIN_V2_FIXTURE_CSRF);
+        const body = request.postDataJSON();
+        assert.equal(body.idempotencyKey, headers["idempotency-key"]);
+        assert.match(body.idempotencyKey, /^admin\.messages\.message\.hide\./);
+        writes.push(body);
+        reason = body.reason;
+        hidden = true;
+        data = { outcome: "applied" };
+      } else if (url.pathname === `${base}/policy`) {
+        assert.equal(request.method(), "GET");
+        data = { policy: { playerThreadsEnabled: true, defaultRetentionDays: 365, maxParticipants: 2, attachmentsEnabled: false } };
+      } else {
+        assert.equal(request.method(), "GET");
+        assert.equal(url.pathname, base);
+        assert.equal(url.searchParams.get("status"), "all");
+        const q = url.searchParams.get("q");
+        const threads = q && q !== "economics" ? [] : [{
+          id: PUBLIC_THREAD_ID,
+          type: "player",
+          title: LONG_TITLE,
+          status: "active",
+          participants: [{ displayName: "Jordan Lee", rosterLabel: "Economics" }],
+          messages: [{
+            id: PUBLIC_MESSAGE_ID, senderName: "Jordan Lee", senderType: "player",
+            body: `Market notes ${"한글경제연구".repeat(30)}`,
+            createdAt: "2026-08-07T07:15:00.000Z", hidden, hiddenReason: reason,
+          }],
+        }];
+        data = { threads, pagination: { limit: 25, offset: 0, returned: threads.length, hasMore: false } };
+      }
+      await route.fulfill({ json: { data, error: null, meta: { requestId: "messages-layout-fixture" } } });
+    });
+
+    await page.goto(`${fixture.origin}/admin/v2.html?game=${ADMIN_V2_FIXTURE_GAME_ID}#messages`, { waitUntil: "domcontentloaded" });
+    const route = page.locator(".admin-messages-route");
+    await route.locator(".admin-messages-route__thread h2").waitFor();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), `${16 * textScale / 100}px`);
+    assert.equal(await page.locator(".admin-page-frame__eyebrow").textContent(), ADMIN_V2_FIXTURE_LONG_GAME_NAME);
+    assert.equal(await route.getByRole("button", { name: /send message|compose/i }).count(), 0);
+    const policy = route.locator(".admin-messages-route__policy");
+    const policyToggle = policy.locator("summary");
+    await policyToggle.press("Enter");
+    await policy.getByRole("button", { name: "Load policy" }).click();
+    await policy.getByText("Class policy loaded.").waitFor();
+    assert.equal(await policy.locator("form").evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true);
+    await assertNoHorizontalOverflow(page, `policy ${width}px at ${textScale}%`);
+    if (width === 390 && textScale === 100) {
+      await policy.screenshot({ path: path.join(EVIDENCE_DIRECTORY, "mounted-policy-390.png"), animations: "disabled" });
+    }
+    await policyToggle.press("Enter");
+
+    const search = route.getByRole("searchbox", { name: "Search messages" });
+    await search.fill("economics");
+    await Promise.all([
+      page.waitForResponse((response) => new URL(response.url()).searchParams.get("q") === "economics"),
+      search.press("Enter"),
+    ]);
+    await route.locator(".admin-messages-route__thread h2").waitFor();
+    await route.getByText("Refreshing conversations…").waitFor({ state: "detached" });
+    assert.equal(await search.evaluate((node) => node === document.activeElement), true);
+
+    const review = route.locator(".admin-messages-route__messages > summary");
+    await review.focus();
+    await review.press("Enter");
+    const hide = route.getByRole("button", { name: "Hide message", exact: true });
+    await hide.waitFor();
+    await hide.focus();
+    await assertNoHorizontalOverflow(page, `${width}px at ${textScale}%`);
+    const overflowing = await route.locator("form, .admin-messages-route__controls, article, nav").evaluateAll((nodes) =>
+      nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
+    assert.deepEqual(overflowing, []);
+    if (textScale === 100 && [390, 1440].includes(width)) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, `mounted-conversation-${width}.png`) });
+    }
+
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("alertdialog", { name: "Confirm moderation action" });
+    await dialog.waitFor();
+    assert.match(await dialog.innerText(), /Jordan Lee in “Class economics discussion/);
+    const modalFits = await dialog.locator(".admin-dialog__body").evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
+    assert.equal(modalFits, true);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).focus();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await hide.evaluate((node) => node === document.activeElement), true);
+    assert.deepEqual(writes, []);
+
+    if (width === 390 && textScale === 100) {
+      await page.keyboard.press("Enter");
+      const reasonField = dialog.getByRole("textbox", { name: "Message moderation reason" });
+      await reasonField.fill("Reviewed against classroom rules.");
+      const confirm = dialog.getByRole("button", { name: "Hide message", exact: true });
+      await confirm.focus();
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, "mounted-hide-review-390.png"), animations: "disabled" });
+      await page.keyboard.press("Enter");
+      await route.getByRole("button", { name: "Restore message", exact: true }).waitFor();
+      assert.equal(writes.length, 1);
+      assert.equal(writes[0].reason, "Reviewed against classroom rules.");
+      assert.equal(await route.locator(".admin-messages-route__messages").evaluate((node) => node.open), true);
+      assert.equal(await route.getByRole("button", { name: "Restore message", exact: true }).evaluate((node) => node === document.activeElement), true);
+    }
+    assert.deepEqual(errors, []);
+    console.log(`Mounted Admin Messages passed at ${width}px and ${textScale}% text.`);
+  } finally {
+    await context.close();
+  }
+}
+
 const server = await startServer();
 const browser = await chromium.launch({ headless: true });
+const mounted = await startAdminV2FixtureServer();
 try {
   for (const viewport of VIEWPORTS) {
     await verifyReadyViewport(browser, server, viewport);
   }
   await verifyState(browser, server, "empty", /No messages yet/);
-  await verifyState(browser, server, "stale", /Showing the last successful messaging snapshot|temporarily unavailable/i);
+  await verifyState(browser, server, "stale", /Showing the last conversations loaded|temporarily unavailable/i);
   await verifyState(browser, server, "denied", /Permission denied before protected Messages read/);
+  for (const width of MOUNTED_WIDTHS) {
+    for (const textScale of [100, 200]) await verifyMountedReview(browser, mounted, width, textScale);
+  }
   console.log("Admin UI V2 Messages browser smoke passed.");
 } finally {
   await browser.close();
   await server.close();
+  await mounted.close();
 }

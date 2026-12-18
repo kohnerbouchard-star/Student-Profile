@@ -16,7 +16,7 @@ const output = path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR || "/tmp/admin-v2-
 const results = [];
 mkdirSync(output, { recursive: true });
 const players = [
-  { id: PLAYER, displayName: "가상 학생", rosterLabel: "Class A", countryName: "Northreach", status: "active", balances: [
+  { id: PLAYER, displayName: "가상 학생", rosterLabel: "Class A", countryName: "Northreach".repeat(10), status: "active", balances: [
     { accountType: "checking", currencyCode: "LOC", balance: 1250.5 },
     { accountType: "savings", currencyCode: "LOC", balance: 0 },
   ] },
@@ -24,7 +24,7 @@ const players = [
     { accountType: "checking", currencyCode: "ALT", balance: -12 },
   ] },
 ];
-const ledgerEntries = [{ account_type: "checking", amount: -25, currency_code: "LOC", entry_type: "debit", source_domain: "banking", source_action: "savings_transfer", created_at: "2026-11-10T02:00:00Z" }];
+const ledgerEntries = [{ account_type: "checking", amount: -123456789.25, currency_code: "LOC", entry_type: "debit", source_domain: "banking", source_action: "savings_transfer", created_at: "2026-11-10T02:00:00Z" }];
 function deferred() { let resolve; const promise = new Promise((yes) => { resolve = yes; }); return { promise, resolve }; }
 async function until(predicate, message) {
   const end = Date.now() + 10_000;
@@ -43,6 +43,10 @@ async function review(page, amount = "-10.5") {
   await dialog.locator('[data-banking-action="submit-adjustment"]').click();
   const confirm = page.getByRole("alertdialog", { name: "Confirm balance correction", exact: true });
   await confirm.waitFor(); return confirm;
+}
+async function assertFit(locator, label) {
+  const widths = await locator.evaluateAll((elements) => elements.map((element) => [element.clientWidth, element.scrollWidth]));
+  assert.ok(widths.length && widths.every(([client, scroll]) => scroll <= client + 1), `${label}: ${JSON.stringify(widths)}`);
 }
 async function assertPresentation(page, fixture) {
   assert.equal(await page.locator('.admin-route-boundary[data-route="banking"][data-mode="source"]').count(), 1);
@@ -67,7 +71,9 @@ const fixture = await startAdminV2FixtureServer();
 let browser;
 try {
   browser = await chromium.launch({ headless: true });
-  for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+  const cases = [360, 390, 768, 1440].flatMap((width) => [100, 200].map((text) => ({ width, text })));
+  for (const { width, text } of cases) {
+    const viewport = { width, height: width < 768 ? 844 : 900 };
     const context = await browser.newContext({ viewport, reducedMotion: "reduce", colorScheme: "dark" });
     const runId = randomUUID();
     await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin }, { name: "admin-v2-run", value: runId, url: fixture.origin }]);
@@ -116,7 +122,17 @@ try {
       mode.holdRead.resolve(); mode.holdRead = null;
       await state(page, "ready");
       const gate = page.locator("#adminSessionGate"); if (await gate.count()) await gate.waitFor({ state: "detached" });
+      if (text === 200) {
+        await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+        assert.equal(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize), "32px");
+      }
       await assertPresentation(page, fixture);
+      if (width === 390 && text === 100) {
+        const rows = await page.locator(".admin-banking-route__summary .admin-banking-route__metric")
+          .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().top));
+        assert.equal(rows.length, 4);
+        assert.deepEqual([...new Set(rows)].map((top) => rows.filter((row) => row === top).length), [2, 2]);
+      }
       assert.equal(await page.getByRole("button", { name: "Correct balance", exact: true }).nth(1).isDisabled(), true);
       await page.getByLabel("Search students", { exact: true }).fill("Class A");
       assert.equal(await page.locator('.admin-banking-route__catalog tbody tr').count(), 1);
@@ -124,12 +140,25 @@ try {
       await page.getByLabel("Currency", { exact: true }).selectOption("alt");
       assert.equal(await page.locator('.admin-banking-route__catalog tbody tr').count(), 1);
       await page.getByLabel("Currency", { exact: true }).selectOption("all");
-      await page.getByRole("button", { name: "Activity", exact: true }).first().click();
-      await page.getByRole("table", { name: "Checking and Savings activity", exact: true }).waitFor();
-      await page.locator('[data-banking-action="close-activity"]').click();
+      const studentSort = page.getByRole("button", { name: /Sort by Student/ });
+      await studentSort.press("Enter");
+      assert.equal(await studentSort.evaluate((element) => document.activeElement === element), true);
+      await studentSort.press("Enter");
+      const student = page.locator(".admin-banking-route__catalog tbody tr").filter({ hasText: "가상 학생" });
+      const activity = student.getByRole("button", { name: "Activity", exact: true });
+      await activity.press("Enter");
+      const ledger = page.getByRole("table", { name: "Checking and Savings activity", exact: true });
+      await ledger.waitFor();
+      await ledger.getByText("−123,456,789.25 LOC", { exact: true }).waitFor();
+      await until(() => page.locator(".admin-banking-route__activity-heading").evaluate((node) => node === document.activeElement), "Activity focuses the student heading");
+      await assertFit(page.locator(".admin-banking-route .admin-data-table__scroll:visible"), "account and activity");
+      await page.screenshot({ path: path.join(output, `banking-${width}-${text}-activity.png`) });
+      await page.locator('[data-banking-action="close-activity"]').press("Enter");
+      assert.equal(await activity.evaluate((node) => node === document.activeElement), true);
       assert.equal(await page.locator('.admin-banking-route__activity-panel').count(), 0);
       const posts = () => requests.filter((r) => r.method === "POST");
       let dialog = await correction(page);
+      await assertFit(dialog.locator(".admin-dialog__body, .admin-dialog__footer, .admin-field"), "correction form");
       await until(() => dialog.locator('[name="banking-account"]').evaluate((node) => node === document.activeElement), "Initial account focus");
       await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
       await dialog.waitFor({ state: "hidden" }); assert.equal(posts().length, 0);
@@ -140,7 +169,10 @@ try {
       assert.equal(await page.getByRole("alertdialog").count(), 0); assert.equal(posts().length, 0);
       let confirm = await review(page);
       await until(() => confirm.getByRole("button", { name: "Cancel", exact: true }).evaluate((node) => node === document.activeElement), "Danger confirmation starts on Cancel");
-      assert.match(await confirm.innerText(), /1,250\.5 LOC → 1,240 LOC/);
+      await confirm.getByText("1,250.50 LOC", { exact: true }).waitFor();
+      await confirm.getByText("1,240.00 LOC", { exact: true }).waitFor();
+      await assertFit(confirm.locator(".admin-dialog__body, .admin-dialog__footer"), "correction confirmation");
+      await page.screenshot({ path: path.join(output, `banking-${width}-${text}-review.png`) });
       assert.equal(posts().length, 0);
       await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
       await confirm.waitFor({ state: "hidden" });
@@ -177,11 +209,19 @@ try {
       mode.holdRead = deferred();
       await page.locator('[data-banking-action="refresh"]').click(); await state(page, "refreshing");
       mode.read = "failed"; mode.holdRead.resolve(); mode.holdRead = null; await state(page, "stale");
+      if (text === 200) {
+        await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+        assert.equal(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize), "32px");
+      }
       await assertPresentation(page, fixture);
       mode.read = "empty"; await page.locator('[data-banking-action="refresh"]').click(); await state(page, "empty");
       await page.getByRole("heading", { name: "No students available", exact: true }).waitFor();
       mode.read = "failed"; await page.reload(); await state(page, "failed");
       mode.read = "ready"; await page.getByRole("button", { name: "Try again", exact: true }).click(); await state(page, "ready");
+      if (text === 200) {
+        await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+        assert.equal(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize), "32px");
+      }
       await assertPresentation(page, fixture);
       for (const request of requests) {
         assert.equal(request.headers.authorization || "", "", "No browser-readable bearer token");
@@ -194,8 +234,8 @@ try {
       assert.ok(resources.some((r) => r.pathname.endsWith("BankingRoute.js")));
       assert.ok(resources.some((r) => r.pathname.endsWith("banking.css")));
       assert.ok(resources.every((r) => r.status >= 200 && r.status < 400 && (/\.css$/.test(r.pathname) ? /^text\/css/.test(r.mime) : /^(?:application|text)\/javascript/.test(r.mime))));
-      await page.screenshot({ path: path.join(output, `banking-${viewport.width}.png`), fullPage: false });
-      results.push({ viewport, status: "passed", bankingRequests: requests.length, simulatedAdjustments: posts().length });
+      await page.screenshot({ path: path.join(output, `banking-${width}-${text}.png`), fullPage: false });
+      results.push({ viewport, text, status: "passed", bankingRequests: requests.length, simulatedAdjustments: posts().length });
     } finally { mode.holdRead?.resolve(); mode.holdMutation?.resolve(); await context.close(); }
   }
   writeFileSync(path.join(output, "banking-browser-results.json"), `${JSON.stringify({ passed: true, results }, null, 2)}\n`);

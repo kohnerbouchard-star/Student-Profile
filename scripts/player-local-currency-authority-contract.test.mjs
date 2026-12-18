@@ -2,6 +2,7 @@ import { readEdgeRuntimeSource } from "./helpers/edge-runtime-source.mjs";
 import { readBrowserSourceSync } from "./lib/browser-module-source.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { normalizeStoreFundingIntent, storeCheckingAccounts } from "../player-terminal/src/features/store/store-funding-intent.js";
 
 const adminWiring = readBrowserSourceSync("admin/ledger-adjustment-wiring.js", "utf8");
 const adminWriteLifecycle = readBrowserSourceSync(
@@ -341,8 +342,24 @@ assert.doesNotMatch(
 assert.match(storePage, /item\.currencyCode/);
 assert.match(storePage, /storeCheckingAccounts\(data\)/);
 assert.match(storePage, /storeFundingAvailability\(data, currencyCode\)\.ready/);
-assert.match(storePage, /one to three canonical Checking accounts/);
-assert.match(storePage, /Retail FX is disclosed before confirmation/);
+assert.match(storePage, /Pay from one to three Checking accounts/);
+assert.match(storePage, /Review your payment and any exchange rate before buying/);
+const checkingOnly = storeCheckingAccounts({
+  bankingFx: {
+    balances: ["1", "2", "3", "4"].map((character) => ({
+      accountKey: `bac_${character.repeat(32)}`, accountKind: "checking", currencyCode: "ECO", availableAmount: "10.00",
+    })).concat({ accountKey: `bac_${"5".repeat(32)}`, accountKind: "savings", currencyCode: "ECO", availableAmount: "10.00" }),
+  },
+});
+assert.equal(checkingOnly.length, 4);
+const selections = checkingOnly.map(({ accountKey }) => ({ sourceAccountKey: accountKey, targetAmount: "1.00" }));
+const fundingContext = { accounts: checkingOnly, targetCurrencyCode: "ECO", targetPrecision: 2 };
+assert.match(normalizeStoreFundingIntent([], fundingContext).error, /one to three Checking accounts/);
+assert.match(normalizeStoreFundingIntent(selections, fundingContext).error, /one to three Checking accounts/);
+assert.match(normalizeStoreFundingIntent([{ sourceAccountKey: `bac_${"5".repeat(32)}` }], fundingContext).error, /canonical Player Checking/);
+assert.deepEqual(normalizeStoreFundingIntent([
+  ...selections.slice(0, 2), { sourceAccountKey: checkingOnly[2].accountKey, targetAmount: null },
+], fundingContext).allocations.at(-1), { sourceAccountKey: checkingOnly[2].accountKey, targetAmount: null });
 assert.match(storePage, /offerCurrencies\.size > 1/);
 assert.match(storePage, /compare offers/);
 assert.doesNotMatch(storePage, /checkingBalanceForCurrency/);

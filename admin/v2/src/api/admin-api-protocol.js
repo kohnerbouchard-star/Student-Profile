@@ -297,7 +297,61 @@ async function settlePanel(fetchImpl, pathFactory, options) {
   }
 }
 
+// Chart waits survive ticker changes and drawer closure within the same class.
+function createMarketChartReader(fetchImpl) {
+  const waits = new Map();
+  return async (gameId, pathFactory, options) => {
+    const scope = String(gameId).trim();
+    function remember(error) {
+      const until = Date.now() + error.retryAfterSeconds * 1000;
+      if (until > (waits.get(scope)?.until || 0)) waits.set(scope, { until, error });
+    }
+
+    function waiting() {
+      const wait = waits.get(scope);
+      if (!wait) return null;
+      const remaining = Math.ceil((wait.until - Date.now()) / 1000);
+      if (remaining > 0) return normalizeAdminError({ ...wait.error, retryAfterSeconds: remaining });
+      waits.delete(scope);
+      return null;
+    }
+
+    const blocked = waiting();
+    let headerWait = false;
+    const panel = await settlePanel(async (url, init) => {
+      const response = await fetchImpl(url, init);
+      // Closing the drawer can abort response.text() after the header arrived.
+      if (!init.signal.aborted && [429, 503].includes(response.status)) {
+        const { status, requestId, retryAfterSeconds } = bodyErrorDiagnostic(null, response);
+        if (retryAfterSeconds) {
+          headerWait = true;
+          remember(normalizeAdminError({ status, requestId, retryAfterSeconds }));
+        }
+      }
+      return response;
+    }, () => {
+      const path = pathFactory();
+      if (options.signal.aborted) throw abortError();
+      if (blocked) throw blocked;
+      return path;
+    }, options);
+
+    const error = panel.reason;
+    if (blocked || options.signal.aborted || !error) return panel;
+    if (!error.retryable && !(headerWait && error.code === "REQUEST_FAILED")) return panel;
+    // An opening or closing checkpoint can also ask the chart to wait.
+    if (!headerWait && error.retryAfterSeconds && ["RATE_LIMITED", "SERVICE_UNAVAILABLE"].includes(error.code)) remember(error);
+    if (!headerWait) return panel;
+    const wait = waiting();
+    const reason = normalizeAdminError({ ...error, code: wait?.code || error.code,
+      requestId: error.requestId || wait?.requestId, retryAfterSeconds: wait?.retryAfterSeconds });
+    return Object.freeze({ status: "rejected", reason });
+  };
+}
+
+
 export {
+  createMarketChartReader,
   ADMIN_API_BASE_PATH,
   ADMIN_OVERVIEW_RESOURCE_KEYS,
   ADMIN_MARKET_RESOURCE_KEYS,

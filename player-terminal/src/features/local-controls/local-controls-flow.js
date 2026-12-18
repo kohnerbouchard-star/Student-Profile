@@ -119,8 +119,8 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
     // Move only the surrounding panels. The selected chart and active trade
     // remain mounted while DOM order follows the one-column visual order.
     if (marketCompact.matches) {
-      if (summary.previousElementSibling !== chart) chart.after(summary);
-      if (directory.previousElementSibling !== summary) summary.after(directory);
+      if (layout.nextElementSibling !== summary) layout.after(summary);
+      if (directory.previousElementSibling !== chart) chart.after(directory);
     } else {
       if (summary.nextElementSibling !== layout) layout.before(summary);
       if (layout.firstElementChild !== directory) layout.prepend(directory);

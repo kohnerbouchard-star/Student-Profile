@@ -213,10 +213,12 @@ export async function recordAttendanceScanForAuthorizedStaff(
     dependencies.deriveCredentialLookupDigest ??
       derivePlayerCredentialLookupDigest
   )(normalizedIdentifier);
+  const expectedDay = input.body.expectedAttendanceDate;
   const requestPayload = {
     operation: "scan",
     scanValueLookupDigest,
     deviceTimezone: input.body.deviceTimezone?.trim() || null,
+    ...(expectedDay === undefined ? {} : { expectedAttendanceDate: expectedDay }),
   };
   const repository = dependencies.repository ??
     new SupabaseAttendanceRecordRepository(serviceClient);
@@ -227,6 +229,13 @@ export async function recordAttendanceScanForAuthorizedStaff(
     identity: input.identity,
   });
   if (replay) return attendanceScanResult(replay);
+  if (input.body.recoverOnly === true) {
+    throw new AdminMutationError(
+      "attendance_scan_receipt_unconfirmed",
+      "There is no confirmed receipt for this scan yet.",
+      409,
+    );
+  }
 
   const player = dependencies.readPlayer
     ? await dependencies.readPlayer(
@@ -261,6 +270,13 @@ export async function recordAttendanceScanForAuthorizedStaff(
   );
   const now = (dependencies.now ?? (() => new Date()))();
   const attendanceDate = localDateForTimeZone(now, timezone);
+  if (expectedDay !== undefined && expectedDay !== attendanceDate) {
+    throw new AdminMutationError(
+      "attendance_scan_day_changed",
+      "The scanner day changed before this request could be recorded.",
+      409,
+    );
+  }
   const currentMinutes = localMinutesForTimeZone(now, timezone);
   const attendanceStatus = attendanceConfig.lateCutoffMinutes !== null &&
       currentMinutes > attendanceConfig.lateCutoffMinutes
@@ -300,8 +316,8 @@ export async function recordAttendanceScanForAuthorizedStaff(
     rewardAmount: rewardPolicy.effectiveAmount,
     currencyCode: rewardPolicy.currencyCode,
     responseContext: responseContext as unknown as Record<string, unknown>,
-    // The scan value may be a legacy access code, so only its hash crosses the
-    // RPC boundary. Derived date, status, and reward defaults are not hashed.
+    // Only the lookup digest crosses the RPC boundary. The optional expected
+    // date binds new requests without changing older replay fingerprints.
     requestPayload,
     identity: input.identity,
   }, repository);

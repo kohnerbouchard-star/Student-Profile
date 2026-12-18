@@ -50,6 +50,8 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
     if (friends.some((person) => person.playerId === selected)) select.value = selected;
     select.disabled = !canCompose || !canRequest || friends.length === 0;
     create.disabled = select.disabled;
+    const status = mount.querySelector("[data-player-friend-compose-status]");
+    if (status) status.hidden = canRequest !== false;
   }
   function render(scope, data, search) {
     const list = scope.querySelector("[data-player-friend-list]");
@@ -109,7 +111,7 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
       if (payload.operation === "search" || payload.operation === "list") render(scope, response.result, payload.operation === "search");
       else if (Array.isArray(response.result?.people)) render(scope, response.result, false);
       else if (response.result?.updated) {
-        recipients = { friends: [], canRequest: false, selected: "" };
+        recipients = { friends: [], canRequest: null, selected: "" };
         updateRecipients();
         scope.querySelector("[data-player-friend-list]").replaceChildren();
         status.textContent = "Friendship updated. Refresh friends to see the latest list.";
@@ -119,9 +121,16 @@ export function createMessageFriendControls({ mount, api, capture = () => null, 
       }
     } catch (error) {
       if (!active()) return;
-      status.textContent = error?.status === 409
-        ? "The friendship changed. Refresh the list before trying again."
-        : "Friends could not be loaded or updated. Try refreshing.";
+      if (error?.status === 429) {
+        const waitSeconds = Math.ceil(Number(error.retryAfterMs) / 1000);
+        status.textContent = Number.isFinite(waitSeconds) && waitSeconds > 0
+          ? `Too many requests for Friends. Try again in ${waitSeconds} ${waitSeconds === 1 ? "second" : "seconds"}.`
+          : "Too many requests for Friends. Wait before trying again.";
+      } else {
+        status.textContent = error?.status === 409
+          ? "The friendship changed. Refresh the list before trying again."
+          : "Friends could not be loaded or updated. Try refreshing.";
+      }
     }
   }
   function handleSubmit(event) {

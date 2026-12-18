@@ -248,14 +248,14 @@ export function createMessagesAdminClient({
     return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/messages/policy`, { signal, timeoutMs });
   }
 
-  function updatePolicy({ gameId, policy, signal } = {}) {
+  function updatePolicy({ gameId, policy, idempotencyKey, signal } = {}) {
     if (typeof policy?.playerThreadsEnabled !== "boolean"
       || !Number.isSafeInteger(policy?.defaultRetentionDays)
       || policy.defaultRetentionDays < 1 || policy.defaultRetentionDays > 730) {
       return Promise.reject(normalizeAdminError(new MessagesTransportDiagnostic({ status: 400, code: "INVALID_REQUEST" })));
     }
     return requestJson(fetchImpl, `/games/${requireGameToken(gameId)}/messages/policy`, {
-      method: "POST", signal, timeoutMs,
+      method: "POST", signal, timeoutMs, headers: mutationHeaders(idempotencyKey),
       body: { playerThreadsEnabled: policy.playerThreadsEnabled, defaultRetentionDays: policy.defaultRetentionDays },
     });
   }

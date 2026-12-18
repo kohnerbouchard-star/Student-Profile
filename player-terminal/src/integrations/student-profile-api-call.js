@@ -169,7 +169,7 @@ function applyCapabilityManifest(snapshot, manifest) {
 export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== "function") throw new TypeError("A fetch implementation is required.");
   const baseUrl = normalizedBaseUrl(apiBaseUrl);
-  return async function studentProfileFetchRequest({ method, path, payload, headers, signal }) {
+  return async function studentProfileFetchRequest({ endpointKey, method, path, payload, headers, signal }) {
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method,
       headers,
@@ -177,6 +177,11 @@ export function createStudentProfileFetchRequest({ apiBaseUrl = "/api/player", f
       signal,
       credentials: "include",
       cache: "no-store"
+    }).catch(error => {
+      const retainsIntent = endpointKey === "arrivalClass" || endpointKey === "loanRepay";
+      if (!retainsIntent || !(error instanceof TypeError) || signal?.aborted) throw error;
+      const code = globalThis.navigator?.onLine === false ? "OFFLINE" : "NETWORK_ERROR";
+      throw new ApiRequestError("The game service could not be reached.", { code, endpointKey, path, cause: error });
     });
     const body = await readBody(response);
     if (!response.ok) {

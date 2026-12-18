@@ -13,6 +13,9 @@ import {
 import { createRosterImportController } from "./RosterImportController.js";
 import { PlayersRoute } from "./PlayersRoute.js";
 
+const ACCESS_LOST_CODES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "PERMISSION_DENIED", "NOT_FOUND"]);
+const DEFAULT_FILTERS = Object.freeze({ query: "", status: "all", presence: "all" });
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 
@@ -158,7 +161,9 @@ export function createPlayersController({
   }
 
   let state = createAdminDataState();
-  let filters = Object.freeze({ query: "", status: "all", presence: "all" });
+  let filters = DEFAULT_FILTERS;
+  let accessDenied = false;
+  let accessVersion = 0;
   let requestVersion = 0;
   let mutationSequence = 0;
   let destroyed = false;
@@ -174,8 +179,32 @@ export function createPlayersController({
     if (!destroyed) onChange(state);
   }
 
+  function rejectRoster(error, version) {
+    if (!ACCESS_LOST_CODES.has(error.code)) {
+      state = rejectAdminDataLoad(state, error, { requestVersion: version });
+      return;
+    }
+    accessDenied = true;
+    accessVersion += 1;
+    state = rejectAdminDataLoad(createAdminDataState(), error, { requestVersion: version });
+    filters = DEFAULT_FILTERS;
+    rosterRefreshPending = false;
+    currentView?.destroy?.();
+    currentView = null;
+    refreshTimers.forEach((timer) => globalThis.clearTimeout(timer));
+    refreshTimers.clear();
+  }
+
   async function load() {
-    if (destroyed || !hasPermission("players.manage")) return state;
+    if (destroyed) return state;
+    if (!hasPermission("players.manage")) {
+      if (requestVersion && !accessDenied) {
+        api.cancelPlayersRequest?.();
+        rejectRoster(createAdminErrorEnvelope({ code: "PERMISSION_DENIED" }), ++requestVersion);
+        publish();
+      }
+      return state;
+    }
     if (rosterReviewOpen) { rosterRefreshPending = true; return state; }
     api.cancelPlayersRequest?.();
     requestVersion += 1;
@@ -186,14 +215,19 @@ export function createPlayersController({
     try {
       const result = await api.readPlayers({ gameId: selectedGameId });
       if (destroyed || version !== requestVersion || result?.current === false) return state;
+      if (!hasPermission("players.manage")) throw createAdminErrorEnvelope({ code: "PERMISSION_DENIED" });
       const model = normalizePlayersReadModel(result);
+      accessDenied = false;
       state = resolveAdminDataLoad(state, model, {
         empty: model.isEmpty,
         requestVersion: version,
       });
     } catch (error) {
       if (destroyed || version !== requestVersion) return state;
-      state = rejectAdminDataLoad(state, safeError(error), { requestVersion: version });
+      const envelope = hasPermission("players.manage")
+        ? safeError(error)
+        : createAdminErrorEnvelope({ code: "PERMISSION_DENIED" });
+      rejectRoster(envelope, version);
     }
     publish();
     return state;
@@ -217,7 +251,7 @@ export function createPlayersController({
   }
 
   async function mutate({ action, player = null, input, request, successTitle, successMessage }) {
-    if (destroyed || !hasPermission("players.manage")) {
+    if (destroyed || accessDenied || !hasPermission("players.manage")) {
       return {
         ok: false,
         error: createAdminErrorEnvelope({ code: "PERMISSION_DENIED", retryable: false }),
@@ -242,10 +276,12 @@ export function createPlayersController({
       return { ok: false, error: safeError(error) };
     }
 
+    const mutationAccess = accessVersion;
     activeMutations.add(fingerprint);
     try {
       const result = successfulMutation(await request(idempotencyKey));
       pendingIdempotency.delete(fingerprint);
+      if (mutationAccess !== accessVersion) return { ok: false };
       if (!destroyed) {
         notify({ tone: "success", title: successTitle, message: successMessage });
         scheduleAuthoritativeRefresh();
@@ -254,6 +290,7 @@ export function createPlayersController({
     } catch (error) {
       const envelope = safeError(error);
       if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
+      if (mutationAccess !== accessVersion) return { ok: false };
       if (!destroyed) {
         notify({
           tone: "error",
@@ -337,17 +374,20 @@ export function createPlayersController({
     });
   }
 
-  function render() {
+  function render({ className } = {}) {
     if (destroyed) throw new Error("Players controller has been destroyed.");
     currentView?.destroy?.();
     currentView = PlayersRoute({
       state,
+      className,
       filters,
+      accessDenied,
       onFiltersChange: updateFilters,
       onRefresh: load,
       onCreate: createPlayer,
       onImportRoster: rosterImport.submit,
       onImportOpen: () => {
+        if (accessDenied || !hasPermission("players.manage")) return false;
         if ([ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) return false;
         rosterReviewOpen = true;
         return true;

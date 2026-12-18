@@ -102,7 +102,8 @@ test("shared route owner is active across every Player Terminal route family", a
     const result = await page.evaluate(() => {
       const visible = (element) => Boolean(element && element.getClientRects().length);
       const numericStyle = (element, property) => element ? Number.parseFloat(getComputedStyle(element)[property]) : 0;
-      const headingCopy = document.querySelector(".player-terminal-page-heading p");
+      const headingCopy = document.querySelector(".player-terminal-page-heading p")
+        ?? document.querySelector(".player-terminal-page-heading h2");
       const routeSurface = [...document.querySelectorAll([
         ".player-terminal-panel",
         ".player-terminal-store-card",
@@ -494,7 +495,7 @@ for (const group of ["actions", "settlement"]) test(`default composition ${group
           logout = installPlayerLogoutController({ terminal: f.terminal, config: f.config, mount: f.mount, runtime });
           const exit = document.createElement("button"); exit.dataset.playerAction = "logout"; f.mount.append(exit); exit.click();
           await wait(() => !f.config.authenticated);
-          assert(f.mount.inert && f.mount.textContent.includes("SIGNING OUT"), "logout did not secure shell");
+          assert(f.mount.inert && f.mount.textContent.includes("Signing out…"), "logout did not secure shell");
         }
         receipt.resolve(); await wait(() => !button.disabled); await delay(150);
         assert(!f.mount.querySelector(".player-terminal-toast"), "retired action emitted toast");
@@ -573,4 +574,36 @@ for (const group of ["actions", "settlement"]) test(`default composition ${group
     assert(listeners.size === 0, "composition leaked event listeners");
     listenerOwners.forEach((owner, index) => { [owner.addEventListener, owner.removeEventListener] = methods[index]; });
   }, group);
+});
+
+test("Crafting recipes, requirements and job actions stay within their panels", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 360, height: 844 });
+  await openRoute(page, "crafting");
+  const route = page.locator(".player-terminal-crafting-page");
+  const recipes = route.locator(".player-terminal-recipe-row");
+  await recipes.nth(1).press("Enter");
+  await expect(recipes.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await recipes.first().press("Enter");
+  await expect(recipes.first()).toHaveAttribute("aria-pressed", "true");
+  const recipe = route.locator(".player-terminal-recipe-detail");
+  const quantity = recipe.getByRole("spinbutton", { name: "Quantity" });
+  const compose = recipe.getByRole("button", { name: "Craft item" });
+  await expect(quantity).toBeVisible();
+  await expect(compose).toBeVisible();
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+      const overflow = await route.evaluate((root) => {
+        const items = root.querySelectorAll(".player-terminal-recipe-row, .player-terminal-recipe-detail, .player-terminal-recipe-grid section, .player-terminal-crafting-queue article, form");
+        return Math.max(document.documentElement.scrollWidth - innerWidth,
+          ...[...items].map((node) => node.scrollWidth - node.clientWidth));
+      });
+      expect(overflow, `Crafting at ${width}px and ${size}% text`).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await page.setViewportSize({ width: testInfo.project.name.includes("mobile") ? 390 : 1440, height: 844 });
+  await recipe.evaluate((panel) => panel.scrollIntoView({ block: "start", behavior: "instant" }));
+  await page.screenshot({ path: testInfo.outputPath("crafting-recipe.png"), scale: "css" });
 });

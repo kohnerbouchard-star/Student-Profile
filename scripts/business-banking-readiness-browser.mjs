@@ -39,7 +39,7 @@ async function reset({ ready = false, balance = 40, card = null, absent = false 
     globalThis.Econovaria = { playerTerminal: { getState: () => {
       globalThis.readinessPolls++; return globalThis.readinessState;
     } } };
-    if (card !== null) document.querySelector("main").innerHTML = `<section data-player-banking-balance="checking:LUM"><h3>LUM ${card}</h3></section>`;
+    if (card !== null) document.querySelector("main").innerHTML = `<section data-player-banking-balance="checking:LUM"><dl><div><dt>Posted</dt><dd>LUM ${card}</dd></div></dl></section>`;
   }, { ready, balance, card, absent });
 }
 
@@ -57,7 +57,7 @@ try {
     const previousPolls = await page.evaluate(() => globalThis.readinessPolls);
     await page.waitForFunction((previous) => globalThis.readinessPolls >= previous + 2, previousPolls, { timeout: 5000 });
     assert.equal(settled, false, "Missing/bootstrap card must remain pending after data is ready");
-    await page.evaluate(() => { document.querySelector("main").innerHTML = '<section data-player-banking-balance="checking:LUM"><h3>LUM 40</h3></section>'; });
+    await page.evaluate(() => { document.querySelector("main").innerHTML = '<section data-player-banking-balance="checking:LUM"><dl><div><dt>Posted</dt><dd>LUM 40</dd></div></dl></section>'; });
     assert.equal(await read, 40);
     evidence.cases.push({ initialCardPresent: initialCard !== null, delayedReadPassed: true, balance: 40 });
   }

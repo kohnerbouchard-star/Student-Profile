@@ -19,6 +19,7 @@ const DEFAULT_FRESHNESS_MS = Object.freeze({
   store: 30_000,
   marketplace: 15_000,
   inventory: 15_000,
+  inventoryRedemptions: 15_000,
   crafting: 15_000,
   banking: 10_000,
   bankingFx: 10_000,

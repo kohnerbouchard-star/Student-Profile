@@ -64,9 +64,9 @@ const response = {
   ok: true,
   contracts,
   progress: [
-    progress(idByKey["active-contract"], "accepted", { submittedAt: null, evidencePayload: {} }),
+    progress(idByKey["active-contract"], "in_progress", { submittedAt: null, evidencePayload: {} }),
     progress(idByKey["submitted-contract"], "submitted"),
-    progress(idByKey["revision-contract"], "revision_requested", { resultPayload: { feedback: "Add the missing cost breakdown." } }),
+    progress(idByKey["revision-contract"], "in_progress", { resultPayload: { feedback: "Add the missing cost breakdown." } }),
     progress(idByKey["approved-contract"], "approved"),
     progress(idByKey["rejected-contract"], "rejected", { resultPayload: { reason: "The evidence does not match the objective." } }),
     progress(idByKey["completed-contract"], "completed", { completedAt: "2026-07-18T11:30:00.000Z", rewardIssuedAt: "2026-07-18T11:35:00.000Z" })
@@ -99,6 +99,7 @@ const revisionHtml = renderContractsPage(data, { contractTab: "Revision Required
 assert.ok(revisionHtml.includes("Revision requested"));
 assert.ok(revisionHtml.includes("Add the missing cost breakdown."));
 assert.ok(revisionHtml.includes("Resubmit for review"));
+assert.ok(revisionHtml.includes("Player-provided completion evidence."));
 assert.ok(revisionHtml.includes('name="submissionUrl"'));
 assert.ok(!revisionHtml.includes('name="submissionUrl" type="url" placeholder="https://... (optional)" required'));
 assert.ok(revisionHtml.includes('name="note" rows="5" required'));

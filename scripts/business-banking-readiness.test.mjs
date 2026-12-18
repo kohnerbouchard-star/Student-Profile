@@ -43,9 +43,9 @@ for (const [name, source] of [["core", core], ["materialized", materialized]]) {
 
   for (const balance of [0, 40, 10000.125]) test(`${name}: authoritative visible ${balance} is valid`, async () => {
     const f = fixture(source); f.ready(balance);
-    f.card(balance.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 }));
+    f.card(balance.toLocaleString(undefined, { numberingSystem: "latn", maximumFractionDigits: 18 }));
     f.frames.push(() => {});
-    assert.equal(await f.read(), Math.round(balance * 100) / 100);
+    assert.equal(await f.read(), balance);
     assert.equal(f.disposed(), 1);
   });
 

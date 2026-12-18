@@ -14,6 +14,7 @@ const required = [
   "css/routes/player-terminal-shared-details.css",
   "css/routes/player-terminal-shared-responsive.css",
   "css/routes/player-terminal-shared-overlays.css",
+  "css/routes/player-terminal-country-map.css",
   "css/routes/player-terminal-dashboard.css",
   "css/player-terminal-interior-v2.css",
   "css/player-terminal-finance-v2.css",
@@ -24,13 +25,15 @@ const required = [
   "assets/images/econovaria-world-map.png",
   "assets/map/country-regions.json",
   "src/main.js", "src/app.js", "src/data/map-regions.js", "src/components/layout.js",
+  "src/components/world-country-map.js", "src/features/world/country-map-viewport.js",
   "src/api/endpoints.js", "src/api/session-handoff.js",
   "src/pages/dashboard-page.js", "src/pages/news-page.js", "src/pages/market-page.js", "src/pages/portfolio-page.js",
   "src/pages/business-page.js", "src/pages/contracts-page.js", "src/pages/store-page.js", "src/pages/marketplace-page.js",
   "src/pages/inventory-page.js", "src/pages/crafting-page.js", "src/pages/banking-page.js", "src/pages/loans-page.js",
   "src/pages/messages-page.js", "src/pages/progression-page.js", "src/pages/profile-page.js",
   "tests/player-terminal-css-foundation.mjs", "tests/player-terminal-map-protection.mjs", "tests/player-terminal-route-refresh.mjs",
-  "tests/player-terminal-dashboard-refresh.mjs", "tests/player-v2-legacy-retirement.mjs", "tests/browser/player-dashboard-refresh.spec.mjs"
+  "tests/player-terminal-dashboard-refresh.mjs", "tests/player-v2-legacy-retirement.mjs", "tests/browser/player-dashboard-refresh.spec.mjs",
+  "tests/browser/player-country-map-viewport.spec.mjs"
 ];
 for (const relative of required) await access(path.join(root, relative));
 
@@ -63,11 +66,12 @@ for (const legacy of ["player-terminal-base.css", "player-terminal.css", "player
 const tokensCss = await readFile(path.join(root, "css/player-terminal-tokens.css"), "utf8");
 const foundationCss = await readFile(path.join(root, "css/player-terminal-foundation.css"), "utf8");
 const dashboardCss = await readFile(path.join(root, "css/routes/player-terminal-dashboard.css"), "utf8");
+const countryMapCss = await readFile(path.join(root, "css/routes/player-terminal-country-map.css"), "utf8");
 const canonicalV2 = await Promise.all([
   "css/player-terminal-interior-v2.css", "css/player-terminal-finance-v2.css", "css/player-terminal-communications-v2.css",
   "css/player-terminal-economy-items-v2.css", "css/player-terminal-operations-v2.css", "css/player-terminal-world-v2.css"
 ].map((file) => readFile(path.join(root, file), "utf8")));
-for (const [name, source] of [["tokens", tokensCss], ["foundation", foundationCss], ["dashboard", dashboardCss], ...canonicalV2.map((source, index) => [`v2-${index + 1}`, source])]) {
+for (const [name, source] of [["tokens", tokensCss], ["foundation", foundationCss], ["dashboard", dashboardCss], ["country map", countryMapCss], ...canonicalV2.map((source, index) => [`v2-${index + 1}`, source])]) {
   if (/!important\b/.test(source)) throw new Error(`Source-owned Player CSS contains !important debt: ${name}`);
 }
 for (const marker of ["refresh foundation — design tokens", "--player-text-label: 0.75rem", "--player-control-md: 2.75rem", "--player-icon-nav: 1.25rem"]) {
@@ -77,16 +81,20 @@ for (const marker of ["refresh foundation — shell ownership", ".player-termina
   if (!foundationCss.includes(marker)) throw new Error(`Required Player foundation marker is missing: ${marker}`);
 }
 if (/player-terminal-(?:command-map|world-map|country-|map-)/.test(foundationCss)) throw new Error("The Player shell foundation crossed into protected map ownership.");
-for (const marker of ["Dashboard and interactive-map chrome", ".player-terminal-dashboard-page", ".player-terminal-command-layout", ".player-terminal-country-overlay", ".player-terminal-map-hud", ".player-terminal-map-footer", ".player-terminal-country-modal"]) {
+for (const marker of ["Dashboard and interactive-map chrome", ".player-terminal-dashboard-page", ".player-terminal-command-layout", ".player-terminal-map-hud", ".player-terminal-map-footer", ".player-terminal-country-modal"]) {
   if (!dashboardCss.includes(marker)) throw new Error(`Required Dashboard route marker is missing: ${marker}`);
 }
-if (/\.player-terminal-(?:shell|left-menu|nav-item|app-topbar)/.test(dashboardCss)) throw new Error("The Dashboard route owner crossed into shell ownership.");
+for (const marker of [".player-terminal-country-overlay", ".player-terminal-country-hit", ".player-terminal-world-map-viewport"]) {
+  if (!countryMapCss.includes(marker)) throw new Error(`Required country map marker is missing: ${marker}`);
+}
+if (/\.player-terminal-(?:shell|left-menu|nav-item|app-topbar)/.test(dashboardCss + countryMapCss)) throw new Error("The Dashboard or country map owner crossed into shell ownership.");
 if ((await stat(path.join(root, "css/player-terminal-tokens.css"))).size > 8_000) throw new Error("Player token budget exceeded.");
 if ((await stat(path.join(root, "css/player-terminal-foundation.css"))).size > 24_000) throw new Error("Player foundation budget exceeded.");
 if ((await stat(path.join(root, "css/routes/player-terminal-dashboard.css"))).size > 36_000) throw new Error("Dashboard owner budget exceeded.");
+if ((await stat(path.join(root, "css/routes/player-terminal-country-map.css"))).size > 8_000) throw new Error("Country map owner budget exceeded.");
 
 const stylesheetOrder = [...indexSource.matchAll(/<link\s+rel="stylesheet"\s+href="\.\/css\/([^"]+)"\s*\/>/g)].map((match) => match[1]);
-for (const requiredStyle of ["player-terminal-tokens.css", "player-terminal-foundation.css", "routes/player-terminal-shared-layout.css", "routes/player-terminal-dashboard.css", "player-terminal-interior-v2.css", "player-terminal-world-v2.css"]) {
+for (const requiredStyle of ["player-terminal-tokens.css", "player-terminal-foundation.css", "routes/player-terminal-shared-layout.css", "routes/player-terminal-country-map.css", "routes/player-terminal-dashboard.css", "player-terminal-interior-v2.css", "player-terminal-world-v2.css"]) {
   if (!stylesheetOrder.includes(requiredStyle)) throw new Error(`Canonical Player stylesheet is not loaded: ${requiredStyle}`);
 }
 
@@ -95,8 +103,12 @@ for (const marker of ["ECONOVARIA_MAP_SIZE", "ECONOVARIA_COUNTRY_REGIONS", "coun
   if (!mapSource.includes(marker)) throw new Error(`Required map geometry marker is missing: ${marker}`);
 }
 const dashboardSource = await readFile(path.join(root, "src/pages/dashboard-page.js"), "utf8");
-for (const marker of ["renderCountryOverlay", "player-terminal-country-overlay", "player-terminal-country-border", "data-player-country", "player-terminal-map-hud", "player-terminal-map-footer"]) {
-  if (!dashboardSource.includes(marker)) throw new Error(`Required Dashboard or map renderer marker is missing: ${marker}`);
+for (const marker of ["renderDashboardCountryMapLayers", "data-player-country", "player-terminal-map-hud", "player-terminal-map-footer"]) {
+  if (!dashboardSource.includes(marker)) throw new Error(`Required Dashboard renderer marker is missing: ${marker}`);
+}
+const countryMapSource = await readFile(path.join(root, "src/components/world-country-map.js"), "utf8");
+for (const marker of ["renderCountryOverlay", "renderDashboardCountryMapLayers", "renderWorldCountryMap", "player-terminal-country-overlay", "player-terminal-country-border", "data-player-country", "./assets/images/econovaria-world-map.png"]) {
+  if (!countryMapSource.includes(marker)) throw new Error(`Required country map renderer marker is missing: ${marker}`);
 }
 const appSource = (await Promise.all([
   "src/app.js", "src/core/player-terminal-actions.js", "src/core/player-terminal-forms.js"

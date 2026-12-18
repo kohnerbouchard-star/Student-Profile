@@ -9,6 +9,7 @@ import { chromium } from "playwright";
 import {
   ADMIN_V2_FIXTURE_ADMIN_ID,
   ADMIN_V2_FIXTURE_GAME_ID,
+  ADMIN_V2_FIXTURE_LONG_GAME_NAME,
   ADMIN_V2_FIXTURE_MARKET_ASSET_ID,
   ADMIN_V2_FIXTURE_MARKET_NO_HISTORY_ASSET_ID,
   ADMIN_V2_RAW_BACKEND_DIAGNOSTIC,
@@ -134,6 +135,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
   seedSession = true,
   includeGame = true,
   hash = "market",
+  configureContext,
 } = {}) {
   const runId = randomUUID();
   const context = await browser.newContext({
@@ -163,6 +165,7 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
 
   const page = await context.newPage();
   const recorded = runtimeRecorder(page);
+  await configureContext?.(context);
   const query = includeGame ? `?game=${encodeURIComponent(ADMIN_V2_FIXTURE_GAME_ID)}` : "";
   const fragment = hash ? `#${hash}` : "";
   await page.goto(`${fixture.origin}/admin/v2.html${query}${fragment}`, {
@@ -343,6 +346,10 @@ function instrumentRows(page) {
 
 async function assertResponsiveDirectory(page, viewport, label) {
   await assertNoHorizontalOverflow(page, label);
+  const widths = await page.locator(".admin-market-route__catalog .admin-data-table__scroll").evaluate((panel) => ({
+    available: panel.clientWidth, actual: panel.scrollWidth,
+  }));
+  assert.ok(widths.actual <= widths.available + 1, `${label}: ${JSON.stringify(widths)}`);
   const rows = instrumentRows(page);
   assert.equal(await rows.count(), 3, `${label} rendered the wrong instrument count`);
   const bodyText = await page.locator("body").innerText();
@@ -529,6 +536,12 @@ try {
         const nativeBoundary = runtime.page.locator('.admin-route-boundary[data-route="market"][data-mode="source"]');
         assert.equal(await nativeBoundary.count(), 1, `${label} did not activate the source-owned Market boundary`);
         assert.equal(await nativeBoundary.locator(".admin-route-boundary__handoff").count(), 0, `${label} rendered a legacy or planned handoff`);
+        const classLabel = nativeBoundary.locator(".admin-page-frame__eyebrow").getByText(ADMIN_V2_FIXTURE_LONG_GAME_NAME, { exact: true });
+        await classLabel.waitFor({ state: "visible" });
+        assert.ok(await classLabel.evaluate((element) => {
+          const box = element.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth + 1 && box.width > 0;
+        }), `${label} class name escaped the viewport`);
         await assertResponsiveDirectory(runtime.page, viewport, label);
         if (viewport.width === 1024 && viewport.height === 540) {
           await assertShortNavigationRail(runtime.page, label);
@@ -689,8 +702,12 @@ try {
       await waitForSessionGateRelease(runtime.page);
       assert.ok(await runtime.page.locator(".admin-market-route .admin-skeleton").count() > 0, "Market loading state omitted its skeleton");
       assert.equal(await runtime.page.locator("text=NRCX").count(), 0, "Market data flashed before its reads resolved");
+      const refresh = runtime.page.locator('[data-market-action="refresh"]');
+      assert.ok(await refresh.isDisabled(), "Refresh must not restart the initial Market reads");
       await capture(runtime.page, "loading");
       await waitForReady(runtime.page, 15_000);
+      assert.ok(await refresh.isEnabled(), "Refresh did not become available after loading");
+      assert.equal(marketRequests(fixture, runtime.runId).length, 3, "Initial Market load should start one read per panel");
       await assertNoHorizontalOverflow(runtime.page, "Market loading");
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Market loading");
       await assertCleanRuntime(runtime, "Market loading");
@@ -876,7 +893,7 @@ try {
     {
       scenario: "permission-403",
       label: "Market server permission-denied response",
-      message: /do not have permission/i,
+      message: /You don’t have permission to view Market data for this class\./,
       retryable: false,
       status: 403,
       expectedFailureCode: "PERMISSION_DENIED",
@@ -944,6 +961,97 @@ try {
     }
   });
 
+  await runCheck("selected-chart-cadence-and-cooldown", async () => {
+    const charts = [];
+    const assetPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart`;
+    const otherPath = `${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_NO_HISTORY_ASSET_ID}/chart`;
+    const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 }, {
+      async configureContext(context) {
+        await context.pages()[0].clock.install();
+        await context.route((url) => url.pathname.endsWith(assetPath) || url.pathname.endsWith(otherPath), (route) => {
+          const request = route.request();
+          charts.push([new URL(request.url()).pathname.endsWith(assetPath) ? "NRCX" : "HANUL", request.method()]);
+          if (charts.length === 3) return route.fulfill({
+            status: 429, headers: { "retry-after": "120" },
+            json: { error: { code: "RATE_LIMITED" } },
+          });
+          const candles = Array.from({ length: charts.length === 1 ? 2 : 3 }, (_, index) => ({
+            tickIndex: index + 1, timestamp: `2026-12-10T00:0${index + 1}:00Z`, close: 21 + index,
+          }));
+          return route.fulfill({ json: { data: { candles } } });
+        });
+      },
+    });
+    const { page } = runtime;
+    try {
+      await waitForReady(page);
+      const { opener, dialog } = await openInstrumentDetail(page, "NRCX");
+      const summary = dialog.locator(".admin-market-chart__observations summary");
+      await summary.filter({ hasText: /^Recorded prices \(2\)$/ }).waitFor();
+      await summary.press("Enter");
+      await waitUntil(() => summary.evaluate((node) => node.parentElement.open), "open recorded prices");
+      const directory = page.locator(".admin-market-route").elementHandle();
+      const reads = () => marketRequests(fixture, runtime.runId);
+      const initialReads = reads().length;
+      await page.clock.fastForward(61_000);
+      await summary.filter({ hasText: /^Recorded prices \(3\)$/ }).waitFor();
+      assert.equal(await (await directory).evaluate((node) => node.isConnected), true);
+      assert.equal(reads().length, initialReads, "Automatic chart refresh restarted another Market panel");
+      assert.ok(await summary.evaluate((node) => node.parentElement.open && document.activeElement === node));
+      await page.clock.fastForward(61_000);
+      await dialog.getByText(/Showing the last loaded prices/).waitFor();
+      assert.equal(charts.length, 3);
+      await closeAndAssertFocus(page, opener, dialog, "Market chart cooldown");
+      const next = await openInstrumentDetail(page, "HANUL");
+      await next.dialog.getByText(/Wait (?:11[0-9]|120) seconds before retrying/).waitFor();
+      assert.equal(charts.length, 3, "The class chart wait must survive changing instruments");
+      assert.equal(await next.dialog.locator(".admin-market-chart__observations").count(), 0);
+      const readsAfterOpen = reads().length;
+      await page.clock.fastForward(111_000);
+      assert.equal(charts.length, 3);
+      await page.clock.fastForward(12_000);
+      await next.dialog.getByText("Recorded prices (3)").waitFor();
+      assert.equal(reads().length, readsAfterOpen);
+      assert.deepEqual(charts, [["NRCX","GET"], ["NRCX","GET"], ["NRCX","GET"], ["HANUL","GET"]]);
+      await closeAndAssertFocus(page, next.opener, next.dialog, "Market chart recovery");
+      await page.clock.fastForward(180_000);
+      assert.equal(charts.length, 4, "Closing the drawer must stop chart reads");
+      await assertNoHorizontalOverflow(page, "Market chart cooldown");
+      await assertCleanRuntime(runtime, "Market chart cooldown", { expectedHttpStatuses: [429] });
+      return { chartReads: 4, independentChartRefresh: true, classCooldown: true, summaryFocusRestored: true };
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  await runCheck("instrument-access-withdrawn", async () => {
+    const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 });
+    try {
+      const { page } = runtime;
+      await waitForReady(page);
+      const { dialog } = await openInstrumentDetail(page, "NRCX");
+      const refresh = dialog.locator('[data-market-action="refresh-detail"][aria-disabled="false"]');
+      await refresh.waitFor();
+      await dialog.getByRole("img", { name: /Recorded price history/i }).first().waitFor();
+      await page.route(`**${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart*`, (route) =>
+        route.fulfill({ status: 403, json: { error: { code: "PERMISSION_DENIED" } } }));
+      await refresh.press("Enter");
+      const alert = page.getByRole("alert", { name: "Market access restricted" });
+      await alert.waitFor();
+      await dialog.waitFor({ state: "hidden" });
+      assert.equal(await instrumentRows(page).count(), 0);
+      assert.equal(await page.locator('[data-market-action="refresh"], .admin-freshness__refresh').count(), 0);
+      assert.equal(await page.locator(".admin-market-page .admin-page-frame__eyebrow").textContent(), ADMIN_V2_FIXTURE_LONG_GAME_NAME);
+      await waitUntil(() => alert.evaluate((node) => document.activeElement === node), "market access alert focus");
+      await assertNoHorizontalOverflow(page, "Market access withdrawn");
+      await assertNoPrivateIdsOrRawDetails(page, "Market access withdrawn");
+      await assertCleanRuntime(runtime, "Market access withdrawn", { expectedHttpStatuses: [403], allowRedirectAbort: true });
+      return { scenario: "instrument-access-withdrawn", directoryCleared: true, drawerClosed: true, alertFocus: true };
+    } finally {
+      await runtime.close();
+    }
+  });
+
   await runCheck("instrument-detail-history-focus", async () => {
     const runtime = await createRuntime(browser, fixture, "ready");
     try {
@@ -962,7 +1070,7 @@ try {
       assert.match(await dialog.innerText(), /Market cap/i);
       assert.match(await runtime.page.locator(".admin-market-route__event-list").innerText(), /Magnitude 0\.72/i);
       assert.match(await runtime.page.locator(".admin-market-route__event-list").innerText(), /Volatility impact 0\.18/i);
-      const chart = dialog.getByRole("img", { name: /Authoritative price history/i }).first();
+      const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
       await chart.waitFor({ state: "visible" });
       assert.match(await chart.getAttribute("aria-labelledby") || "", /admin-market-chart/i);
       assert.match(await dialog.innerText(), /Latest tick volume/i);
@@ -980,6 +1088,67 @@ try {
     }
   });
 
+  for (const width of [360, 390, 768, 1440]) {
+    for (const text of [100, 200]) {
+      const viewport = { width, height: width < 768 ? 844 : 900 };
+      await runCheck(`asset-review-${width}-${text}`, async () => {
+        const runtime = await createRuntime(browser, fixture, "ready", viewport);
+        const { page } = runtime;
+        try {
+          await waitForReady(page);
+          if (text === 200) {
+            await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+            assert.equal(await page.locator("html").evaluate((root) => getComputedStyle(root).fontSize), "32px");
+          }
+          await assertResponsiveDirectory(page, viewport, `Asset review ${width} ${text}`);
+          const sort = page.getByRole("button", { name: /Sort by Current price/ });
+          await sort.press("Enter");
+          assert.equal(await sort.evaluate((node) => node === document.activeElement), true);
+          const search = page.getByRole("searchbox", { name: /Search Market instruments/i });
+          await search.fill("NRCX");
+          const { dialog, opener } = await openInstrumentDetail(page, "NRCX");
+          const observations = dialog.locator(".admin-market-chart__observations");
+          const summary = observations.locator("summary");
+          await summary.press("Enter");
+          const prices = observations.locator("li");
+          assert.equal(await prices.count(), 6);
+          assert.equal(await prices.first().locator("time").getAttribute("datetime"), "2026-08-07T02:55:00.000Z");
+          await prices.first().getByText(/185\.25/).waitFor();
+          const dims = await dialog.locator(".admin-dialog__body, .admin-dialog__footer, .admin-market-chart").evaluateAll(
+            (boxes) => boxes.map((box) => [box.clientWidth, box.scrollWidth]),
+          );
+          assert.ok(dims.every(([client, scroll]) => scroll <= client + 1), JSON.stringify(dims));
+          await capture(page, `recorded-prices-${text}`, viewport);
+          const refresh = dialog.getByRole("button", { name: "Refresh asset" });
+          const chartUrl = `**${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart*`;
+          await page.route(chartUrl, async (route) => {
+            const response = await route.fetch();
+            const json = await response.json();
+            const latest = json.data.candles.at(-1);
+            json.data.candles.push({
+              ...latest, close: 0.00456, volume: 0,
+              time: "2026-08-07T03:05:00.000Z", timestamp: "2026-08-07T03:05:00.000Z",
+            });
+            json.data.chart = json.data.candles;
+            await route.fulfill({ response, json });
+          }, { times: 1 });
+          await refresh.press("Enter");
+          await prices.first().getByText(/0\.00456/).waitFor();
+          assert.equal(await refresh.evaluate((button) => document.activeElement === button), true);
+          assert.equal(await observations.getAttribute("open"), "");
+          assert.equal(await prices.first().getByText("0", { exact: true }).count(), 1);
+          assert.equal(await prices.count(), 7);
+          await closeAndAssertFocus(page, opener, dialog, "Asset refresh");
+          assert.equal(await search.inputValue(), "NRCX");
+          assertSameOriginBffRequests(fixture, runtime.runId, "Asset refresh");
+          return { width, text, observedPrices: 7 };
+        } finally {
+          await runtime.close();
+        }
+      });
+    }
+  }
+
   await runCheck("instrument-detail-missing-history-fundamentals", async () => {
     const runtime = await createRuntime(browser, fixture, "ready");
     try {
@@ -994,7 +1163,7 @@ try {
       const detailText = await dialog.innerText();
       assert.match(detailText, /HANUL/);
       assert.match(detailText, /No (?:recorded )?price history|Price history (?:is )?unavailable|History unavailable/i);
-      assert.match(detailText, /No fundamentals|Fundamentals unavailable|financial signals unavailable|Not available/i);
+      assert.match(detailText, /Financial details aren’t available for this asset/);
       assert.equal(await dialog.getByRole("img").count(), 0, "Missing history rendered a fabricated chart");
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Market detail without history");
       await assertNoHorizontalOverflow(runtime.page, "Market detail without history");

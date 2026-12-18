@@ -31,7 +31,10 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
   const confirmId = createId("roster-csv-confirm");
   const confirmation = createElement("input", { attrs: { id: confirmId, type: "checkbox" } });
   const confirmationText = createElement("label", { attrs: { for: confirmId } });
-  const confirmationBox = createElement("div", { children: [confirmation, confirmationText] });
+  const confirmationBox = createElement("div", {
+    className: "admin-roster-csv-confirmation",
+    children: [confirmation, confirmationText],
+  });
   confirmationBox.hidden = true;
   const element = createElement("section", {
     className: "admin-players-route__detail",
@@ -45,7 +48,7 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
       }),
       createElement("label", { text: "Roster CSV file", attrs: { for: fileId } }), input,
       createElement("label", { text: "CSV heading", attrs: { for: headerId } }), headerMode,
-      status, results, confirmationBox,
+      status, results,
     ],
   });
   const close = createElement("button", {
@@ -56,7 +59,13 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
   });
   submit.hidden = !available;
   close.addEventListener("click", onClose);
-  const footer = createElement("div", { children: [close, submit] });
+  const footer = createElement("div", {
+    className: "admin-roster-csv-footer",
+    children: [
+      confirmationBox,
+      createElement("div", { className: "admin-roster-csv-actions", children: [close, submit] }),
+    ],
+  });
 
   function showErrors(errors) {
     studentNames = [];
@@ -77,6 +86,7 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
     studentNames = checked.rows.map((row) => row.displayName);
     status.textContent = `${checked.rows.length} student row${checked.rows.length === 1 ? "" : "s"} passed local format checks. ${checked.headerSkipped ? "The first row was treated as a heading." : "Every row was treated as a student."}${checked.duplicateNameCount ? " Repeated names are kept as separate student rows." : ""}`;
     const table = AdminDataTable({
+      wrapRecords: true,
       caption: "Local CSV preview. No students have been created.", rowKey: (row) => `csv-row-${row.row}`,
       columns: [{ key: "row", label: "CSV row" }, { key: "displayName", label: "Student name", rowHeader: true }],
     });
@@ -145,6 +155,7 @@ export function RosterCsvReview({ onClose = () => {}, onImport, onBusy = () => {
       ? `${result.createdCount} students created. These Player IDs and Access Codes let students sign in. Codes are shown only now. Copy them privately before closing; they are not saved in this browser or recoverable from the roster.`
       : `This import already created ${result.createdCount} students. No new accounts were created by this retry. Access Codes cannot be shown again. Use each student's protected Update credentials action to set a replacement code if needed.`;
     const table = AdminDataTable({
+      wrapRecords: true,
       caption: result.credentialsAvailable ? "New student sign-in details. Keep private." : "Previously imported students. Codes unavailable.",
       rowKey: (row) => `import-row-${row.row}`,
       columns: [
