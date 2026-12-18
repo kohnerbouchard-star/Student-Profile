@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   ADMIN_BFF_AUTH_HEADERS,
@@ -18,6 +19,9 @@ const SIGNING_KEY_CONTEXT = "econovaria-admin-bff-signing-key-v1";
 const PRODUCTION = "https://cgiukdjwicykrmtkhudh.supabase.co";
 const LEGACY_PREVIEW = "https://eecvbssdvarfcykcfrny.supabase.co";
 const CLEAN_PREVIEW = "https://hyagywlfurjjscsfxhkr.supabase.co";
+const RELEASE_CONFIGURATION = JSON.parse(readFileSync(
+  new URL("../config/release/environments.json", import.meta.url), "utf8",
+));
 
 async function signedRequest({
   local = false,
@@ -27,6 +31,7 @@ async function signedRequest({
   hostedOrigin = PRODUCTION,
   runtimeOrigin = hostedOrigin,
   oidcToken = TOKEN,
+  nonce = NONCE,
 } = {}) {
   const url = local
     ? strippedRuntimePath
@@ -40,7 +45,7 @@ async function signedRequest({
     "content-type": "application/json",
     origin,
     [ADMIN_BFF_AUTH_HEADERS.timestamp]: String(TIMESTAMP_SECONDS),
-    [ADMIN_BFF_AUTH_HEADERS.nonce]: NONCE,
+    [ADMIN_BFF_AUTH_HEADERS.nonce]: nonce,
     [ADMIN_BFF_AUTH_HEADERS.clientIp]: "203.0.113.25",
     "idempotency-key": "admin-command-001",
   });
@@ -52,7 +57,7 @@ async function signedRequest({
     : `${hostedOrigin}/functions/v1/web-session-api/login`;
   const canonicalPayload = await buildAdminBffSignaturePayload({
     timestampSeconds: TIMESTAMP_SECONDS,
-    nonce: NONCE,
+    nonce,
     method: "POST",
     targetUrl: signatureUrl,
     browserOrigin: origin,
@@ -94,7 +99,7 @@ test("clean staging accepts only an exact provider project root as its BFF targe
   ]) assert.equal(expectedDeploymentEnvironment(origin), null);
 });
 
-test("real OIDC verification fences clean Preview, legacy Preview, and production tokens", async (t) => {
+test("real OIDC verification binds canonical clean staging and Preview to their exact project", async (t) => {
   const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const issuer = "https://oidc.vercel.com/econovaria";
   const audience = "https://vercel.com/econovaria";
@@ -109,6 +114,12 @@ test("real OIDC verification fences clean Preview, legacy Preview, and productio
     preview: { origin: LEGACY_PREVIEW, name: "econovaria", id: "prj_xdyYj6NclqUD8XwTrXX6ueXJseV9", environment: "preview" },
     "clean-staging-preview": { origin: CLEAN_PREVIEW, name: "econovaria-staging-clean", id: "prj_QPRd2543XxG322QQPc0ldpZ4egNY", environment: "preview" },
   };
+  const canonicalStaging = {
+    ...projects["clean-staging-preview"],
+    origin: RELEASE_CONFIGURATION.environments.staging.supabase.url,
+    id: RELEASE_CONFIGURATION.environments.staging.vercel.projectId,
+    environment: RELEASE_CONFIGURATION.environments.staging.vercel.target,
+  };
   function tokenFor(project, overrides = {}) {
     const header = Buffer.from(JSON.stringify({ typ: "JWT", alg: "RS256", kid })).toString("base64url");
     const payload = Buffer.from(JSON.stringify({
@@ -122,12 +133,16 @@ test("real OIDC verification fences clean Preview, legacy Preview, and productio
     return `${message}.${sign("RSA-SHA256", Buffer.from(message), privateKey).toString("base64url")}`;
   }
   const claimed = new Set();
-  async function invoke(target, token) {
+  let nonceSequence = 0;
+  const nextNonce = () => `123e4567-e89b-42d3-a456-${String(++nonceSequence).padStart(12, "0")}`;
+  async function invoke(target, token, { nonce = nextNonce(), ...requestOptions } = {}) {
     return authorizeAdminBffRequest(await signedRequest({
       hostedOrigin: target.origin,
       runtimeOrigin: "https://edge-runtime.supabase.com",
       strippedRuntimePath: true,
       oidcToken: token,
+      nonce,
+      ...requestOptions,
     }), {
       supabaseUrl: target.origin,
       dependencies: {
@@ -141,33 +156,95 @@ test("real OIDC verification fences clean Preview, legacy Preview, and productio
       },
     });
   }
-  for (const [targetName, target] of Object.entries(projects)) {
-    for (const [tokenName, tokenProject] of Object.entries(projects)) {
-      const result = await invoke(target, tokenFor(tokenProject));
-      assert.equal(result.ok, targetName === tokenName, `${tokenName} token for ${targetName}`);
-      if (result.ok) assert.equal(result.deploymentEnvironment, targetName);
-      else assert.equal(result.response.status, 401);
+
+  await t.test("accepts the actual canonical staging deployment configuration", async () => {
+    assert.equal(canonicalStaging.environment, "production");
+    const result = await invoke(canonicalStaging, tokenFor(canonicalStaging));
+    assert.equal(result.ok, true, "The canonical staging Vercel target must authenticate to its configured Supabase project.");
+    assert.equal(result.deploymentEnvironment, "clean-staging-preview");
+  });
+
+  await t.test("preserves clean Preview and rejects every cross-project target", async () => {
+    const before = claimed.size;
+    const tokenProjects = { ...projects, "clean-staging-canonical": canonicalStaging };
+    for (const [targetName, target] of Object.entries(projects)) {
+      for (const [tokenName, tokenProject] of Object.entries(tokenProjects)) {
+        const result = await invoke(target, tokenFor(tokenProject));
+        const expected = targetName === tokenName ||
+          (targetName === "clean-staging-preview" && tokenName === "clean-staging-canonical");
+        assert.equal(result.ok, expected, `${tokenName} token for ${targetName}`);
+        if (result.ok) assert.equal(result.deploymentEnvironment, targetName);
+        else assert.equal(result.response.status, 401);
+      }
     }
-  }
-  assert.equal(claimed.size, 3);
-  const clean = projects["clean-staging-preview"];
-  for (const overrides of [
-    { iss: "https://oidc.vercel.com" },
-    { aud: "https://vercel.com/other" },
-    { owner_id: "team_other" },
-    { project_id: projects.preview.id },
-    { sub: "owner:econovaria:project:econovaria:environment:preview" },
-    { environment: "production" },
-    { exp: TIMESTAMP_SECONDS - 31 },
-  ]) {
-    const result = await invoke(clean, tokenFor(clean, overrides));
-    assert.equal(result.ok, false);
-    assert.equal(result.response.status, 401);
-  }
-  assert.equal(claimed.size, 3);
-  const replay = await invoke(clean, tokenFor(clean));
-  assert.equal(replay.ok, false);
-  assert.equal(replay.response.status, 409);
+    assert.equal(claimed.size - before, 4);
+  });
+
+  await t.test("rejects mismatched signed claims in both clean staging deployment modes", async () => {
+    const before = claimed.size;
+    for (const clean of [projects["clean-staging-preview"], canonicalStaging]) {
+      const otherEnvironment = clean.environment === "production" ? "preview" : "production";
+      for (const overrides of [
+        { iss: "https://oidc.vercel.com" },
+        { aud: "https://vercel.com/other" },
+        { owner_id: "team_other" },
+        { project_id: projects.preview.id },
+        { sub: `owner:econovaria:project:econovaria:environment:${clean.environment}` },
+        { environment: otherEnvironment },
+        { sub: `owner:econovaria:project:${clean.name}:environment:${otherEnvironment}` },
+        { environment: "development", sub: `owner:econovaria:project:${clean.name}:environment:development` },
+        { environment: null },
+        { exp: TIMESTAMP_SECONDS - 31 },
+        { nbf: TIMESTAMP_SECONDS + 31 },
+        { iat: TIMESTAMP_SECONDS + 61 },
+      ]) {
+        const result = await invoke(clean, tokenFor(clean, overrides));
+        assert.equal(result.ok, false, `${clean.environment}: ${JSON.stringify(overrides)}`);
+        assert.equal(result.response.status, 401);
+      }
+    }
+    assert.equal(claimed.size, before, "Untrusted claims must not consume a replay nonce.");
+  });
+
+  await t.test("requires real RSA and request signatures for the canonical staging target", async () => {
+    const before = claimed.size;
+    const token = tokenFor(canonicalStaging);
+    const parts = token.split(".");
+    const signature = Buffer.from(parts[2], "base64url");
+    signature[0] ^= 1;
+    const invalidToken = `${parts[0]}.${parts[1]}.${signature.toString("base64url")}`;
+    for (const [candidateToken, requestOptions] of [
+      [invalidToken, {}],
+      [token, { invalidSignature: true }],
+      [token, { tamperedIdempotencyKey: true }],
+      [token, { hostedOrigin: PRODUCTION }],
+    ]) {
+      const result = await invoke(canonicalStaging, candidateToken, requestOptions);
+      assert.equal(result.ok, false);
+      assert.equal(result.response.status, 401);
+    }
+    assert.equal(claimed.size, before);
+  });
+
+  await t.test("keeps the stored nonce namespace and rejects cross-mode replay", async () => {
+    const cleanPreview = projects["clean-staging-preview"];
+    const nonce = nextNonce();
+    const first = await invoke(cleanPreview, tokenFor(cleanPreview), { nonce });
+    assert.equal(first.ok, true);
+    assert.ok(claimed.has(createHash("sha256")
+      .update(`admin-bff:clean-staging-preview:${nonce}`).digest("hex")));
+    for (const clean of [cleanPreview, canonicalStaging]) {
+      const replay = await invoke(clean, tokenFor(clean), { nonce });
+      assert.equal(replay.ok, false);
+      assert.equal(replay.response.status, 409);
+    }
+    const canonicalNonce = nextNonce();
+    const canonicalFirst = await invoke(canonicalStaging, tokenFor(canonicalStaging), { nonce: canonicalNonce });
+    assert.equal(canonicalFirst.ok, true);
+    const canonicalReplay = await invoke(canonicalStaging, tokenFor(canonicalStaging), { nonce: canonicalNonce });
+    assert.equal(canonicalReplay.ok, false);
+    assert.equal(canonicalReplay.response.status, 409);
+  });
   assert.equal(mock.mock.callCount(), 1);
 });
 
