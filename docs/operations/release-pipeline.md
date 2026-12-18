@@ -14,6 +14,8 @@ RP-07 and RP-09 remain **IN_PROGRESS**. Source tests and disposable PostgreSQL c
 
 ## Staging configuration checkpoint — 18 December 2026
 
+**Source qualification follow-up:** PR #1161's frozen source `96e2dfa6990e2751dc11ead8d76a88b615d04e56` includes the bounded BFF correction and the missing trigger for its declared Loan qualification. Both Roster pins select that source; the existing 14 required checks remain. The trigger regression and 127 relevant local tests pass. Fresh exact-head hosted checks are required before source merge, independently of the provider/bootstrap/fixture prerequisites below. This CI change does not deploy staging.
+
 **Scope: RP-07/RP-09.** PR #1159 is now merged as [`7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440`](https://github.com/kohnerbouchard-star/Student-Profile/commit/7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440). [Deploy Staging run 50194980559](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/50194980559/job/154801831982) stopped in preflight with `ACCEPTANCE_FIXTURE_REQUIRED`, before migrations or deployment. The subsequent browser setup session recorded these changes and remaining prerequisites; it did not rerun the workflow or change production.
 
 | Configuration | Observed state at this checkpoint |
