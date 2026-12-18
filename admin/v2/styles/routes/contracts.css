@@ -56,7 +56,7 @@
 
 .admin-contracts-route__controls {
   display: grid;
-  grid-template-columns: minmax(15rem, 2fr) repeat(2, minmax(10rem, 1fr));
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: var(--admin-space-4);
   padding: var(--admin-space-4);
@@ -76,7 +76,7 @@
 }
 
 .admin-contracts-route__row-actions {
-  min-inline-size: max-content;
+  min-inline-size: 0;
 }
 
 .admin-contracts-route__row-actions .admin-button,
@@ -99,10 +99,11 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--admin-space-1);
+  white-space: pre-wrap;
 }
 
 .admin-contracts-route__contract-copy {
-  inline-size: min(29rem, 38vw);
+  inline-size: 100%;
 }
 
 .admin-contracts-route__contract-copy strong,
@@ -134,7 +135,7 @@
   background: var(--admin-color-surface-2);
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .admin-contracts-route__status[data-status="active"],
@@ -257,6 +258,7 @@
 }
 
 .admin-contract-form__group {
+  min-inline-size: 0;
   display: grid;
   gap: var(--admin-space-4);
   margin: 0;
@@ -309,89 +311,106 @@
   }
 }
 
-@media (max-width: 900px) {
-  .admin-contracts-route__catalog .admin-data-table__scroll,
-  .admin-contracts-detail__participants .admin-data-table__scroll {
-    overflow: visible;
+:is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) {
+  container: contract-records / inline-size;
+}
+
+:is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__scroll {
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+:is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__table {
+  table-layout: fixed;
+  min-inline-size: 0;
+}
+
+:is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) :is(.admin-data-table__heading, .admin-data-table__cell, .admin-data-table__sort) {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-contracts-route__catalog .admin-data-table__heading:first-child { inline-size: 26%; }
+.admin-contracts-route__catalog .admin-data-table__heading:last-child { inline-size: 20%; }
+.admin-contracts-detail__participants .admin-data-table__heading:nth-child(3) { inline-size: 32%; }
+:is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__record-label { display: none; }
+
+@container contract-records (max-width: 52rem) {
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__scroll {
     border: 0;
-    border-radius: 0;
   }
 
-  .admin-contracts-route__catalog .admin-data-table__table,
-  .admin-contracts-route__catalog .admin-data-table__table tbody,
-  .admin-contracts-detail__participants .admin-data-table__table,
-  .admin-contracts-detail__participants .admin-data-table__table tbody {
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) :is(.admin-data-table__table, thead, tbody) {
     display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
   }
 
-  .admin-contracts-route__catalog .admin-data-table__table thead,
-  .admin-contracts-detail__participants .admin-data-table__table thead {
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) thead .admin-data-table__heading:nth-child(n) {
+    inline-size: auto;
+    padding: var(--admin-space-2);
+  }
+
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) thead th:not(:has(button)) {
     position: absolute;
-    overflow: hidden;
     inline-size: 1px;
     block-size: 1px;
-    clip: rect(0 0 0 0);
+    overflow: hidden;
     clip-path: inset(50%);
-    white-space: nowrap;
+    padding: 0;
   }
 
-  .admin-contracts-route__catalog .admin-data-table__row,
-  .admin-contracts-detail__participants .admin-data-table__row {
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__row {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
     margin-block-end: var(--admin-space-4);
-    padding: var(--admin-space-4);
+    padding: var(--admin-space-3);
     border: 1px solid var(--admin-color-line);
     border-block-start: 2px solid var(--admin-color-cyan);
     background: var(--admin-color-surface-1);
   }
 
-  .admin-contracts-route__catalog .admin-data-table__cell,
-  .admin-contracts-detail__participants .admin-data-table__cell {
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__cell {
     display: grid;
-    grid-template-columns: minmax(7.5rem, 0.48fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
     align-items: start;
     gap: var(--admin-space-3);
     max-inline-size: none;
     padding: var(--admin-space-3) 0;
-    border-block-end: 1px solid var(--admin-color-line);
     text-align: start;
   }
 
-  .admin-contracts-route__catalog .admin-data-table__cell::before,
-  .admin-contracts-detail__participants .admin-data-table__cell::before {
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
-    font-size: var(--admin-text-xs);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__cell[data-column="actions"] {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="title"]::before { content: "Contract"; }
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="category"]::before { content: "Category"; }
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="status"]::before { content: "Status"; }
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="deadlineAt"]::before { content: "Due / term"; }
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="progressCount"]::before { content: "Progress"; }
-  .admin-contracts-route__catalog .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
-  .admin-contracts-detail__participants .admin-data-table__cell[data-column="playerName"]::before { content: "Participant"; }
-  .admin-contracts-detail__participants .admin-data-table__cell[data-column="status"]::before { content: "Status"; }
-  .admin-contracts-detail__participants .admin-data-table__cell[data-column="evidence"]::before { content: "Evidence"; }
-  .admin-contracts-detail__participants .admin-data-table__cell[data-column="submittedAt"]::before { content: "Submitted"; }
-  .admin-contracts-detail__participants .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
-
-  .admin-contracts-route__contract-copy {
-    inline-size: 100%;
+  :is(.admin-contracts-route__catalog, .admin-contracts-detail__participants) .admin-data-table__record-label {
+    display: block;
+    color: var(--admin-color-text-muted);
+    font-size: var(--admin-text-xs);
   }
 
   .admin-contracts-route__row-actions,
   .admin-contracts-detail__participant-actions {
-    min-inline-size: 0;
     justify-content: flex-start;
   }
+}
 
-  .admin-contracts-detail__definitions,
+.admin-contract-form :is(fieldset, .admin-field, .admin-field__frame, input, select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.admin-contract-form {
+  overflow-wrap: anywhere;
+  container: contract-form / inline-size;
+}
+
+@container contract-form (max-width: 32rem) {
   .admin-contract-form__grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -401,8 +420,21 @@
   }
 }
 
+@media (max-width: 900px) {
+  .admin-contracts-detail__definitions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 640px) {
-  .admin-contracts-route__summary,
+  .admin-contracts-route__summary {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  }
+
+  .admin-contracts-route__metric {
+    overflow-wrap: anywhere;
+  }
+
   .admin-contracts-detail__progress-summary,
   .admin-contracts-route__controls {
     grid-template-columns: minmax(0, 1fr);
@@ -418,10 +450,6 @@
     flex: 1 1 9rem;
   }
 
-  .admin-contracts-route__catalog .admin-data-table__cell,
-  .admin-contracts-detail__participants .admin-data-table__cell {
-    grid-template-columns: minmax(6.5rem, 0.5fr) minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 420px) {

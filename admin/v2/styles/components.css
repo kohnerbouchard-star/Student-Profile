@@ -458,6 +458,7 @@ button.admin-navigation__game-context:hover {
 }
 
 .admin-page-frame {
+  container: admin-page-frame / inline-size;
   inline-size: min(100%, var(--admin-page-max));
   margin-inline: auto;
 }
@@ -472,6 +473,7 @@ button.admin-navigation__game-context:hover {
 
 .admin-page-frame__copy {
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 .admin-page-frame__eyebrow {
@@ -497,10 +499,23 @@ button.admin-navigation__game-context:hover {
 
 .admin-page-frame__actions {
   display: flex;
+  min-inline-size: 0;
   flex: 0 0 auto;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--admin-space-2);
+}
+
+@container admin-page-frame (max-width: 34rem) {
+  .admin-page-frame__header {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--admin-space-4);
+  }
+
+  .admin-page-frame__actions {
+    justify-content: flex-start;
+  }
 }
 
 .admin-page-frame__body {
@@ -1150,18 +1165,60 @@ select.admin-field__control optgroup {
   background: var(--admin-color-surface-1);
 }
 
+.admin-confirm-dialog .admin-dialog__panel {
+  container: admin-confirm-panel / inline-size;
+}
+
+@container admin-confirm-panel (max-width: 22rem) {
+  .admin-confirm-dialog :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
+    padding: min(var(--admin-space-4), 12px);
+  }
+
+  .admin-confirm-dialog .admin-dialog__header {
+    gap: var(--admin-space-2);
+  }
+
+  .admin-confirm-dialog .admin-dialog__close {
+    flex: 0 0 44px;
+    inline-size: 44px;
+    block-size: 44px;
+  }
+
+  .admin-confirm-dialog .admin-confirm-dialog__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--admin-space-1);
+  }
+
+  .admin-confirm-dialog .admin-confirm-dialog__actions .admin-button {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: .25em .65em;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+.admin-confirm-dialog .admin-dialog__body:focus-visible {
+  outline: 2px solid var(--admin-color-cyan);
+  outline-offset: -2px;
+}
+
 .admin-confirm-dialog__message {
+  overflow-wrap: anywhere;
   color: var(--admin-color-text);
   font-size: var(--admin-text-lg);
 }
 
 .admin-confirm-dialog__detail {
+  overflow-wrap: anywhere;
   margin-block-start: var(--admin-space-3);
   color: var(--admin-color-text-muted);
 }
 
 .admin-confirm-dialog__changes {
   display: grid;
+  container: admin-review-values / inline-size;
   gap: var(--admin-space-2);
   margin-block-start: var(--admin-space-4);
 }
@@ -1175,15 +1232,30 @@ select.admin-field__control optgroup {
 }
 
 .admin-confirm-dialog__change dt {
+  overflow-wrap: anywhere;
   color: var(--admin-color-text-muted);
 }
 
 .admin-confirm-dialog__change dd {
   display: flex;
   min-inline-size: 0;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: var(--admin-space-2);
   overflow-wrap: anywhere;
+}
+
+.admin-confirm-dialog__change dd > span,
+.admin-confirm-dialog__change dd > strong {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+@container admin-review-values (max-width: 25rem) {
+  .admin-confirm-dialog__change {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-1);
+  }
 }
 
 .admin-confirm-dialog__before {
@@ -1414,6 +1486,46 @@ select.admin-field__control optgroup {
 
 .admin-drawer[data-side="left"] .admin-drawer__panel {
   animation-name: admin-drawer-enter-left;
+}
+
+.admin-notification-drawer .admin-drawer__panel {
+  container: admin-notification-panel / inline-size;
+}
+
+.admin-notification-drawer .admin-dialog__body:focus-visible {
+  outline: 2px solid var(--admin-color-cyan);
+  outline-offset: -2px;
+}
+
+@container admin-notification-panel (max-width: 22rem) {
+  .admin-notification-drawer :is(.admin-dialog__header, .admin-dialog__body) {
+    padding: min(var(--admin-space-4), 12px);
+  }
+
+  .admin-notification-drawer .admin-dialog__header {
+    gap: var(--admin-space-2);
+  }
+
+  .admin-notification-drawer .admin-dialog__close {
+    flex: 0 0 44px;
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .admin-notification-drawer .admin-overview-route__notice .admin-button {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-drawer__panel {
+    animation: none;
+  }
 }
 
 @keyframes admin-dialog-enter {

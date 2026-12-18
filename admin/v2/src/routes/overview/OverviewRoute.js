@@ -59,7 +59,7 @@ function panelError(result, title, retry) {
 function panel({ eyebrow, title, action, content, label = title }) {
   const heading = createElement("div", {
     children: [
-      createElement("span", { className: "admin-overview__panel-kicker", text: eyebrow }),
+      eyebrow ? createElement("span", { className: "admin-overview__panel-kicker", text: eyebrow }) : null,
       createElement("h2", { text: title }),
     ],
   });
@@ -98,8 +98,8 @@ function gameHero(model, { stale }) {
       createElement("div", {
         className: "admin-overview__game-copy",
         children: [
-          createElement("span", { className: "admin-overview__game-kicker", text: "Current game" }),
-          createElement("h2", { className: "admin-overview__game-name", text: present(game.name, "Game name unavailable") }),
+          createElement("span", { className: "admin-overview__game-kicker", text: "Selected class" }),
+          createElement("h2", { className: "admin-overview__game-name", text: present(game.name, "Class name unavailable") }),
           createElement("div", {
             className: "admin-overview__game-meta",
             children: [
@@ -116,10 +116,16 @@ function gameHero(model, { stale }) {
         ],
       }),
       game.gameCode || game.joinCode
-        ? createElement("code", {
-          className: "admin-overview__game-code",
-          attrs: { "aria-label": `Game code ${game.gameCode || game.joinCode}` },
-          text: game.gameCode || game.joinCode,
+        ? createElement("div", {
+          className: "admin-overview__join-code",
+          children: [
+            createElement("span", { text: "Join code" }),
+            createElement("code", {
+              className: "admin-overview__game-code",
+              attrs: { "aria-label": `Game code ${game.gameCode || game.joinCode}` },
+              text: game.gameCode || game.joinCode,
+            }),
+          ],
         })
         : null,
     ],
@@ -127,9 +133,9 @@ function gameHero(model, { stale }) {
 }
 
 const QUICK_ACTIONS = Object.freeze([
-  Object.freeze({ routeId: "attendance", intent: "focus-scanner", label: "Scan Attendance", description: "Open Attendance and focus the scanner", icon: "attendance", permission: "attendance.manage" }),
-  Object.freeze({ routeId: "contracts", intent: "create", label: "Add Contract", description: "Open the contract creation form", icon: "contracts", permission: "contracts.manage" }),
-  Object.freeze({ routeId: "players", intent: "create", label: "Add Player", description: "Open the player creation form", icon: "players", permission: "players.manage" }),
+  Object.freeze({ routeId: "attendance", intent: "focus-scanner", label: "Scan attendance", icon: "attendance", permission: "attendance.manage" }),
+  Object.freeze({ routeId: "contracts", intent: "create", label: "Add contract", icon: "contracts", permission: "contracts.manage" }),
+  Object.freeze({ routeId: "players", intent: "create", label: "Add player", icon: "players", permission: "players.manage" }),
 ]);
 
 function quickActions({ hasPermission, onOpenLegacy }) {
@@ -141,13 +147,7 @@ function quickActions({ hasPermission, onOpenLegacy }) {
       attrs: { type: "button" },
       children: [
         AdminIcon({ name: action.icon, size: 24 }),
-        createElement("span", {
-          className: "admin-overview__quick-action-copy",
-          children: [
-            createElement("strong", { text: action.label }),
-            createElement("small", { text: action.description }),
-          ],
-        }),
+        createElement("strong", { text: action.label }),
       ],
     });
     button.addEventListener("click", () => onOpenLegacy(action.routeId, action.intent));
@@ -158,12 +158,12 @@ function quickActions({ hasPermission, onOpenLegacy }) {
     className: "admin-overview-route__quick-actions",
     attrs: { "aria-label": "Quick actions" },
     children: [
-      createElement("span", { className: "admin-overview__panel-kicker", text: "Quick actions" }),
+      createElement("h2", { text: "Quick actions" }),
       actions.length
         ? grid
         : AdminEmptyState({
           title: "No quick actions available",
-          message: "Your current permissions provide read-only Overview access.",
+          message: "You can view this class’s activity.",
           compact: true,
         }),
     ],
@@ -181,7 +181,7 @@ function metric(label, value, detail) {
   });
 }
 
-function overviewMetrics(model, alerts) {
+function overviewMetrics(model) {
   const attendance = model.attendance || {};
   const summary = attendance.summary || {};
   const totalPlayers = count(attendance.totalPlayers, attendance.rows);
@@ -191,10 +191,9 @@ function overviewMetrics(model, alerts) {
     className: "admin-overview-route__metrics",
     attrs: { "aria-label": "Overview metrics" },
     children: [
-      metric("Total players", totalPlayers, "Active game roster"),
+      metric("Players", totalPlayers, "In this class"),
       metric("Present", presentCount, presentCount === null ? "Attendance unavailable" : "Today"),
-      metric("Contracts", contractCount, contractCount === null ? "Contracts unavailable" : "Current dashboard view"),
-      alerts,
+      metric("Contracts", contractCount, contractCount === null ? "Contracts unavailable" : "In this overview"),
     ],
   });
 }
@@ -287,6 +286,7 @@ function leaderboardPanel(model, dashboardResult, onRefresh, options) {
   });
   const table = AdminDataTable({
     caption: "Current player leaderboard",
+    wrapRecords: true,
     columns: [
       { key: "rank", label: "Rank" },
       { key: "displayName", label: "Player", rowHeader: true, render: (value, row) => present(value || row.name, "Unnamed player") },
@@ -353,10 +353,11 @@ function contractsPanel(model, dashboardResult, onRefresh) {
   return panel({ eyebrow: "Contracts", title: "Active contracts", content: list });
 }
 
-function overviewContent({ data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
+function overviewContent({ data, notificationState, lifecyclePanel, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan }) {
   const model = data.model;
   const panels = data.panels || {};
   const alerts = metric("Alerts", null, "Notifications unavailable");
+  alerts.classList.add("admin-overview__attention-count");
   const alertCount = alerts.querySelector("output");
   const alertDetail = alerts.querySelector("small");
   const notifications = OverviewNotifications({
@@ -367,19 +368,32 @@ function overviewContent({ data, notificationState, leaderboardOptions, hasPermi
   });
   function updateNotifications(state) {
     const count = state.data?.notificationCount ?? null;
-    const detail = state.status === ADMIN_DATA_STATES.STALE ? "Last confirmed notification count"
-      : count === null ? "Notifications unavailable" : "Administrator notifications";
+    const detail = state.status === ADMIN_DATA_STATES.STALE ? "Last confirmed count"
+      : state.status === ADMIN_DATA_STATES.INITIAL_LOADING ? "Checking notifications"
+        : count === null ? "Count unavailable" : "";
     const value = displayNumber(count);
     if (alertCount.textContent !== value) alertCount.textContent = value;
     if (alertDetail.textContent !== detail) alertDetail.textContent = detail;
+    alertDetail.hidden = !detail;
     notifications.update(state);
   }
   updateNotifications(notificationState);
+  const attention = panel({
+    title: "Needs attention",
+    label: "Administrator notifications",
+    action: alerts,
+    content: notifications.element,
+  });
+  attention.classList.add("admin-overview__attention");
   const root = createElement("div", {
     className: "admin-overview-route",
     children: [
-      quickActions({ hasPermission, onOpenLegacy }),
-      overviewMetrics(model, alerts),
+      createElement("div", {
+        className: "admin-overview__workbench",
+        children: [attention, quickActions({ hasPermission, onOpenLegacy })],
+      }),
+      overviewMetrics(model),
+      lifecyclePanel,
     ],
   });
 
@@ -404,7 +418,6 @@ function overviewContent({ data, notificationState, leaderboardOptions, hasPermi
     className: "admin-u-stack",
     children: [
       contractsPanel(model, panels.dashboard, onRefresh),
-      panel({ eyebrow: "Alerts", title: "Administrator notifications", content: notifications.element }),
     ],
   });
   layout.append(primary, secondary);
@@ -449,9 +462,9 @@ export function OverviewRoute({
 
   let content;
   if (state.data) route.append(gameHero(state.data.model, { stale: state.status === ADMIN_DATA_STATES.STALE }));
-  if (lifecyclePanel && state.status !== ADMIN_DATA_STATES.FAILED) route.append(lifecyclePanel);
 
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
+    if (lifecyclePanel) route.append(lifecyclePanel);
     route.append(OverviewSkeleton());
   } else if (state.status === ADMIN_DATA_STATES.FAILED) {
     route.append(AdminErrorState({
@@ -466,7 +479,7 @@ export function OverviewRoute({
     if (lifecyclePanel) route.append(lifecyclePanel);
   } else if (state.data) {
     content = overviewContent({
-      data: state.data, notificationState, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
+      data: state.data, notificationState, lifecyclePanel, leaderboardOptions, hasPermission, onOpenLegacy, onRefresh, onRefreshNotifications, onReviewLoan,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
@@ -487,9 +500,7 @@ export function OverviewRoute({
   }
 
   const frame = AdminPageFrame({
-    eyebrow: "Game administration",
     title: "Overview",
-    description: "See class activity and review pending work.",
     actions: refreshButton(state, onRefresh),
     content: route,
   });

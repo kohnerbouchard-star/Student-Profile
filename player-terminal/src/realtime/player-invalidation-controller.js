@@ -191,7 +191,10 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     setLiveState({ status: "updating" });
     try {
       api.setSession(config);
-      const reading = freshness ? api.loadResources(targets, { force: true }) : api.refreshResources(targets);
+      const session = terminal.getState()?.data?.session;
+      const reading = freshness
+        ? api.loadResources(targets, { force: true, session })
+        : api.refreshResources(targets, { session });
       operation.ticket = freshness?.capture(targets);
       operation.resourceTickets = new Map(targets.map((resource) => [resource, freshness?.capture([resource])]));
       const result = await reading;
@@ -291,7 +294,6 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   eventTarget.addEventListener(eventName, handleInvalidation);
   eventTarget.addEventListener("online", handleOnline);
   eventTarget.addEventListener("offline", handleOffline);
-  eventTarget.addEventListener("hashchange", handleResume);
   documentRef?.addEventListener?.("visibilitychange", handleResume);
   pollTimer = globalThis.setInterval(() => {
     marketHistory?.refreshWhenDue();
@@ -299,5 +301,5 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   }, Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
   setLiveState({ status: canRefreshNow() ? "connected" : "offline", updatedAt: Date.now(), error: "" });
 
-  return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); eventTarget.removeEventListener("hashchange", handleResume); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); retryUntil.clear(); observedAt.clear(); observedReference.clear(); } };
+  return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); retryUntil.clear(); observedAt.clear(); observedReference.clear(); } };
 }

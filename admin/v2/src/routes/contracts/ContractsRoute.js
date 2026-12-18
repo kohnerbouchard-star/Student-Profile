@@ -14,7 +14,7 @@ import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { formatContractDateTime } from "../../core/contract-time-zone.js";
 import { ContractForm } from "./ContractForm.js";
-import { ContractSubmissionDetail } from "./ContractSubmissionDetail.js";
+import { ContractSubmissionDetail, submittedEvidenceLink } from "./ContractSubmissionDetail.js";
 import { ContractsSkeleton } from "./ContractsSkeleton.js";
 
 function titleCase(value, fallback = "Not available") {
@@ -29,7 +29,7 @@ function metric(label, value, detail) {
 }
 function summary(model) {
   return createElement("section", { className: "admin-contracts-route__summary", attrs: { "aria-label": "Contracts summary" }, children: [
-    metric("Contracts", model.summary.totalCount, "Game-scoped assignments"),
+    metric("Contracts", model.summary.totalCount, "Assignments for this class"),
     metric("Active", model.summary.activeCount, "Currently published"),
     metric("Awaiting review", model.summary.reviewCount, "Submitted participant work"),
     metric("Completed", model.summary.completedCount, "Participant completions"),
@@ -74,6 +74,17 @@ function detailSummary(contract, displayDate) {
       definition("Difficulty", contract.metadata.difficulty || "Not specified"),
       definition("Materials", displayCount(contract.metadata.materials)),
     ] }),
+    contract.metadata.linkMaterials?.length ? createElement("section", {
+      attrs: { "aria-label": "Reference links" },
+      children: [createElement("strong", { text: "Reference links" }), createElement("ul", {
+        children: contract.metadata.linkMaterials.map((link) => createElement("li", {
+          children: createElement("a", {
+            text: link.title || new URL(link.url).hostname,
+            attrs: { href: link.url, target: "_blank", rel: "noopener noreferrer" },
+          }),
+        })),
+      })],
+    }) : null,
     contract.metadata.reviewNote ? createElement("div", { className: "admin-contracts-detail__note", children: [createElement("strong", { text: "Reviewer note" }), createElement("p", { text: contract.metadata.reviewNote })] }) : null,
   ] });
 }
@@ -124,7 +135,8 @@ function catalog({ model, filters, onFiltersChange, onOpenDetail, onEdit, onPubl
     return actions;
   }
   const table = AdminDataTable({
-    caption: "Contracts Management directory",
+    wrapRecords: true,
+    caption: "Contracts in this class",
     rowKey: (contract) => contract.rowKey,
     columns: [
       { key: "title", label: "Contract", rowHeader: true, render: (_value, contract) => createElement("div", { className: "admin-contracts-route__contract-copy", children: [createElement("strong", { text: contract.title }), contract.description ? createElement("small", { text: contract.description }) : null, createElement("span", { text: `${contract.sourceLabel} · ${titleCase(contract.completionMode)}` })] }) },
@@ -152,7 +164,7 @@ function catalog({ model, filters, onFiltersChange, onOpenDetail, onEdit, onPubl
   applyFilters();
   const root = createElement("div", { className: "admin-contracts-route__resolved", children: [summary(model), controls] });
   root.append(model.isEmpty
-    ? AdminEmptyState({ title: "No contracts yet", message: "Create the first game-scoped contract.", action: { label: "Create Contract", onClick: onAdd } })
+    ? AdminEmptyState({ title: "No contracts yet", message: "Create a contract for this class.", action: { label: "Create Contract", onClick: onAdd } })
     : createElement("section", { className: "admin-contracts-route__catalog", attrs: { "aria-label": "Contracts" }, children: table.element }));
   return root;
 }
@@ -163,6 +175,7 @@ export function ContractsRoute({
   filters = { query: "", status: "all", category: "all" },
   onFiltersChange = () => {},
   onRefresh = async () => {},
+  loadRewardItems = null,
   onLoadDetail = async () => null,
   onCreate = async () => ({ ok: false }),
   onEdit = async () => ({ ok: false }),
@@ -188,7 +201,7 @@ export function ContractsRoute({
     destroyLayer(formDialog);
     let dialog;
     const form = ContractForm({
-      mode, contract, timeZone,
+      mode, contract, timeZone, loadRewardItems,
       onCancel: () => dialog.close("cancelled"),
       async onSubmit(payload) {
         dialog.setBusy(true);
@@ -201,13 +214,16 @@ export function ContractsRoute({
     dialog = AdminDialog({
       title: mode === "edit" ? `Edit ${contract.title}` : "Create Contract",
       description: mode === "edit"
-        ? "Draft and scheduled teacher contracts can be corrected before publication. Published contracts remain immutable through this editor."
-        : "Create a game-scoped contract. Conditional scheduling and targeting fields appear only when relevant.",
+        ? "You can edit this contract until it’s published."
+        : "",
       content: form.element, footer: form.footer, size: "large", className: "admin-contracts-create-dialog",
       initialFocus: () => form.fields.title.control,
-      onClose: () => queueMicrotask(() => { if (formDialog === dialog) { formDialog = null; dialog.destroy(); } }),
+      onClose: () => queueMicrotask(() => {
+        if (formDialog === formLayer) { formDialog = null; formLayer.destroy(); }
+      }),
     });
-    formDialog = dialog;
+    const formLayer = { destroy() { form.destroy(); dialog.destroy(); } };
+    formDialog = formLayer;
     dialog.open(opener instanceof HTMLElement ? opener : document.activeElement);
   }
   const openCreate = (opener) => openForm("create", null, opener);
@@ -252,7 +268,7 @@ export function ContractsRoute({
     dialog = AdminDialog({
       title: action === "approve" ? "Approve submission" : action === "reject" ? "Reject submission" : "Request revision",
       description: `${progress.playerName} · ${titleCase(progress.status)}`,
-      content: createElement("div", { className: "admin-contracts-review", children: [createElement("div", { className: "admin-contracts-review__evidence", children: [createElement("strong", { text: "Submitted evidence" }), createElement("p", { text: progress.evidence })] }), feedback.element] }),
+      content: createElement("div", { className: "admin-contracts-review", children: [createElement("div", { className: "admin-contracts-review__evidence", children: [createElement("strong", { text: "Submitted evidence" }), submittedEvidenceLink(progress), progress.evidence ? createElement("p", { text: progress.evidence }) : null] }), feedback.element] }),
       footer: createElement("div", { className: "admin-contracts-review__footer", children: [cancel, submit] }), initialFocus: () => feedback.control,
       onClose: () => queueMicrotask(() => { if (reviewDialog === dialog) { reviewDialog = null; dialog.destroy(); } }),
     });
@@ -260,12 +276,39 @@ export function ContractsRoute({
   }
   function openReward(contract, progress, opener) {
     destroyLayer(rewardDialog);
-    rewardDialog = AdminConfirmDialog({
-      title: "Issue contract rewards", message: `Issue configured rewards to ${progress.playerName}?`, detail: "Rewards can only be issued after completion. Duplicate issuance is prevented.", confirmLabel: "Issue rewards", tone: "neutral",
-      failureMessage: "Rewards could not be issued. Review the submission state and try again.",
-      async onConfirm() { const result = await onIssueRewards(contract, progress); if (result?.ok !== true) throw new Error("CONTRACT_REWARD_FAILED"); void loadDetailIntoDrawer(contract); return true; },
+    const pending = createElement("p", {
+      text: "We couldn’t confirm whether the reward was issued. Retry this request to check its result.",
+      attrs: { role: "alert", hidden: true },
     });
-    void rewardDialog.open(opener);
+    const dialog = AdminConfirmDialog({
+      title: "Issue contract rewards",
+      message: `Issue configured rewards to ${progress.playerName}?`,
+      detail: contract.reward.itemReward?.name
+        ? `This issues ${contract.reward.label} from Store stock.`
+        : "Rewards can be issued after completion.",
+      content: pending,
+      confirmLabel: "Issue rewards",
+      tone: "neutral",
+      failureMessage: "Rewards could not be issued. Review the submission state and try again.",
+      async onConfirm() {
+        pending.hidden = true;
+        const result = await onIssueRewards(contract, progress);
+        if (result?.outcomeUnconfirmed) {
+          pending.hidden = false;
+          dialog.setConfirmLabel("Retry this reward request");
+          requestAnimationFrame(() => dialog.element.querySelector('[data-dialog-action="confirm"]')?.focus());
+          return false;
+        }
+        if (result?.ok !== true) {
+          dialog.setConfirmLabel("Issue rewards");
+          throw new Error("CONTRACT_REWARD_FAILED");
+        }
+        void loadDetailIntoDrawer(contract);
+        return true;
+      },
+    });
+    rewardDialog = dialog;
+    void dialog.open(opener);
   }
   function openPublish(contract, opener) {
     destroyLayer(publishDialog);
@@ -299,7 +342,7 @@ export function ContractsRoute({
     if (state.status === ADMIN_DATA_STATES.STALE) route.append(AdminStaleState({ message: state.error?.userMessage || "Showing the last contract snapshot. Refresh before changing a contract.", retry: { label: "Retry", onClick: onRefresh }, content }));
     else { if (state.status === ADMIN_DATA_STATES.REFRESHING) route.append(createElement("div", { className: "admin-contracts-route__refresh-state", attrs: { role: "status" }, children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing contracts…"] })); route.append(content); }
   }
-  const frame = AdminPageFrame({ eyebrow: "Game administration", title: "Contracts Management", description: "Create and edit draft contracts, publish assignments, review participant work, issue rewards, duplicate, and archive contracts for the current game.", actions, content: route });
+  const frame = AdminPageFrame({ eyebrow: "Game administration", title: "Contracts Management", description: "Create assignments, review submissions, and issue rewards for this class.", actions, content: route });
   frame.element.addEventListener("admin-route-intent", (event) => {
     if (event.detail?.intent === "create" && state.status !== ADMIN_DATA_STATES.STALE) openCreate(createButton);
   });

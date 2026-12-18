@@ -139,13 +139,13 @@ const fallbackHtml = renderWorldPage({
   }],
 }, {
   state: "ready",
-  message: "Travel runtime is not deployed in this staging environment.",
+  message: "Travel isn’t available.",
   capabilities: manifest.capabilities,
 });
 assert.match(fallbackHtml, /Countries and world conditions/);
 assert.match(fallbackHtml, /COUNTRY DIRECTORY/);
 assert.match(fallbackHtml, /Valerion/);
-assert.match(fallbackHtml, /Travel runtime unavailable/);
+assert.match(fallbackHtml, /Travel isn’t available/);
 assert.match(fallbackHtml, /Country data only/);
 assert.doesNotMatch(fallbackHtml, /data-world-form=/);
 assert.doesNotMatch(fallbackHtml, /WORLD UNAVAILABLE/);

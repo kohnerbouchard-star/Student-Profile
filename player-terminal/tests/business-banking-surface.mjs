@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 
 import { resolveBusinessBankingBackendRequest } from "../src/api/business-banking-backend-routes.js";
+import { createPlayerTerminalForms } from "../src/core/player-terminal-forms.js";
 import { PLAYER_ENDPOINTS } from "../src/api/endpoints.js";
 import { playerSafeErrorMessage } from "../src/api/errors.js";
 import { WRITE_INVALIDATIONS } from "../src/api/resource-plan.js";
@@ -227,6 +228,30 @@ assert.match(markup, /Wages due/);
 assert.match(markup, /FINITE LABOR/);
 assert.match(markup, new RegExp(`data-candidate-id="${candidateKey}"`));
 assert.match(markup, new RegExp(`name="candidateKey" type="hidden" value="${candidateKey}"`));
+const originalFormData = globalThis.FormData;
+try {
+  globalThis.FormData = class {
+    entries() { return [["businessKey", businessKey], ["candidateKey", candidateKey]]; }
+  };
+  const form = {
+    dataset: { endpoint: "businessCandidateHire", candidateId: candidateKey },
+    elements: [],
+    classList: { add() {}, remove() {} },
+    checkValidity: () => true,
+    querySelector: () => null,
+  };
+  let submitted;
+  const forms = createPlayerTerminalForms({
+    store: { getState: () => ({ data: { session: { currencyCode: "ECO" } } }) },
+    executeEndpoint: async (endpoint, payload, params) => { submitted = { endpoint, payload, params }; },
+  });
+  await forms.handleSubmit({ target: { matches: () => false, closest: () => form }, preventDefault() {} });
+  assert.equal(submitted.endpoint, "businessCandidateHire");
+  assert.deepEqual(submitted.params, { candidateId: candidateKey });
+  assert.equal(submitted.payload.businessKey, businessKey);
+} finally {
+  globalThis.FormData = originalFormData;
+}
 assert.match(markup, /<form[^>]*data-endpoint="businessCandidateHire"[^>]*>[\s\S]*?<button[^>]*type="submit"/u);
 assert.match(markup, new RegExp(`name="businessKey" type="hidden" value="${businessKey}"`));
 assert.match(markup, new RegExp(`data-employee-id="${employeeKey}"`));

@@ -174,7 +174,7 @@ function summaryForComposite(composite) {
 
 test("market summary scopes volume to loaded instruments", () => {
   const summary = summaryForComposite(null);
-  assert.match(summary, /LOADED VOLUME/);
+  assert.match(summary, /Loaded volume/);
   assert.match(summary, /Across loaded instruments/);
   assert.doesNotMatch(summary, /MARKET VOLUME|Across listed assets/);
 });

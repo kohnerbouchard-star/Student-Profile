@@ -191,6 +191,7 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       const presentation = buildPlayerRecoveryPresentation(routeError, {
         online,
         scope: "read",
+        route: state.route,
         operationLabel: "this section"
       });
       setText(routePage.querySelector("small"), presentation.eyebrow);

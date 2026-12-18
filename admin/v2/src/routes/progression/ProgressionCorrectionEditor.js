@@ -1,4 +1,4 @@
-import { AdminConfirmDialog, AdminEmptyState } from "../../components/index.js";
+import { AdminConfirmDialog } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
 function signedNumber(value) {
@@ -26,25 +26,17 @@ export function ProgressionCorrectionEditor({ selectedPlayer, onCorrect }) {
     className: "progression-v2-panel progression-v2-correction-panel",
     attrs: { "aria-label": "Audited progression correction" },
   });
+  const heading = createElement("h2", { text: selectedPlayer.displayName, attrs: { tabindex: "-1" } });
   root.append(createElement("div", {
     className: "progression-v2-panel__heading",
     children: [
       createElement("div", { children: [
         createElement("p", { className: "progression-v2-kicker", text: "AUDITED CORRECTION" }),
-        createElement("h2", { text: selectedPlayer ? selectedPlayer.displayName : "Select a player" }),
+        heading,
       ] }),
-      selectedPlayer ? createElement("span", { className: "progression-v2-player-id", text: selectedPlayer.playerId }) : null,
+      createElement("span", { className: "progression-v2-player-id", text: selectedPlayer.playerId }),
     ],
   }));
-
-  if (!selectedPlayer) {
-    root.append(AdminEmptyState({
-      title: "No player selected",
-      message: "Choose Correct from the progression table to prepare an authoritative correction.",
-      compact: true,
-    }));
-    return { element: root, destroy() {} };
-  }
 
   const form = createElement("form", { className: "progression-v2-form" });
   const correctionType = createElement("select", {
@@ -73,7 +65,7 @@ export function ProgressionCorrectionEditor({ selectedPlayer, onCorrect }) {
   });
   const reason = createElement("textarea", {
     className: "progression-v2-control progression-v2-control--textarea",
-    attrs: { name: "reason", minlength: "3", maxlength: "1000", rows: "4", required: true, placeholder: "Explain the authoritative reason for this correction." },
+    attrs: { name: "reason", minlength: "3", maxlength: "1000", rows: "4", required: true, placeholder: "Explain why the player’s record needs a correction." },
   });
   const reputationTypeField = createElement("label", {
     className: "progression-v2-field",
@@ -100,26 +92,27 @@ export function ProgressionCorrectionEditor({ selectedPlayer, onCorrect }) {
     createElement("div", {
       className: "progression-v2-form-actions",
       children: [
-        createElement("p", { text: "Corrections are bounded to ±5,000 and recorded in immutable history. Zero-value commands are rejected." }),
+        createElement("p", { text: "Enter a whole amount from −5,000 to 5,000, excluding zero. Your reason goes in correction history." }),
         submit,
       ],
     }),
   );
 
   let pendingCommand = null;
+  const confirmError = createElement("p", { className: "progression-v2-form-error", attrs: { role: "alert" } });
   const confirm = AdminConfirmDialog({
     title: "Apply progression correction?",
-    message: "This writes an audited correction to the authoritative progression record.",
+    message: "This changes the player’s progression and records your reason.",
     detail: "",
-    confirmLabel: "Apply audited correction",
+    confirmLabel: "Apply correction",
     tone: "danger",
     failureMessage: "The correction could not be completed.",
     async onConfirm() {
       validation.hidden = true;
       const result = await onCorrect(selectedPlayer.playerId, pendingCommand);
       if (!result?.ok) {
-        validation.textContent = lifecycleMessage(result?.error);
-        validation.hidden = false;
+        confirmError.textContent = lifecycleMessage(result?.error);
+        confirmError.hidden = false;
         return false;
       }
       form.reset();
@@ -151,43 +144,57 @@ export function ProgressionCorrectionEditor({ selectedPlayer, onCorrect }) {
       amount.focus();
       return;
     }
+    const reviewedReason = reason.value.trim();
+    if (reviewedReason.length < 3) {
+      validation.textContent = "Enter a reason of at least 3 characters.";
+      validation.hidden = false;
+      reason.focus();
+      return;
+    }
     const reputation = correctionType.value === "reputation";
     pendingCommand = {
       correctionType: correctionType.value,
       amount: numericAmount,
       reputationType: reputation ? reputationType.value : null,
       reputationScope: reputation ? reputationScope.value.trim() : null,
-      reason: reason.value.trim(),
+      reason: reviewedReason,
     };
-    const scope = reputation ? ` · ${pendingCommand.reputationType}:${pendingCommand.reputationScope}` : "";
-    confirm.setDetail(`${selectedPlayer.displayName} · ${pendingCommand.correctionType}${scope} · Reason: ${pendingCommand.reason}`);
+    const change = reputation ? `${pendingCommand.reputationType} reputation (${pendingCommand.reputationScope})` : "XP";
+    confirm.setDetail(`${selectedPlayer.displayName} · ${selectedPlayer.playerId} · ${signedNumber(numericAmount)} ${change}`);
+    confirmError.hidden = true;
+    confirm.setContent([
+      createElement("dl", {
+        className: "progression-v2-confirm__reason",
+        children: [
+          createElement("dt", { text: "Reason" }),
+          createElement("dd", { text: pendingCommand.reason }),
+        ],
+      }),
+      confirmError,
+    ]);
     if (reputation) {
       const displayedTotal = selectedPlayer.reputation?.[pendingCommand.reputationType];
-      confirm.setChanges([{
-        label: `${pendingCommand.reputationType} reputation`,
-        before: Number.isSafeInteger(displayedTotal)
-          ? `${displayedTotal.toLocaleString("en-US")} displayed total`
-          : "Scoped value not exposed",
-        after: `${signedNumber(numericAmount)} scoped correction; server confirms the resulting value`,
-      }]);
+      confirm.setChanges([
+        { label: "Displayed total", after: Number.isSafeInteger(displayedTotal) ? signedNumber(displayedTotal) : "Unavailable" },
+        { label: "Scoped adjustment", after: signedNumber(numericAmount) },
+      ]);
     } else {
-      const before = Number(selectedPlayer.experience ?? 0);
-      const after = before + numericAmount;
+      const before = selectedPlayer.experience;
+      // Match apply_admin_progression_correction_atomic_v1. The server records the actual result.
+      const after = Number.isSafeInteger(before) ? Math.max(0, Math.min(1_000_000_000, before + numericAmount)) : null;
       confirm.setChanges([{
-        label: "Experience",
-        before: before.toLocaleString("en-US"),
-        after: after.toLocaleString("en-US"),
+        label: "XP estimate",
+        before: Number.isSafeInteger(before) ? before.toLocaleString("en-US") : "Unavailable",
+        after: after == null ? "Calculated when applied" : after.toLocaleString("en-US"),
       }]);
     }
     void confirm.open(submit);
   });
 
   root.append(
-    createElement("p", {
-      className: "progression-v2-panel__note",
-      text: "The current Admin contract supports experience and reputation corrections only. It does not expose XP-rule editing, achievement mutation, or a separate pending-review queue.",
-    }),
+    createElement("p", { className: "progression-v2-panel__note", text: "Correct this player’s XP or reputation." }),
     form,
   );
-  return { element: root, destroy() { confirm.destroy(); } };
+  confirm.element.classList.add("progression-v2-confirm");
+  return { element: root, focus: () => heading.focus(), destroy() { confirm.destroy(); } };
 }

@@ -86,7 +86,7 @@ test("Market rejects undated, malformed, duplicate and noncanonical history rath
     assert.equal(marketHistoryChart(normalizeMarketObservations(invalid)), null);
   }
   const html = renderMarketPage(previewData, {});
-  assert.match(html, /No recorded price history is loaded for this asset/);
+  assert.match(html, /Price history hasn’t loaded for this asset/);
   assert.doesNotMatch(html, /class="player-terminal-chart-line"|data-player-local-action="chart-range"|1M SERIES/);
   assert.match(html, /data-player-market-order-form="buy-quote"/);
 });
@@ -128,7 +128,7 @@ test("the accessible recording table exposes only the same selected records and 
   const html = renderRecorded(history);
   assert.equal((html.match(/data-player-market-observation="/gu) || []).length, history.length);
   assert.match(html, /<time datetime="2026-07-18T00:05:00\.000Z">2026-07-18 00:05:00 UTC<\/time>/u);
-  assert.match(html, /<small>5-minute archive<\/small><\/th>\s*<td><span data-player-market-observation-price>ECO 0<\/span><small>Archived prices unavailable<\/small><\/td>/u);
+  assert.match(html, /<small>5-minute archive<\/small><\/th>\s*<td role="cell"><span class="player-terminal-observation-field-label" aria-hidden="true">Price<\/span><span data-player-market-observation-price>ECO 0<\/span><small>Archived prices unavailable<\/small><\/td>/u);
   assert.equal((html.match(/Gap in loaded history before this observation/gu) || []).length, 1);
   const sameTime = renderRecorded([point(3, 127, 1), point(4, 127, 2)]);
   assert.match(sameTime, /2026-07-18 00:00:00\.127 \(1 of 2\)<\/option>/u);

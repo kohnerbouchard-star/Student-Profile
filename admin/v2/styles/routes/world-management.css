@@ -1,3 +1,12 @@
+/* Tables reflow according to the space beside the Admin navigation. */
+.admin-world-route {
+  container: admin-world / inline-size;
+}
+
+.admin-page-frame:has(.admin-world-route) .admin-page-frame__description {
+  overflow-wrap: anywhere;
+}
+
 .admin-world-route__local-nav {
   position: sticky;
   z-index: 1;
@@ -271,16 +280,33 @@
   overflow-wrap: anywhere;
 }
 
-.admin-world-route__table .admin-data-table__cell[data-column="actions"] {
-  min-inline-size: 8rem;
+.admin-world-route__table .admin-data-table__table {
+  min-inline-size: 0;
+  table-layout: fixed;
 }
 
-.admin-world-route__table .admin-data-table__cell[data-column="reason"],
-.admin-world-route__table .admin-data-table__cell[data-column="eligibleCountryIds"] {
-  min-inline-size: 14rem;
+.admin-world-route__table .admin-data-table__heading,
+.admin-world-route__table .admin-data-table__cell {
+  padding-inline: var(--admin-space-2);
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-@media (max-width: 1100px) {
+.admin-world-route :is(.admin-button, .admin-world-route__select) {
+  max-inline-size: 100%;
+  min-block-size: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container admin-world (width > 60rem) {
+  .admin-world-route__table--routes .admin-data-table__heading:first-child,
+  .admin-world-route__table--travel .admin-data-table__heading:first-child {
+    inline-size: 28%;
+  }
+}
+
+@container admin-world (max-width: 64rem) {
   .admin-world-route__summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -292,7 +318,15 @@
 
 /* At tablet/mobile widths, authoritative tables become semantic stacked cards
    rather than squeezing identifiers and controls into an unreadable grid. */
-@media (max-width: 900px) {
+@container admin-world (max-width: 60rem) {
+  .admin-world-route__local-nav {
+    position: static;
+  }
+
+  .admin-world-route__section {
+    scroll-margin-block-start: var(--admin-space-3);
+  }
+
   .admin-world-route__section {
     padding: var(--admin-space-4);
   }
@@ -339,7 +373,7 @@
 
   .admin-world-route__table .admin-data-table__cell {
     display: grid;
-    grid-template-columns: minmax(8.5rem, 0.48fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, .45fr) minmax(0, 1fr);
     align-items: start;
     gap: var(--admin-space-3);
     max-inline-size: none;
@@ -367,7 +401,7 @@
   .admin-world-route__table .admin-data-table__cell[data-column="currencies"]::before { content: "Currencies"; }
   .admin-world-route__table .admin-data-table__cell[data-column="currencyCode"]::before { content: "Currency"; }
   .admin-world-route__table .admin-data-table__cell[data-column="journeyCount"]::before { content: "Travel records"; }
-  .admin-world-route__table .admin-data-table__cell[data-column="journeyCostMinor"]::before { content: "Travel cost"; }
+  .admin-world-route__table .admin-data-table__cell[data-column="journeyCostMinor"]::before { content: "Travel cost (minor units)"; }
   .admin-world-route__table .admin-data-table__cell[data-column="eventKey"]::before { content: "Event"; }
   .admin-world-route__table .admin-data-table__cell[data-column="fromPhase"]::before { content: "Transition"; }
   .admin-world-route__table .admin-data-table__cell[data-column="sequence"]::before { content: "Sequence"; }
@@ -385,10 +419,10 @@
   .admin-world-route__table .admin-data-table__cell[data-column="availability"]::before { content: "Availability"; }
   .admin-world-route__table .admin-data-table__cell[data-column="fromLocationId"]::before { content: "Route / journey"; }
   .admin-world-route__table .admin-data-table__cell[data-column="mode"]::before { content: "Mode"; }
-  .admin-world-route__table .admin-data-table__cell[data-column="baseCostMinor"]::before { content: "Base cost"; }
+  .admin-world-route__table .admin-data-table__cell[data-column="baseCostMinor"]::before { content: "Base cost (minor units)"; }
   .admin-world-route__table .admin-data-table__cell[data-column="baseDurationMinutes"]::before { content: "Base duration"; }
   .admin-world-route__table .admin-data-table__cell[data-column="costMultiplierBasisPoints"]::before { content: "Cost factor"; }
-  .admin-world-route__table .admin-data-table__cell[data-column="totalCostMinor"]::before { content: "Cost"; }
+  .admin-world-route__table .admin-data-table__cell[data-column="totalCostMinor"]::before { content: "Cost (minor units)"; }
   .admin-world-route__table .admin-data-table__cell[data-column="totalDurationMinutes"]::before { content: "Duration"; }
   .admin-world-route__table .admin-data-table__cell[data-column="arrivalAt"]::before { content: "Arrival"; }
   .admin-world-route__table .admin-data-table__cell[data-column="currentCountryId"]::before { content: "Current country"; }
@@ -402,7 +436,7 @@
   }
 }
 
-@media (max-width: 640px) {
+@container admin-world (max-width: 32rem) {
   .admin-world-route__summary,
   .admin-world-route__facts {
     grid-template-columns: minmax(0, 1fr);
@@ -420,16 +454,12 @@
     padding: var(--admin-space-3);
   }
 
-  .admin-world-route__table .admin-data-table__cell {
-    grid-template-columns: minmax(7rem, 0.45fr) minmax(0, 1fr);
-  }
-
   .admin-world-route__select {
     inline-size: 100%;
   }
 }
 
-@media (max-width: 420px) {
+@container admin-world (max-width: 26rem) {
   .admin-world-route__table .admin-data-table__cell {
     display: block;
   }
@@ -438,4 +468,21 @@
     display: block;
     margin-block-end: var(--admin-space-1);
   }
+}
+
+
+.admin-world-review :is(.admin-dialog__title, .admin-confirm-dialog__message, .admin-confirm-dialog__detail) {
+  overflow-wrap: anywhere;
+}
+
+.admin-world-review .admin-confirm-dialog__message {
+  font-size: var(--admin-text-md);
+}
+
+.admin-world-review .admin-confirm-dialog__actions .admin-button {
+  min-inline-size: 0;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

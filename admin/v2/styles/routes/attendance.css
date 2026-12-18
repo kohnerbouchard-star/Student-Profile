@@ -31,6 +31,7 @@
 
 .admin-attendance-route__resolved {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--admin-space-5);
 }
 
@@ -178,10 +179,16 @@
   color: var(--admin-color-green);
 }
 
-.admin-attendance-route__scanner-status[data-scanner-status="error"] {
+.admin-attendance-route__scanner-status[data-scanner-status="error"],
+.admin-attendance-route__scanner-status[data-scanner-status="rejected"] {
   border-color: var(--admin-color-red);
   background: var(--admin-color-red-soft);
   color: var(--admin-color-red);
+}
+
+.admin-attendance-route__scanner-status[data-scanner-status="unconfirmed"] {
+  border-color: var(--admin-color-yellow);
+  color: var(--admin-color-yellow);
 }
 
 .admin-attendance-route__scanner-status[data-scanner-status="submitting"] {
@@ -223,7 +230,7 @@
 
 .admin-attendance-route__player {
   display: grid;
-  inline-size: min(24rem, 34vw);
+  inline-size: 100%;
   min-inline-size: 0;
   gap: var(--admin-space-1);
 }
@@ -360,20 +367,86 @@
     white-space: normal;
   }
 
-  .admin-attendance-route__player {
-    inline-size: min(18rem, 64vw);
-  }
-
   .admin-attendance-route__roster {
     padding: var(--admin-space-3);
-  }
-
-  .admin-attendance-route__roster .admin-data-table__scroll {
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .admin-attendance-skeleton__block { animation: none; }
+}
+
+.admin-attendance-route__roster {
+  container: attendance-roster / inline-size;
+}
+
+.admin-attendance-route__roster .admin-data-table__scroll {
+  overflow: visible;
+}
+
+.admin-attendance-route__roster .admin-data-table__table {
+  table-layout: fixed;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.admin-attendance-route__roster :is(.admin-data-table__heading, .admin-data-table__cell, .admin-data-table__sort) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-attendance-route__roster .admin-data-table__record-label {
+  display: none;
+}
+
+.admin-attendance-route__status {
+  white-space: normal;
+  max-inline-size: 100%;
+}
+
+@container attendance-roster (max-width: 44rem) {
+  .admin-attendance-route__roster .admin-data-table__scroll {
+    border: 0;
+  }
+
+  .admin-attendance-route__roster :is(.admin-data-table__table, thead, tbody) {
+    display: block;
+  }
+
+  .admin-attendance-route__roster thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .admin-attendance-route__roster .admin-data-table__row {
+    display: grid;
+    margin-block-start: var(--admin-space-3);
+    padding: var(--admin-space-3);
+    border: 1px solid var(--admin-color-line);
+    border-block-start: 2px solid var(--admin-color-cyan);
+  }
+
+  .admin-attendance-route__roster .admin-data-table__cell {
+    display: grid;
+    min-inline-size: 0;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: var(--admin-space-3);
+    padding-inline: 0;
+    text-align: start;
+  }
+
+  .admin-attendance-route__roster .admin-data-table__record-label {
+    display: block;
+    color: var(--admin-color-text-muted);
+    font-size: var(--admin-text-xs);
+  }
+}
+
+.admin-attendance-route__selected-player {
+  overflow-wrap: anywhere;
+}
+
+.admin-attendance-route__selected-player > div {
+  display: grid;
+  gap: var(--admin-space-1);
 }

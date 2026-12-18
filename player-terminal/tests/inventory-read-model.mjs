@@ -109,8 +109,13 @@ const data = structuredClone(previewData);
 data.inventory = inventory;
 data.session.currencyCode = "ECO";
 const html = renderInventoryPage(data, { inventoryCategory: "All" });
-assert.ok(html.includes("Server managed"));
-assert.ok(html.includes("NO PLAYER LIMIT"));
+assert.ok(!html.includes("STORAGE CAPACITY"));
+const withCapacity = renderInventoryPage({
+  ...data,
+  inventory: { ...inventory, capacityUsed: 0, capacityMax: 25 },
+}, { inventoryCategory: "All" });
+assert.ok(withCapacity.includes("STORAGE CAPACITY"));
+assert.ok(withCapacity.includes(">0 / 25<"));
 assert.ok(html.includes("AVAILABLE UNITS"));
 assert.ok(html.includes(">7<"));
 assert.ok(html.includes("RESERVED UNITS"));
@@ -123,7 +128,8 @@ assert.match(html, /data-player-inventory-effect-use="priority-processing-token"
 assert.match(html, /data-player-inventory-redeem="holding-equipment"(?![^>]*disabled)/, "Teacher-supervised items must expose a redemption request control.");
 assert.ok(html.includes("> Use</button>"), "Direct effect actions must be labeled Use.");
 assert.ok(html.includes("Request redemption</button>"), "Teacher-supervised actions must be labeled Request redemption.");
-assert.ok(html.includes("Item actions execute only when the backend publishes a supported policy"));
+assert.ok(html.includes("See what you own and what’s free to use or sell."));
+assert.match(html, /data-player-inventory-inspect="holding-consumable"/, "Holdings can be inspected without a published use policy.");
 
 const route = resolvePlayerBackendRequest({
   endpointKey: "inventory",

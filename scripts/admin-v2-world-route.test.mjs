@@ -17,7 +17,7 @@ test("World public module links and retains its sole route export", async () => 
 
 test("World route preserves the reviewed function bodies", () => {
   // The extraction baseline is c616ece3. The effects panel includes the
-  // reviewed unsupported Campaign effect recovery state.
+  // reviewed unsupported Campaign effect recovery state and FRD-213 presentation.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-world-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/world-management";
   const actual = {};
@@ -40,12 +40,14 @@ for (const status of ["initial-loading", "failed", "ready", "empty", "refreshing
     const error = { userMessage: "Unavailable", retryable: true, requestId: "request", retryAfterSeconds: 10 };
     const route = harness.WorldManagementRoute({
       state: { status, data: ["initial-loading", "failed"].includes(status) ? null : worldModel(), error },
+      className: "Classroom markets",
       onRefresh: () => { refreshed += 1; },
     });
     const content = route.options.content;
     assert.equal(content.dataset.adminV2State, status);
     assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status));
     assert.equal(route.options.title, "World Management");
+    assert.equal(route.options.description, "Selected class · Classroom markets");
     assert.equal(harness.button("refresh").attrs.disabled, status === "refreshing");
     await harness.button("refresh").dispatch("click");
     assert.equal(refreshed, 1);
@@ -126,6 +128,10 @@ test("World partial availability remains visible alongside authoritative panels"
   assert.equal(notice.attrs.role, "status");
   assert.match(notice.children[1].children[1].textContent, /^Campaign, Travel could not be loaded/);
   assert.equal(h.tables.length, 9);
+  assert.equal(h.button("campaign-pause"), undefined);
+  assert.equal(h.button("campaign-emergency-disable"), undefined);
+  assert.ok(h.nodes.some((node) => node.textContent === "Current campaign unavailable"));
+  assert.ok(h.nodes.some((node) => node.textContent === "Travel unavailable"));
 });
 
 for (const [status, expected] of [["active", "campaign-pause"], ["paused", "campaign-resume"], ["emergency_disabled", null]]) {
@@ -156,6 +162,8 @@ test("World emergency disable and recovery preserve their review and callback id
   });
   await h.button("campaign-emergency-disable").dispatch("click");
   assert.equal(h.reviews[0].title, "Emergency disable campaign");
+  assert.equal(h.reviews[0].tone, "danger");
+  assert.equal(h.reviews[0].message, "Disable this class’s campaign?");
   await h.reviews[0].accept();
   await h.button("effect-recover").dispatch("click");
   assert.equal(h.reviews[0].title, "Recover failed World effect");
@@ -207,7 +215,7 @@ for (const status of ["open", "closed"]) {
     assert.equal(opener.dataset.tone, status === "open" ? "danger" : null);
     await opener.dispatch("click");
     assert.match(h.reviews[0].message, /노스리치 북항 → 한강 국제 물류 관문/);
-    assert.match(h.reviews[0].detail, status === "open" ? /war reason/ : /recovery reason/);
+    assert.match(h.reviews[0].detail, status === "open" ? /War as the reason/ : /Recovery as the reason/);
     assert.deepEqual(calls, []);
     await h.reviews[0].accept();
     assert.strictEqual(calls[0], model.geography.routes[0]);
@@ -258,7 +266,7 @@ for (const failure of ["reported", "throw", "default"]) {
     for (let attempt = 0; attempt < 2; attempt += 1) await assert.rejects(h.reviews[0].accept());
     assert.equal(h.reviews[0].opened, true);
     assert.equal(calls, failure === "default" ? 0 : 2);
-    assert.match(h.reviews[0].options.failureMessage, /Refresh authoritative state/);
+    assert.match(h.reviews[0].options.failureMessage, /Refresh World Management/);
     h.route.destroy();
     await assert.rejects(h.reviews[0].options.onConfirm(), /WORLD_MUTATION_FAILED/);
     assert.equal(calls, failure === "default" ? 0 : 2);

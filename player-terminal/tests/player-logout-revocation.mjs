@@ -118,7 +118,7 @@ function assertLocalStateCleared(harness, reason = "logged-out") {
   assert.equal(harness.runtime.Econovaria.playerSession, null);
   assert.equal(harness.mount.inert, true);
   assert.equal(harness.mount.attributes.get("data-player-session-exiting"), "true");
-  assert.match(harness.mount.innerHTML, /SIGNING OUT · REVOKING PLAYER SESSION/);
+  assert.match(harness.mount.innerHTML, /Signing out…/);
   assert.deepEqual(harness.replaced, [`https://example.test/?mode=player&reason=${reason}`]);
 }
 

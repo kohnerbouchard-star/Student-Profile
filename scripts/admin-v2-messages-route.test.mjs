@@ -31,8 +31,7 @@ test("Messages preserves its sole public route export", async () => {
 });
 
 test("Messages read-panel functions retain their reviewed source bindings", () => {
-  // Read functions retain the b77c9610 extraction baseline. MessagesRoute is
-  // updated only for the reviewed native policy-panel mount.
+  // Update digests only for deliberately reviewed presentation changes.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-messages-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/messages", actual = {};
   for (const file of readdirSync(directory).filter((name) => /^Messages(?:Route|ReadPanels)\.js$/.test(name))) {
@@ -82,14 +81,14 @@ test("Messages non-retryable failure has no retry action", () => {
 test("Messages read presentation preserves summary, status, time and Unicode", () => {
   const data = model(); data.threads[0].contractKey = "PUBLIC-CONTRACT"; data.threads[0].moderationReason = "Synthetic review";
   const h = ready({ data }), resolved = nodesWith(h, "resolved")[0];
-  assert.deepEqual(resolved.children.map((node) => node.className), ["summary", "controls", "thread-list", "pagination"].map((name) => `admin-messages-route__${name}`));
-  const summary = resolved.children[0]; assert.equal(summary.attrs["aria-label"], "Messages moderation summary");
+  assert.deepEqual(resolved.children.map((node) => node.className), ["controls", "summary", "thread-list", "pagination"].map((name) => `admin-messages-route__${name}`));
+  const summary = resolved.children[1]; assert.equal(summary.attrs["aria-label"], "Messages moderation summary");
   assert.deepEqual(summary.children.map((node) => node.children[0].textContent), ["Returned", "Active", "Restricted", "Hidden messages"]);
   assert.deepEqual(summary.children.map((node) => node.children[1].textContent), ["1", "1", "0", "0"]);
   assert.equal(nodesWith(h, "status")[0].dataset.status, "active");
   assert.equal(text(nodesWith(h, "participants")[0]), "1 participant가상 학생 · Class A");
   const metadata = nodesWith(h, "metadata")[0];
-  assert.deepEqual(metadata.children.map((node) => node.children[0].textContent), ["Created", "Updated", "Retention", "Replies"]);
+  assert.deepEqual(metadata.children.map((node) => node.children[0].textContent), ["Created", "Updated", "Retention", "Reply setting"]);
   assert.equal(metadata.children[0].children[1].textContent, new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(data.threads[0].createdAt)));
   assert.equal(metadata.children[1].children[1].textContent, "Time unavailable");
   assert.equal(nodesWith(h, "type")[0].textContent, "Player Thread");
@@ -106,6 +105,18 @@ test("Messages participant labels retain six-label limit, reference fallback and
   ];
   const h = ready({ data });
   assert.equal(text(nodesWith(h, "participants")[0]), "8 participantsSame · Second · PUBLIC-2 · Sample 0 · Sample 1 · Sample 2 · Sample 3 · +2 more");
+});
+
+test("Messages shows the reply setting without claiming a current friendship", () => {
+  const data = model();
+  const [thread] = data.threads;
+  thread.type = "player";
+  const setting = () => text(nodesWith(ready({ data }), "metadata")[0]);
+  assert.match(setting(), /Reply settingOn\. Both players still need to be friends\./);
+  thread.type = "contract";
+  assert.doesNotMatch(setting(), /need to be friends/);
+  thread.allowPlayerReplies = false;
+  assert.match(setting(), /Reply settingOff/);
 });
 
 test("Messages fallback labels, bodies, times and empty conversations remain explicit", () => {
@@ -172,6 +183,7 @@ for (const scenario of [
     const opener = h.button(scenario.label); await opener.dispatch("click"); assert.equal(calls.length, 0);
     const dialog = h.confirmations[0]; assert.strictEqual(dialog.opens[0], opener);
     assert.equal(dialog.tone, scenario.required ? "danger" : "neutral");
+    assert.equal(dialog.confirmLabel, scenario.label);
     if (scenario.required) {
       const reason = h.fields.get("moderationReason"); assert.equal(reason.options.label, scenario.reasonLabel);
       assert.equal(reason.control.maxLength, 1000); assert.equal(reason.control.rows, 2);

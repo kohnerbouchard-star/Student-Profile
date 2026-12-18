@@ -357,7 +357,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
 
   dialog = page.getByRole("dialog", { name: "Review Market Lens" });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText("AUTHORITATIVE QUOTE");
+  await expect(dialog).toContainText("PURCHASE QUOTE");
   await expect(dialog).toContainText("CONFIRMATION REQUIRED");
   await expect(dialog).toContainText("ITEMMarket Lens");
   await expect(dialog).toContainText("SELLERCrescent Dynamics · Business seller");
@@ -385,7 +385,7 @@ test("explicit Business offer completes once with keyboard-only modal operation"
   await page.keyboard.press("Enter");
 
   await expect(dialog).toHaveAttribute("aria-busy", "true");
-  await expect(dialog).toContainText("SETTLEMENT IN PROGRESS");
+  await expect(dialog).toContainText("PURCHASE IN PROGRESS");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
   await expect(dialog.locator("[data-player-store-edit]")).toBeDisabled();
   await expect(dialog.locator("[data-player-store-confirm]")).toBeDisabled();
@@ -715,7 +715,7 @@ test("rendered Store states remain distinct, safe, and screen-reader legible", a
   await mountRenderedStoreState(page, { kind: "replayed" });
   receiptDialog = page.getByRole("dialog", { name: "Market Lens" });
   await expect(receiptDialog).toContainText("ALREADY COMPLETED");
-  await expect(receiptDialog).toContainText("was not settled twice");
+  await expect(receiptDialog).toContainText("You weren’t charged again.");
   await expect(receiptDialog).toContainText(BUSINESS_RECEIPT_KEY);
 
   await mountRenderedStoreState(page, { kind: "refresh-pending" });
@@ -759,6 +759,48 @@ test("Business offer and modal reflow at desktop, tablet, and Pixel-class bounds
   }
 });
 
+test("Store purchase reveals initial keyboard focus within the dialog on short screens", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name.includes("mobile"), "The explicit short viewport matrix runs once in Chromium.");
+
+  for (const viewport of [{ width: 1024, height: 540 }, { width: 320, height: 568 }]) {
+    await page.setViewportSize(viewport);
+    await openStore(page);
+    const offer = page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`);
+    await offer.scrollIntoViewIfNeeded();
+    await offer.focus();
+    const before = await page.evaluate(() => window.scrollY);
+
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Market Lens", exact: true });
+    const quantity = dialog.locator("[data-player-store-quantity]");
+    await expectFocused(quantity);
+    const geometry = await quantity.evaluate((input) => {
+      const body = input.closest(".player-terminal-modal-body");
+      const backdrop = input.closest(".player-terminal-modal-backdrop");
+      const field = input.getBoundingClientRect();
+      const bodyBounds = body.getBoundingClientRect();
+      return {
+        fieldVisible: field.top >= bodyBounds.top && field.bottom <= bodyBounds.bottom &&
+          field.left >= bodyBounds.left && field.right <= bodyBounds.right &&
+          document.elementFromPoint(field.x + field.width / 2, field.y + field.height / 2) === input,
+        focusVisible: input.matches(":focus-visible"),
+        localScroll: body.scrollTop > 0 && body.scrollHeight > body.clientHeight,
+        horizontalOverflow: Math.max(body.scrollWidth - body.clientWidth, backdrop.scrollWidth - backdrop.clientWidth),
+      };
+    });
+    expect(geometry.fieldVisible).toBe(true);
+    expect(geometry.focusVisible).toBe(true);
+    expect(geometry.localScroll).toBe(true);
+    expect(geometry.horizontalOverflow).toBeLessThanOrEqual(1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expectFocused(offer);
+    expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  }
+});
+
 test("200 percent zoom-equivalent reflow and reduced motion preserve the Business action", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name.includes("mobile"), "Zoom-equivalent reflow runs once from the desktop Chromium baseline.");
 
@@ -785,4 +827,36 @@ test("200 percent zoom-equivalent reflow and reduced motion preserve the Busines
   await page.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`).click();
   await expect(page.getByRole("dialog", { name: "Market Lens" })).toBeVisible();
   await expectContained(page, '[aria-labelledby="storePurchaseModalTitle"]', { vertical: true });
+});
+
+test("Store search and seller offers stay reachable at compact and enlarged layouts", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStore(page);
+  const store = page.locator(".player-terminal-store-page");
+  const search = store.getByRole("searchbox", { name: "Search store" });
+  const offer = store.locator(`[data-player-store-offer="${BUSINESS_OFFER_KEY}"]`);
+  await store.locator("[data-player-store-category]").last().focus();
+  await page.keyboard.press("Tab");
+  await expect(search).toBeFocused();
+  await search.fill("no such classroom product");
+  await expect(store.getByText(/No store items match/)).toBeVisible();
+  await expect(offer).toBeHidden();
+  await search.fill(BUSINESS_NAME);
+  await expect(offer).toBeVisible();
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+      const overflow = await store.evaluate((root) => Math.max(
+        document.documentElement.scrollWidth - innerWidth,
+        ...[...root.querySelectorAll(".player-terminal-store-toolbar, .player-terminal-store-card:not([hidden]), .player-terminal-store-card:not([hidden]) .player-terminal-store-offer")]
+          .map((node) => node.scrollWidth - node.clientWidth),
+      ));
+      expect(overflow, `Store at ${width}px and ${size}% text`).toBeLessThanOrEqual(1);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await page.setViewportSize({ width: testInfo.project.name.includes("mobile") ? 390 : 1440, height: 844 });
+  await offer.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.screenshot({ path: testInfo.outputPath("store-seller-offer.png"), scale: "css" });
 });

@@ -18,7 +18,7 @@ test("News & Events public module retains only the original route export", async
 });
 
 test("News & Events retained function digests and UUID text guard", () => {
-  // Original extraction digests are retained except for the intentional checkpoint visibility change.
+  // Original extraction digests are retained for the reviewed route source.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-news-events-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/news-events", actual = {}; let combined = "";
   for (const file of readdirSync(directory).filter((name) => /^NewsEvents(?:Route|Timeline|Detail|Panels|ViewHelpers)\.js$/.test(name))) {
@@ -62,7 +62,7 @@ test("News & Events missing state defaults to loading and nonretryable errors st
 
 test("News & Events panel/column ordering and descending authoritative timeline remain intact", () => {
   const h = ready(); const panels = h.frames[0].options.content.children;
-  assert.deepEqual(panels.map((node) => node.className), ["admin-news-events__summary", "admin-news-events__contract-note", "admin-news-events__schedule", "admin-news-events__timeline"]);
+  assert.deepEqual(panels.map((node) => node.className), ["admin-news-events__summary", "admin-news-events__contract-note", "admin-news-events__timeline", "admin-news-events__schedule"]);
   const table = h.tables[0];
   assert.equal(table.options.caption, "Authoritative world event and news publication timeline");
   assert.deepEqual(table.options.columns.map((c) => c.key), ["type", "title", "status", "scope", "timestamp", "detailAction"]);
@@ -71,15 +71,15 @@ test("News & Events panel/column ordering and descending authoritative timeline 
   assert.equal(table.options.rowKey(table.rows[0]), "news-1");
   assert.equal(table.cells[3][1].children[1].textContent, "가상 물류 소식");
   assert.equal(table.cells[0][2].dataset.status, "failed");
-  assert.equal(panels[2].attrs["aria-labelledby"], "admin-news-events-schedule");
-  assert.equal(panels[3].attrs["aria-labelledby"], "admin-news-events-timeline");
+  assert.equal(panels[3].attrs["aria-labelledby"], "admin-news-events-schedule");
+  assert.equal(panels[2].attrs["aria-labelledby"], "admin-news-events-timeline");
 });
 
 test("News & Events empty data preserves schedule/timeline absence without invented entries", () => {
   const model = newsEventsModel(); model.events = []; model.news = []; model.checkpoints = [];
   const h = ready({ model, status: "empty" }); const panels = h.frames[0].options.content.children;
-  assert.equal(panels[2].children.at(-1).options.title, "No campaign checkpoint exposed");
-  assert.equal(panels[3].children.at(-1).options.title, "No authoritative news or events yet");
+  assert.equal(panels[3].children.at(-1).options.title, "No campaign checkpoint exposed");
+  assert.equal(panels[2].children.at(-1).options.title, "No news or events yet");
   assert.deepEqual(h.tables[0].rows, []);
 });
 
@@ -103,7 +103,7 @@ for (const [offset, due] of [[-1, 0], [0, 1], [1, 1]]) {
     const times = h.nodes.filter((node) => node.tag === "time");
     assert.deepEqual(times.map((node) => node.attrs.datetime), [CHECKPOINT_AT]);
     assert.equal(h.route.element.dataset.newsEventsState, "ready");
-    const schedule = h.frames[0].options.content.children[2];
+    const schedule = h.frames[0].options.content.children[3];
     assert.equal(schedule.children.at(-1).children.length, 1);
     assert.equal(schedule.children.at(-1).children[0].children[0].children[1].textContent, "Active");
     assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, String(due));
@@ -146,7 +146,7 @@ test("News & Events shows missing or invalid scheduler counts as unknown, never 
   for (const options of [{ campaignFailed: true }, { campaigns: {} }]) {
     const h = ready({ model: monitorSnapshot({ ...options, due: 0 }) });
     assert.equal(h.nodes.find((node) => node.dataset.newsEventsDue === "count")?.textContent, "Not available");
-    assert.equal(h.frames[0].options.content.children[2].children[0].options.title, "Campaign schedule status is unavailable");
+    assert.equal(h.frames[0].options.content.children[0].children[0].options.title, "Campaign schedule status is unavailable");
     assert.deepEqual(h.tables[0].rows, []);
   }
 });
@@ -174,7 +174,7 @@ test("News & Events partial feed errors preserve safe detail, retry policy and o
   const model = newsEventsModel(); let calls = 0;
   model.panels = { history: { status: "failed", error: { userMessage: "History unavailable", retryable: true, retryAfterSeconds: 8 } }, effects: { status: "failed", error: { retryable: false } }, campaign: { status: "failed", error: { retryable: true } } };
   const h = ready({ model, onRefresh: () => { calls += 1; } });
-  const warnings = h.frames[0].options.content.children[2].children;
+  const warnings = h.frames[0].options.content.children[0].children;
   assert.deepEqual(warnings.map((node) => node.options.title), ["World event history is unavailable", "News publication status is unavailable", "Campaign schedule status is unavailable"]);
   assert.equal(warnings[0].options.retryAfterSeconds, 8); assert.equal(warnings[1].options.retry, null);
   await warnings[0].options.retry.onClick(); await warnings[2].options.retry.onClick(); assert.equal(calls, 2);
@@ -187,7 +187,7 @@ test("News & Events event and publication detail preserve opener and close clean
   assert.equal(h.drawers[0].options.content.children[1].children[5].children[1].textContent, "가상 물류 소식");
   assert.equal(recovery(h), undefined); h.drawers[0].close(); assert.equal(h.drawers[0].destroyed, 1);
   await detail(h, 1).dispatch("click"); assert.equal(h.drawers[1].options.title, "News publication detail");
-  assert.match(h.drawers[1].options.content.children[1].children[1].children[1].textContent, /does not expose the rendered headline/);
+  assert.match(h.drawers[1].options.content.children[1].children[1].children[1].textContent, /headline and story text aren’t available/);
   assert.equal(recovery(h), undefined);
 });
 
@@ -207,7 +207,7 @@ test("News & Events recovery validates reason before controller action", async (
   const field = h.fields.get("news-recovery-reason-news-1");
   assert.equal(field.control.minLength, 12); assert.equal(field.control.maxLength, 1000); assert.equal(field.control.rows, 5);
   field.value = "too short"; await recovery(h).dispatch("click");
-  assert.match(field.error, /at least 12/); assert.equal(field.focused, 1); assert.deepEqual(calls, []);
+  assert.match(field.error, /12–1,000 characters/); assert.equal(field.focused, 1); assert.deepEqual(calls, []);
 });
 
 for (const succeeded of [false, true]) {
@@ -222,3 +222,21 @@ for (const succeeded of [false, true]) {
     if (!succeeded) assert.equal(recovery(h).disabled, false);
   });
 }
+
+test("News & Events distinguishes missing feeds, recorded events and completed publications", async () => {
+  const model = newsEventsModel();
+  model.panels.effects = { status: "failed" };
+  model.news = [];
+  const h = ready({ model, className: "Class A" });
+  assert.equal(h.frames[0].options.description, "Class: Class A");
+  assert.equal(h.nodes.find((node) => node.dataset.newsEventsMetric === "news").children[1].textContent, "Unavailable");
+  assert.equal(h.tables[0].cells[0][2].textContent, "Event recorded");
+  model.events = [];
+  const empty = ready({ model });
+  const panels = empty.frames[0].options.content.children;
+  assert.equal(panels.find((node) => node.className === "admin-news-events__timeline").children.at(-1).options.title, "Timeline data is incomplete");
+  const complete = ready();
+  assert.equal(complete.tables[0].cells[1][2].textContent, "Publication complete");
+  await detail(complete, 1).dispatch("click");
+  assert.equal(complete.drawers[0].options.content.children[1].children[4].children[1].textContent, "Individual player delivery isn’t shown here.");
+});

@@ -14,7 +14,16 @@ function statusTone(status) {
 }
 function localDate(value) {
   const timestamp = Date.parse(String(value || ""));
-  return Number.isFinite(timestamp) ? new Date(timestamp).toLocaleString() : "Unavailable";
+  if (!Number.isFinite(timestamp)) return "Unavailable";
+  return new Date(timestamp).toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZoneName: "short",
+  });
 }
 function currencyMinorUnit(data, currencyCode) {
       const code = String(currencyCode || "").trim().toUpperCase();
@@ -56,15 +65,27 @@ function currencyMinorUnit(data, currencyCode) {
         : 4;
       return number.toFixed(precision).replace(/0+$/u, "").replace(/\.$/u, "");
     }
+function exactMoney(value, currencyCode) {
+  return `${currencyCode} ${formatNumber(value, 20)}`;
+}
+
+function fact(label, value) {
+  return `<div><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd></div>`;
+}
+
+function checkingLabel(accountKey, currencyCode) {
+  return `${currencyCode} Checking • ${accountKey.slice(-4)}`;
+}
+
 function listingCard(listing, selected) {
   const rating = Number(listing.rating);
   const sellerContext = Number.isFinite(rating)
     ? `<span aria-label="Seller ${escapeHtml(listing.seller)}, rated ${escapeHtml(rating.toFixed(1))} out of 5">Seller ${escapeHtml(listing.seller)} · ${escapeHtml(rating.toFixed(1))} ${icon("star")}</span>`
     : `<span>Seller ${escapeHtml(listing.seller)}${listing.sellerReference ? ` · ${escapeHtml(listing.sellerReference)}` : ""}</span>`;
-  return `<button class="player-terminal-marketplace-card${selected ? " active" : ""}" type="button" data-player-marketplace-select="${escapeHtml(listing.id)}">
+  return `<button class="player-terminal-marketplace-card${selected ? " active" : ""}" type="button" aria-pressed="${selected}" data-player-marketplace-select="${escapeHtml(listing.id)}">
     <span class="player-terminal-marketplace-image"><img src="${escapeHtml(resolveLegacyMarketplaceItemImage(listing.image))}" alt="" /></span>
-    <div><small>${escapeHtml(listing.category)} · ${escapeHtml(listing.country)}</small><strong>${escapeHtml(listing.name)}</strong><p>${escapeHtml(listing.description)}</p>${sellerContext}</div>
-    <div><strong>${escapeHtml(formatCurrency(listing.unitPrice, listing.currencyCode))}</strong><small>${escapeHtml(formatNumber(listing.quantity))} available</small></div>
+    <span class="player-terminal-marketplace-card-description"><small>${escapeHtml(listing.category)} · ${escapeHtml(listing.country)}</small><strong>${escapeHtml(listing.name)}</strong><span>${escapeHtml(listing.description)}</span>${sellerContext}</span>
+    <span class="player-terminal-marketplace-card-price"><strong>${escapeHtml(exactMoney(listing.unitPrice, listing.currencyCode))} each</strong><small>${escapeHtml(formatNumber(listing.quantity))} available</small></span>
   </button>`;
 }
 function listingControls(listing) {
@@ -107,26 +128,60 @@ function checkingAccounts(data) {
   );
 }
 function accountOptions(accounts, selectedKey = "") {
-  return `<option value="">Choose Checking account</option>${accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${account.accountKey === selectedKey ? "selected" : ""}>${escapeHtml(account.currencyCode)} · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("")}`;
+  return `<option value="">Choose Checking account</option>${accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}" ${account.accountKey === selectedKey ? "selected" : ""}>${escapeHtml(checkingLabel(account.accountKey, account.currencyCode))} · ${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))} available</option>`).join("")}`;
 }
 function fundingAccountRows(accounts, estimatedTotal, minorUnit) {
       const increment = decimalInput(10 ** -minorUnit, minorUnit);
       return [0, 1, 2].map((index) => {
         const first = index === 0 ? accounts[0] : null;
-        return `<fieldset data-player-marketplace-funding-row><legend>ACCOUNT ${index + 1}</legend><label>CHECKING ACCOUNT<select name="sourceAccountKey" ${index === 0 ? "required" : ""}>${accountOptions(accounts, first?.accountKey || "")}</select></label><label>LISTING-CURRENCY ALLOCATION<input name="targetAmount" type="number" min="${escapeHtml(increment)}" step="${escapeHtml(increment)}" value="${index === 0 ? escapeHtml(decimalInput(estimatedTotal, minorUnit)) : ""}" ${index === 0 ? "required" : ""} /></label></fieldset>`;
+        return `<fieldset data-player-marketplace-funding-row><legend>Account ${index + 1}${index > 0 ? " (optional)" : ""}</legend><label>Checking account<select name="sourceAccountKey" ${index === 0 ? "required" : ""}>${accountOptions(accounts, first?.accountKey || "")}</select></label><label>Amount toward purchase<input name="targetAmount" type="number" min="${escapeHtml(increment)}" step="${escapeHtml(increment)}" value="${index === 0 ? escapeHtml(decimalInput(estimatedTotal, minorUnit)) : ""}" ${index === 0 ? "required" : ""} /></label></fieldset>`;
       }).join("");
     }
 function quoteLine(line, targetCurrencyCode) {
   const treatment = line.requiresFx
     ? `${line.sourceCurrencyCode} → ${targetCurrencyCode} retail FX`
     : `${targetCurrencyCode} same currency`;
-  return `<article><div><strong>Account ${escapeHtml(line.lineNumber)} · ${escapeHtml(treatment)}</strong><small>${escapeHtml(formatCurrency(line.sourceDebit, line.sourceCurrencyCode))} debited for ${escapeHtml(formatCurrency(line.targetContribution, targetCurrencyCode))}</small><small>Reference ${escapeHtml(formatNumber(line.referenceRate))} · Customer ${escapeHtml(formatNumber(line.customerRate))} · Effective ${escapeHtml(formatNumber(line.effectiveRate))}</small><small>${escapeHtml(line.roundingDisclosure)}</small></div>${renderStatusPill(line.requiresFx ? "1.00% RETAIL FX" : "RATE 1", line.requiresFx ? "purple" : "green")}</article>`;
+  return `<section class="player-terminal-marketplace-funding-line">
+    <h5>Account ${escapeHtml(line.lineNumber)} · ${escapeHtml(treatment)}</h5>
+    <dl class="player-terminal-marketplace-facts">
+      ${fact("From Checking", checkingLabel(line.sourceAccountKey, line.sourceCurrencyCode))}
+      ${fact("Amount debited", exactMoney(line.sourceDebit, line.sourceCurrencyCode))}
+      ${fact("Applied to purchase", exactMoney(line.targetContribution, targetCurrencyCode))}
+      ${fact("Reference rate", formatNumber(line.referenceRate, 20))}
+      ${fact("Customer rate", formatNumber(line.customerRate, 20))}
+      ${fact("Effective rate", formatNumber(line.effectiveRate, 20))}
+      ${line.requiresFx ? fact("Exchange markup", new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 6 }).format(line.spreadRate)) : ""}
+    </dl>
+    <p>${escapeHtml(line.roundingDisclosure)}</p>
+  </section>`;
 }
 function fundingQuotePanel(quote) {
   if (!quote) return "";
   const expired = !Number.isFinite(Date.parse(quote.expiresAt)) || Date.parse(quote.expiresAt) <= Date.now();
-  return `<section class="player-terminal-marketplace-funding-quote" data-player-marketplace-funding-quote><header><div><small>IMMUTABLE FUNDING QUOTE</small><strong>${escapeHtml(formatCurrency(quote.buyerTotal, quote.currencyCode))} total</strong><span>Expires ${escapeHtml(localDate(quote.expiresAt))}</span></div>${renderStatusPill(expired ? "EXPIRED" : quote.fundingQuote.requiresFx ? "RETAIL FX" : "SAME CURRENCY", expired ? "red" : quote.fundingQuote.requiresFx ? "purple" : "green")}</header><dl class="player-terminal-marketplace-facts"><div><dt>ITEM SUBTOTAL</dt><dd>${escapeHtml(formatCurrency(quote.subtotal, quote.currencyCode))}</dd></div><div><dt>MARKETPLACE FEE</dt><dd>${escapeHtml(formatCurrency(quote.feeAmount, quote.currencyCode))}</dd></div><div><dt>TAX</dt><dd>${escapeHtml(formatCurrency(quote.taxAmount, quote.currencyCode))}</dd></div><div><dt>SELLER PROCEEDS</dt><dd>${escapeHtml(formatCurrency(quote.sellerProceeds, quote.currencyCode))}</dd></div></dl><div class="player-terminal-marketplace-mine">${quote.fundingQuote.lines.map((line) => quoteLine(line, quote.currencyCode)).join("")}</div><p>Funding, seller credit, fee/tax distribution, listing mutation, and item delivery commit together. No reusable foreign-currency balance is created.</p><form data-player-marketplace-funding-form="settlement" data-reservation-id="${escapeHtml(quote.reservationKey)}"><button class="player-terminal-primary-button" type="submit" ${expired && !quote.settlementRetry ? "disabled" : ""}>${icon("cart")} ${quote.settlementRetry ? "Retry confirmed purchase" : "Confirm quoted purchase"}</button></form></section>`;
+  const money = (value) => exactMoney(value, quote.currencyCode);
+  return `<section class="player-terminal-marketplace-funding-quote" aria-labelledby="marketplace-review-title" data-player-marketplace-funding-quote>
+    <header>
+      <h4 id="marketplace-review-title">Review your total</h4>
+      <strong>${escapeHtml(money(quote.buyerTotal))} total</strong>
+      <span>Expires ${escapeHtml(localDate(quote.expiresAt))}</span>
+      ${renderStatusPill(expired ? "Expired" : quote.fundingQuote.requiresFx ? "Includes currency exchange" : "Same currency", expired ? "red" : quote.fundingQuote.requiresFx ? "purple" : "green")}
+    </header>
+    <dl class="player-terminal-marketplace-facts">
+      ${fact("Quantity", quote.quantity)}
+      ${fact("Unit price", money(quote.unitPrice))}
+      ${fact("Item subtotal", money(quote.subtotal))}
+      ${fact("Marketplace fee", money(quote.feeAmount))}
+      ${fact("Tax", money(quote.taxAmount))}
+      ${fact("Seller proceeds", money(quote.sellerProceeds))}
+    </dl>
+    ${quote.fundingQuote.lines.map((line) => quoteLine(line, quote.currencyCode)).join("")}
+    <p>When the purchase completes, the accounts above are charged and the item goes to your Inventory. Any currency exchange is used for this purchase only.</p>
+    <form data-player-marketplace-funding-form="settlement" data-reservation-id="${escapeHtml(quote.reservationKey)}">
+      <button class="player-terminal-primary-button" type="submit" ${expired && !quote.settlementRetry ? "disabled" : ""}>${icon("cart")} ${quote.settlementRetry ? "Retry confirmed purchase" : "Confirm quoted purchase"}</button>
+    </form>
+  </section>`;
 }
+
 function purchasePanel(data, market, selected, enabled) {
   if (market.currentFundingQuote?.settlementRetry) {
     return `<p class="player-terminal-form-error" data-player-marketplace-funding-error role="alert" tabindex="-1" hidden></p>${fundingQuotePanel(market.currentFundingQuote)}`;
@@ -139,9 +194,9 @@ function purchasePanel(data, market, selected, enabled) {
     ? market.currentFundingQuote
     : null;
   const accountForm = accounts.length
-    ? `<form data-player-marketplace-funding-form="quote" data-listing-id="${escapeHtml(selected.id)}"><label>QUANTITY<input name="quantity" type="number" min="1" max="${escapeHtml(selected.quantity)}" value="1" required /></label><div class="player-terminal-marketplace-funding-accounts">${fundingAccountRows(accounts, estimatedTotal, minorUnit)}</div><div class="player-terminal-marketplace-total"><small>ESTIMATED LISTING-CURRENCY BILL</small><strong data-player-marketplace-estimated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong><span>Allocated <strong data-player-marketplace-allocated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong> · Remaining <strong data-player-marketplace-remaining-total>${escapeHtml(formatCurrency(0, selected.currencyCode))}</strong></span></div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${icon("eye")} Review exact funding quote</button></form>`
-    : `<div class="player-terminal-route-error" role="status"><small>CHECKING ACCOUNTS REQUIRED</small><p>Open Banking and provision an active Checking account before purchasing from Marketplace.</p></div>`;
-  return `<header class="player-terminal-panel-header"><div><span>LISTING REVIEW</span><strong>${escapeHtml(selected.name)}</strong></div>${renderStatusPill(selected.condition, selected.condition === "New" ? "green" : "amber")}</header><div class="player-terminal-marketplace-detail-hero"><span><img src="${escapeHtml(resolveLegacyMarketplaceItemImage(selected.image))}" alt="" /></span><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.country)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.description)}</p></div></div><dl class="player-terminal-marketplace-facts"><div><dt>UNIT PRICE</dt><dd>${escapeHtml(formatCurrency(selected.unitPrice, selected.currencyCode))}</dd></div><div><dt>AVAILABLE</dt><dd>${escapeHtml(selected.quantity)}</dd></div><div><dt>SELLER</dt><dd>${escapeHtml(selected.seller)}</dd></div><div><dt>EXPIRES</dt><dd>${escapeHtml(localDate(selected.expiresAt))}</dd></div></dl><p class="player-terminal-form-error" data-player-marketplace-funding-error role="alert" tabindex="-1" hidden></p>${accountForm}${fundingQuotePanel(currentQuote)}`;
+    ? `<form data-player-marketplace-funding-form="quote" data-listing-id="${escapeHtml(selected.id)}"><label>Quantity<input name="quantity" type="number" min="1" max="${escapeHtml(selected.quantity)}" value="1" required /></label><div class="player-terminal-marketplace-funding-accounts">${fundingAccountRows(accounts, estimatedTotal, minorUnit)}</div><div class="player-terminal-marketplace-total"><small>Estimated total</small><strong data-player-marketplace-estimated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong><span>Allocated <strong data-player-marketplace-allocated-total>${escapeHtml(formatCurrency(estimatedTotal, selected.currencyCode))}</strong> · Remaining <strong data-player-marketplace-remaining-total>${escapeHtml(formatCurrency(0, selected.currencyCode))}</strong></span></div><button class="player-terminal-primary-button" type="submit" ${enabled ? "" : "disabled"}>${icon("eye")} Review exact funding quote</button></form>`
+    : `<div class="player-terminal-route-error" role="status"><small>Checking account needed</small><p>Open a Checking account in Banking before buying an item.</p></div>`;
+  return `<header class="player-terminal-panel-header"><div><span>Selected listing</span><strong>${escapeHtml(selected.name)}</strong></div>${renderStatusPill(selected.condition, selected.condition === "New" ? "green" : "amber")}</header><div class="player-terminal-marketplace-detail-hero"><span><img src="${escapeHtml(resolveLegacyMarketplaceItemImage(selected.image))}" alt="" /></span><div><small>${escapeHtml(selected.category)} · ${escapeHtml(selected.country)}</small><h3>${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.description)}</p></div></div><dl class="player-terminal-marketplace-facts"><div><dt>UNIT PRICE</dt><dd>${escapeHtml(exactMoney(selected.unitPrice, selected.currencyCode))}</dd></div><div><dt>AVAILABLE</dt><dd>${escapeHtml(selected.quantity)}</dd></div><div><dt>SELLER</dt><dd>${escapeHtml(selected.seller)}</dd></div><div><dt>EXPIRES</dt><dd>${escapeHtml(localDate(selected.expiresAt))}</dd></div></dl><p class="player-terminal-form-error" data-player-marketplace-funding-error role="alert" tabindex="-1" hidden></p>${accountForm}${fundingQuotePanel(currentQuote)}`;
 }
 
 export function renderMarketplacePage(data, ui) {
@@ -170,10 +225,10 @@ export function renderMarketplacePage(data, ui) {
   const inventory = marketplaceDraftInventory(data);
   const listableItems = marketplaceListableItems(inventory);
   const enabled = market.enabled !== false;
-  return `<section class="player-terminal-page player-terminal-marketplace-page"><div class="player-terminal-page-heading"><div><small>PLAYER COMMERCE</small><h2>Marketplace</h2><p>Buy from other players or publish a fixed-price listing. Listing currency, Inventory reservation, split Checking funding, retail FX, settlement, fees, disputes, and refunds are server-authoritative.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(enabled ? `${market.listings.length} LISTINGS` : "MARKETPLACE DISABLED", enabled ? "cyan" : "red")}</div></div>
-    <div class="player-terminal-marketplace-summary"><article><small>MARKET VOLUME</small><strong>${escapeHtml(formatCurrency(market.volume, currencyCode))}</strong><span>Committed orders</span></article><article><small>ACTIVE SELLERS</small><strong>${escapeHtml(formatNumber(market.activeSellers))}</strong><span>Current game</span></article><article><small>FEES + TAX</small><strong>${escapeHtml(totalRate.toFixed(1))}%</strong><span>${escapeHtml(platformFeeRate.toFixed(1))}% fee · ${escapeHtml(taxRate.toFixed(1))}% tax</span></article><article><small>YOUR LISTINGS</small><strong>${escapeHtml(formatNumber(market.myListings.length))}</strong><span>${escapeHtml(formatNumber(market.myListings.reduce((sum, item) => sum + item.quantity, 0)))} unpurchased units</span></article></div>
-    <div class="player-terminal-filter-row">${market.categories.map((item) => `<button class="${item === category ? "active" : ""}" type="button" data-player-marketplace-category="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}</div>
-    <div class="player-terminal-marketplace-layout"><section class="player-terminal-panel player-terminal-marketplace-list"><header class="player-terminal-panel-header"><div><span>OPEN LISTINGS</span><strong>${escapeHtml(filtered.length)} results</strong></div>${renderStatusPill("LISTING CURRENCY", "purple")}</header><div>${filtered.length ? filtered.map((item) => listingCard(item, item.id === selected?.id)).join("") : renderEmptyState({ title: "No open listings", detail: enabled ? "Choose another category or return after players activate listings." : "Marketplace policy is currently disabled.", iconName: "marketplace" })}</div></section>
+  return `<section class="player-terminal-page player-terminal-marketplace-page"><div class="player-terminal-page-heading"><div><h2>Marketplace</h2><p>Buy from other players or list an item for sale.</p></div>${enabled ? "" : `<div class="player-terminal-heading-actions">${renderStatusPill("Marketplace closed", "red")}</div>`}</div>
+    <div class="player-terminal-marketplace-summary"><article><small>MARKET VOLUME</small><strong>${escapeHtml(`${currencyCode} ${market.volume.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}</strong><span>Committed orders</span></article><article><small>ACTIVE SELLERS</small><strong>${escapeHtml(formatNumber(market.activeSellers))}</strong><span>Current game</span></article><article><small>FEES + TAX</small><strong>${escapeHtml(totalRate.toFixed(1))}%</strong><span>${escapeHtml(platformFeeRate.toFixed(1))}% fee · ${escapeHtml(taxRate.toFixed(1))}% tax</span></article><article><small>YOUR LISTINGS</small><strong>${escapeHtml(formatNumber(market.myListings.length))}</strong><span>${escapeHtml(formatNumber(market.myListings.reduce((sum, item) => sum + item.quantity, 0)))} unpurchased units</span></article></div>
+    <div class="player-terminal-filter-row">${market.categories.map((item) => `<button class="${item === category ? "active" : ""}" type="button" aria-pressed="${item === category}" data-player-marketplace-category="${escapeHtml(item)}">${escapeHtml(item)}</button>`).join("")}</div>
+    <div class="player-terminal-marketplace-layout"><section class="player-terminal-panel player-terminal-marketplace-list"><header class="player-terminal-panel-header"><div><span>OPEN LISTINGS</span><strong>${escapeHtml(filtered.length)} ${filtered.length === 1 ? "listing" : "listings"}</strong></div></header><div>${filtered.length ? filtered.map((item) => listingCard(item, item.id === selected?.id)).join("") : renderEmptyState({ title: "No open listings", detail: enabled ? "Choose another category or return after players activate listings." : "Marketplace policy is currently disabled.", iconName: "marketplace" })}</div></section>
       <section class="player-terminal-panel player-terminal-marketplace-detail">${purchasePanel(data, market, selected, enabled)}</section>
       <section class="player-terminal-panel player-terminal-marketplace-create"><header class="player-terminal-panel-header"><div><span>SELL INVENTORY</span><strong>Create a draft listing</strong></div>${renderStatusPill("RESERVES INVENTORY", "amber")}</header><details class="player-terminal-disclosure"><summary><span>${icon("tag")}</span><div><strong>List an inventory item</strong><small>Draft first, then activate or submit for moderation</small></div>${icon("chevronRight")}</summary>${inventory === null ? `<p role="status" class="player-terminal-inline-empty">Inventory unavailable. Refresh before creating a draft.</p>` : ""}<form data-player-form="marketplace-listing" data-endpoint="marketplaceListing"><label>INVENTORY ITEM<select name="itemKey" required ${enabled && listableItems.length ? "" : "disabled"}>${listableItems.map((item) => `<option value="${escapeHtml(item.itemKey)}">${escapeHtml(item.name)} · ${escapeHtml(item.quantityAvailable)} available</option>`).join("") || `<option value="">${inventory === null ? "Inventory unavailable" : "No eligible inventory items"}</option>`}</select></label><label>QUANTITY<input name="quantity" type="number" min="1" value="1" required ${enabled && listableItems.length ? "" : "disabled"} /></label><label>UNIT PRICE<input name="unitPrice" type="number" min="0.0001" step="0.0001" required placeholder="0" /></label><label>CONDITION<select name="condition"><option value="New">New</option><option value="Like New">Like New</option><option value="Used" selected>Used</option><option value="Damaged">Damaged</option></select></label><label>EXPIRY<select name="durationHours"><option value="24">24 hours</option><option value="72">3 days</option><option value="${escapeHtml(market.listingDurationHours)}" selected>Policy default · ${escapeHtml(market.listingDurationHours)} hours</option></select></label><input name="currencyCode" type="hidden" value="${escapeHtml(currencyCode)}" /><button class="player-terminal-secondary-button" type="submit" ${enabled && listableItems.length ? "" : "disabled"}>${icon("tag")} Create draft</button></form></details></section>
       <section class="player-terminal-panel player-terminal-marketplace-mine"><header class="player-terminal-panel-header"><div><span>YOUR LISTINGS</span><strong>${escapeHtml(market.myListings.length)} total</strong></div></header><div>${market.myListings.length ? market.myListings.map((listing) => `<article><div><strong>${escapeHtml(listing.name)}</strong><small>${escapeHtml(listing.quantity)} units · ${escapeHtml(formatCurrency(listing.unitPrice, listing.currencyCode))} · v${escapeHtml(listing.version)}</small>${listing.moderationReason ? `<small>${escapeHtml(listing.moderationReason)}</small>` : ""}</div>${renderStatusPill(listing.status.replaceAll("_", " "), statusTone(listing.status))}<div>${listingControls(listing)}</div></article>`).join("") : renderEmptyState({ title: "No Marketplace listings", detail: "Draft listings will appear here for activation or cancellation.", iconName: "tag" })}</div></section>${orderHistoryPanel(market)}${disputePanel(market)}</div></section>`;

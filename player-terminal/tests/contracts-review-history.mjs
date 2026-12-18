@@ -43,6 +43,13 @@ for (const status of ["approved", "rejected", "completed"]) {
   assert.match(html, /My recorded Story rationale/);
   assert.doesNotMatch(html, /name="storyOption"|Commit decision|Resubmit explanation/);
 }
+const storyRevision = render("revision_requested", {
+  storyDecision: { optionKey: "multilateral", rationale: "My recorded Story rationale" },
+}, {}, {}, "contract.meridian.compare-financing-governance.v1");
+assert.match(storyRevision, /Your choice is final\. You can revise your explanation, but it won’t change the outcome or award trust again\./);
+assert.match(storyRevision, /name="storyOption" value="multilateral" required checked/);
+assert.match(storyRevision, /Resubmit explanation/);
+assert.doesNotMatch(storyRevision, /Commit decision/);
 // A different server response replaces the current record; no stale prior response is retained.
 assert.match(render("rejected", { note: "First response" }), /First response/);
 const refreshed = render("completed", { note: "Revised response" });

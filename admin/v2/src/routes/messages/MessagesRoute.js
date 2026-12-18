@@ -61,7 +61,7 @@ function reasonField(label, hint) {
   return field;
 }
 
-function messageCard({ thread, message, onRequestAction }) {
+function messageCard({ thread, message, onRequestAction, review }) {
   const action = message.hidden ? "unhide" : "hide";
   const restrictive = action === "hide";
   const card = createElement("article", {
@@ -93,7 +93,7 @@ function messageCard({ thread, message, onRequestAction }) {
       }) : null,
       createElement("div", {
         className: "admin-messages-route__message-actions",
-        children: button({
+        children: review.track(thread.id, message.id, button({
           label: message.hidden ? "Restore message" : "Hide message",
           icon: message.hidden ? "success" : "warning",
           quiet: true,
@@ -109,40 +109,50 @@ function messageCard({ thread, message, onRequestAction }) {
               opener: event.currentTarget,
             });
           },
-        }),
+        })),
       }),
     ],
   });
   return card;
 }
 
-function messageList({ thread, onRequestAction }) {
+function messageList({ thread, onRequestAction, review }) {
   const list = createElement("div", { className: "admin-messages-route__message-list" });
   if (!thread.messages.length) {
     list.append(AdminEmptyState({
       title: "No messages in this conversation",
-      message: "The authoritative thread currently contains no message records.",
+      message: "Messages will appear here when this conversation has activity.",
       compact: true,
     }));
   } else {
-    thread.messages.forEach((message) => list.append(messageCard({ thread, message, onRequestAction })));
+    thread.messages.forEach((message) => list.append(messageCard({ thread, message, onRequestAction, review })));
   }
-  return AdminDisclosure({
+  const disclosure = AdminDisclosure({
     className: "admin-messages-route__messages",
+    open: review.openThreads.has(thread.id),
     label: [
       createElement("strong", { text: `${thread.messages.length.toLocaleString()} message${thread.messages.length === 1 ? "" : "s"}` }),
       createElement("span", { text: "Review conversation" }),
     ],
     content: list,
   });
+  review.disclosures.set(thread.id, disclosure);
+  review.track(thread.id, "conversation", disclosure.children[0]);
+  return disclosure;
 }
 
-function threadCard({ thread, onRequestAction }) {
+function threadCard({ thread, onRequestAction, review }) {
+  let replySetting = "Off";
+  if (thread.allowPlayerReplies) {
+    replySetting = thread.type === "player"
+      ? "On. Both players still need to be friends."
+      : "On";
+  }
   const statusAction = thread.status === "active" ? "disable" : thread.status === "disabled" ? "enable" : "";
 
   const actions = createElement("div", { className: "admin-messages-route__thread-actions" });
   if (statusAction) {
-    actions.append(button({
+    actions.append(review.track(thread.id, "status", button({
       label: statusAction === "enable" ? "Enable conversation" : "Disable conversation",
       icon: statusAction === "enable" ? "success" : "warning",
       quiet: true,
@@ -157,10 +167,10 @@ function threadCard({ thread, onRequestAction }) {
           opener: event.currentTarget,
         });
       },
-    }));
+    })));
   }
   if (thread.status !== "closed") {
-    actions.append(button({
+    actions.append(review.track(thread.id, "close", button({
       label: "Close conversation",
       icon: "warning",
       quiet: true,
@@ -168,10 +178,10 @@ function threadCard({ thread, onRequestAction }) {
       onClick(event) {
         onRequestAction({ kind: "thread", thread, action: "close", requireReason: true, reasonLabel: "Conversation close reason", opener: event.currentTarget });
       },
-    }));
+    })));
   }
   if (thread.expired) {
-    actions.append(button({
+    actions.append(review.track(thread.id, "retention", button({
       label: "Delete expired content",
       icon: "warning",
       quiet: true,
@@ -179,7 +189,7 @@ function threadCard({ thread, onRequestAction }) {
       onClick(event) {
         onRequestAction({ kind: "retention", thread, action: "delete", requireReason: true, reasonLabel: "Retention deletion reason", opener: event.currentTarget });
       },
-    }));
+    })));
   }
 
   return createElement("article", {
@@ -204,7 +214,7 @@ function threadCard({ thread, onRequestAction }) {
           createElement("div", { children: [createElement("dt", { text: "Created" }), createElement("dd", { text: displayTime(thread.createdAt) })] }),
           createElement("div", { children: [createElement("dt", { text: "Updated" }), createElement("dd", { text: displayTime(thread.updatedAt) })] }),
           createElement("div", { children: [createElement("dt", { text: "Retention" }), createElement("dd", { text: `${displayTime(thread.retentionUntil)}${thread.expired ? " · expired" : ""}` })] }),
-          createElement("div", { children: [createElement("dt", { text: "Replies" }), createElement("dd", { text: thread.allowPlayerReplies ? "Player replies allowed" : "Read-only for players" })] }),
+          createElement("div", { children: [createElement("dt", { text: "Reply setting" }), createElement("dd", { text: replySetting })] }),
         ],
       }),
       thread.contractKey ? createElement("p", {
@@ -215,23 +225,24 @@ function threadCard({ thread, onRequestAction }) {
         className: "admin-messages-route__moderation-note",
         children: [AdminIcon({ name: "warning", size: 16 }), thread.moderationReason],
       }) : null,
+      messageList({ thread, onRequestAction, review }),
       actions,
-      messageList({ thread, onRequestAction }),
     ],
   });
 }
 
-function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestAction }) {
+function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestAction, review }) {
   const search = AdminField({
     name: "messagesSearch",
     label: "Search messages",
     type: "search",
     value: filters.query,
-    placeholder: "Title, Player ID, sender, or message text",
+    placeholder: "Title, sender, or message text",
     autocomplete: "off",
     prefix: AdminIcon({ name: "search", size: 16 }),
   });
   search.control.maxLength = 100;
+  review.track(null, "search", search.control);
   const status = AdminField({
     name: "messagesStatus",
     label: "Conversation state",
@@ -265,7 +276,10 @@ function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestActi
   const controls = createElement("section", {
     className: "admin-messages-route__controls",
     attrs: { "aria-label": "Messages moderation filters" },
-    children: [search.element, status.element, filterButton, clearFilters],
+    children: [search.element, status.element, createElement("div", {
+      className: "admin-messages-route__filter-actions",
+      children: [filterButton, clearFilters],
+    })],
   });
   const list = createElement("section", {
     className: "admin-messages-route__thread-list",
@@ -276,10 +290,10 @@ function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestActi
       title: filters.query || filters.status !== "all" ? "No conversations match" : "No messages yet",
       message: filters.query || filters.status !== "all"
         ? "Change the search or conversation-state filter."
-        : "No authoritative messaging conversations are available for this game.",
+        : "This class has no conversations to review.",
     }));
   } else {
-    model.threads.forEach((thread) => list.append(threadCard({ thread, onRequestAction })));
+    model.threads.forEach((thread) => list.append(threadCard({ thread, onRequestAction, review })));
   }
 
   const previousOffset = Math.max(0, model.pagination.offset - model.pagination.limit);
@@ -312,13 +326,14 @@ function resolvedContent({ model, filters, onApplyFilters, onPage, onRequestActi
 
   return createElement("div", {
     className: "admin-messages-route__resolved",
-    children: [summary(model), controls, list, pagination],
+    children: [controls, summary(model), list, pagination],
   });
 }
 
 export function MessagesRoute({
   state,
   policyPanel = null,
+  className,
   filters = { query: "", status: "all", limit: 25, offset: 0 },
   onApplyFilters = async () => {},
   onPage = async () => {},
@@ -326,20 +341,30 @@ export function MessagesRoute({
   onModerateThread = async () => ({ ok: false }),
   onModerateMessage = async () => ({ ok: false }),
   onDeleteExpiredThread = async () => ({ ok: false }),
+  reviewPosition = null,
 } = {}) {
   let destroyed = false;
   let pendingAction = null;
   let confirmDialog = null;
   let reason = null;
+  const controlsByElement = new Map();
+  const review = {
+    openThreads: reviewPosition?.openThreads || new Set(),
+    disclosures: new Map(),
+    track(threadId, actionKey, element) {
+      controlsByElement.set(element, { threadId, actionKey });
+      return element;
+    },
+  };
 
   function ensureConfirmDialog() {
     if (confirmDialog) return confirmDialog;
     confirmDialog = AdminConfirmDialog({
       title: "Confirm moderation action",
       message: "Apply this moderation action?",
-      detail: "The authoritative messaging service will record this change for the current game.",
+      detail: "This action is recorded in the class moderation history.",
       confirmLabel: "Apply action",
-      failureMessage: "The moderation action could not be completed. Review the current thread state and try again.",
+      failureMessage: "Couldn’t confirm the change. Close this review and refresh to check the conversation.",
       async onConfirm() {
         if (!pendingAction) return false;
         const moderationReason = reason?.getValue().trim() || "";
@@ -359,6 +384,7 @@ export function MessagesRoute({
         return true;
       },
     });
+    confirmDialog.element.classList.add("admin-messages-confirm-dialog");
     return confirmDialog;
   }
 
@@ -371,7 +397,9 @@ export function MessagesRoute({
     ) : null;
     dialog.setContent(reason?.element || null);
     dialog.setTone(action.requireReason && !["unhide", "enable"].includes(action.action) ? "danger" : "neutral");
-    const subject = action.kind === "message" ? "this message" : action.thread.title;
+    const subject = action.kind === "message"
+      ? `the message from ${action.message.senderName} in “${action.thread.title}”`
+      : `“${action.thread.title}”`;
     const verb = action.kind === "retention"
       ? "delete expired retained content for"
       : action.action === "unhide"
@@ -380,9 +408,12 @@ export function MessagesRoute({
           ? "enable"
           : action.action;
     dialog.setMessage(`${titleCase(verb)} ${subject}?`);
+    const actionLabel = action.kind === "retention" ? "Delete expired content"
+      : `${titleCase(verb)} ${action.kind === "message" ? "message" : "conversation"}`;
+    dialog.setConfirmLabel(actionLabel);
     dialog.setDetail(action.requireReason
-      ? "Enter the reason below, then review the action before applying it."
-      : "This action will be recorded in the game moderation history.");
+      ? "Your reason is recorded in the class moderation history."
+      : "This action is recorded in the class moderation history.");
     void dialog.open(action.opener).then(() => {
       pendingAction = null;
       reason = null;
@@ -405,6 +436,8 @@ export function MessagesRoute({
     },
   });
 
+  if (policyPanel) route.append(policyPanel);
+
   if (state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     route.append(MessagesSkeleton());
   } else if (state.status === ADMIN_DATA_STATES.FAILED) {
@@ -422,10 +455,11 @@ export function MessagesRoute({
       onApplyFilters,
       onPage,
       onRequestAction: requestAction,
+      review,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
-        message: state.error?.userMessage || "Showing the last successful messaging snapshot while the service recovers.",
+        message: state.error?.userMessage || "Couldn’t refresh. Showing the last conversations loaded.",
         retry: { label: "Retry", onClick: onRefresh },
         content,
       }));
@@ -434,25 +468,39 @@ export function MessagesRoute({
         route.append(createElement("div", {
           className: "admin-messages-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative messaging data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing conversations…"],
         }));
       }
       route.append(content);
     }
   }
 
-  if (policyPanel) route.append(policyPanel);
-
   const pageFrame = AdminPageFrame({
-    eyebrow: "Game communications",
+    eyebrow: className || "Class messages",
     title: "Messages Moderation",
-    description: "Supervise current-game conversations and apply only the moderation actions already supported by the authoritative messaging service.",
+    description: "Review conversations and moderate messages in this class.",
     actions: [refreshButton],
     content: route,
   });
 
+  if (reviewPosition?.focus) {
+    const { threadId, actionKey } = reviewPosition.focus;
+    const target = [...controlsByElement].find(([, key]) => key.threadId === threadId && key.actionKey === actionKey)?.[0]
+      || review.disclosures.get(threadId)?.children[0]
+      || refreshButton;
+    queueMicrotask(() => {
+      if (target.isConnected) target.focus();
+    });
+  }
+
   return {
     ...pageFrame,
+    captureReviewPosition() {
+      return {
+        openThreads: new Set([...review.disclosures].filter(([, disclosure]) => disclosure.open).map(([threadId]) => threadId)),
+        focus: controlsByElement.get(route.ownerDocument?.activeElement),
+      };
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

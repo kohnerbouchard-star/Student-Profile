@@ -81,3 +81,61 @@
 @media(max-width:760px){.player-terminal-v2-choice-grid,.player-terminal-story-decision-options{grid-template-columns:1fr}.player-terminal-contract-submit-footer{align-items:stretch;flex-direction:column}}@media(prefers-reduced-motion:reduce){.player-terminal-v2-action-card,.player-terminal-v2-choice-card,.player-terminal-story-decision-option,.player-terminal-v2-progress-track>i{transition:none;transform:none}}
 
 .player-terminal-contract-recorded-submission { min-width: 0; overflow-wrap: anywhere; }
+
+.player-terminal-contracts-page :is(.player-terminal-contract-row, .player-terminal-contract-detail, .player-terminal-contract-tabs, .player-terminal-contract-submit) {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-row {
+  grid-template-columns: 14px minmax(0, 1fr) 16px;
+  align-items: start;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-row > svg {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-row > .player-terminal-contract-row-facts {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-row: 2;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--player-space-2) var(--player-space-3);
+}
+
+.player-terminal-contract-row-facts > span {
+  min-inline-size: 0;
+  display: grid;
+  gap: var(--player-space-1);
+  align-content: start;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.player-terminal-contracts-page .player-terminal-contract-tabs button {
+  gap: var(--player-space-2);
+  white-space: normal;
+  text-align: start;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-detail-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+}
+
+.player-terminal-contracts-page .player-terminal-contract-submit :is(label, input, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-submit-footer {
+  flex-wrap: wrap;
+}
+
+.player-terminal-contracts-page .player-terminal-contract-submit-footer > button {
+  max-inline-size: 100%;
+  white-space: normal;
+}

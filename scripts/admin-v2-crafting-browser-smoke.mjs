@@ -31,10 +31,9 @@ const SESSION_STORAGE_KEY = "econovaria.admin.auth.v1";
 const DEVICE_STORAGE_KEY = "econovaria.device.v1";
 const PRIVATE_UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const JOB_KEY = `cft_${"a".repeat(32)}`;
-const VIEWPORTS = [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
-];
+const VIEWPORTS = [360, 390, 768, 1440].flatMap((width) => [100, 200].map((text) => ({
+  width, height: width < 768 ? 844 : 900, text,
+})));
 
 mkdirSync(EVIDENCE_DIRECTORY, { recursive: true });
 const checks = [];
@@ -153,7 +152,7 @@ function bootstrapEnvelope({ denied = false } = {}) {
 async function createRuntime(browser, fixture, scenario, viewport) {
   const runId = randomUUID();
   const context = await browser.newContext({
-    viewport,
+    viewport: { width: viewport.width, height: viewport.height },
     colorScheme: "dark",
     reducedMotion: "reduce",
   });
@@ -177,6 +176,7 @@ async function createRuntime(browser, fixture, scenario, viewport) {
   });
 
   const mutations = [];
+  let reads = 0;
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
@@ -204,7 +204,7 @@ async function createRuntime(browser, fixture, scenario, viewport) {
       return;
     }
 
-    if (scenario === "failed") {
+    if (scenario === "failed" || (request.method() === "GET" && scenario === "stale" && reads > 0)) {
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -218,6 +218,7 @@ async function createRuntime(browser, fixture, scenario, viewport) {
     }
 
     if (request.method() === "GET" && upstreamPath.endsWith("/crafting/oversight")) {
+      reads += 1;
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -299,6 +300,11 @@ async function screenshot(page, scenario, viewport) {
   evidence.push(path.relative(REPOSITORY_ROOT, destination));
 }
 
+async function assertFits(locator, label) {
+  const sizes = await locator.evaluateAll((nodes) => nodes.map((node) => [node.clientWidth, node.scrollWidth]));
+  assert.ok(sizes.length && sizes.every(([client, scroll]) => scroll <= client + 1), `${label}: ${JSON.stringify(sizes)}`);
+}
+
 async function runReady(browser, fixture, viewport) {
   const runtime = await createRuntime(browser, fixture, "ready", viewport);
   try {
@@ -307,7 +313,53 @@ async function runReady(browser, fixture, viewport) {
     await runtime.page.getByRole("heading", { level: 1, name: "Crafting Operations" })
       .waitFor({ state: "visible" });
     await runtime.page.getByText("초정밀 복합소재 제조법", { exact: false }).first().waitFor({ state: "visible" });
-    await assertNoOverflow(runtime.page, `ready ${viewport.width}`);
+    const { page } = runtime;
+    if (viewport.text === 200) {
+      await page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+      assert.equal(await page.locator("html").evaluate(node => getComputedStyle(node).fontSize), "32px");
+    }
+    await assertNoOverflow(page, `ready ${viewport.width}`);
+    const jobs = page.getByRole("table", { name: "Crafting job records" });
+    const sort = jobs.getByRole("button", { name: /Sort by Recipe/ });
+    await sort.press("Enter");
+    assert.equal(await sort.evaluate(node => node === document.activeElement), true);
+    await page.getByLabel("Job status", { exact: true }).selectOption("failed");
+    assert.equal(await jobs.locator("tbody tr").count(), 1);
+    await jobs.getByText("Failure: Reserved materials don’t match this job", { exact: true }).waitFor();
+    await jobs.getByText(/Scheduled finish/).waitFor();
+    const tables = page.locator(".admin-crafting-route__panel .admin-data-table__scroll:visible");
+    assert.equal(await tables.count(), 4);
+    await assertFits(tables, "Crafting job, recipe, supply and effect tables");
+    const requeue = jobs.getByRole("button", { name: "Requeue", exact: true });
+    await requeue.scrollIntoViewIfNeeded();
+    await screenshot(page, `jobs-${viewport.text}`, viewport);
+    await requeue.press("Enter");
+    const review = page.getByRole("dialog", { name: "Requeue Crafting job" });
+    await review.waitFor();
+    await assertFits(review.locator(".admin-dialog__body, .admin-dialog__footer, .admin-crafting-form__context"), "Requeue review");
+    await review.getByRole("button", { name: "Requeue job", exact: true }).press("Enter");
+    await review.getByText("Enter a recovery reason from 3 through 1000 characters.").waitFor();
+    assert.equal(await review.getByLabel("Recovery reason").evaluate(node => document.activeElement === node), true);
+    await screenshot(page, `requeue-${viewport.text}`, viewport);
+    await review.getByRole("button", { name: "Cancel" }).press("Enter");
+    await review.waitFor({ state: "detached" });
+    assert.equal(await requeue.evaluate(node => node === document.activeElement), true);
+    assert.equal(runtime.mutations.length, 0);
+
+    await page.getByRole("button", { name: "Adjust", exact: true }).press("Enter");
+    const supply = page.getByRole("dialog", { name: "Adjust advanced_composite" });
+    await supply.waitFor();
+    await assertFits(supply.locator(".admin-dialog__body, .admin-dialog__footer, .admin-crafting-form__grid"), "Supply form");
+    await supply.getByRole("button", { name: "Apply supply state", exact: true }).press("Enter");
+    const supplyReview = page.getByRole("alertdialog", { name: "Review supply change" });
+    await supplyReview.waitFor();
+    await assertFits(supplyReview.locator(".admin-dialog__body, .admin-dialog__footer"), "Supply confirmation");
+    await screenshot(page, `supply-review-${viewport.text}`, viewport);
+    await supplyReview.getByRole("button", { name: "Cancel" }).press("Enter");
+    await supplyReview.waitFor({ state: "detached" });
+    await supply.getByRole("button", { name: "Cancel" }).press("Enter");
+    await supply.waitFor({ state: "detached" });
+    assert.equal(runtime.mutations.length, 0);
     await assertNoLeaks(runtime.page, `ready ${viewport.width}`);
 
     const release = runtime.page.getByRole("button", { name: "Release & fail" }).first();
@@ -325,8 +377,8 @@ async function runReady(browser, fixture, viewport) {
     assert.equal(runtime.mutations[0].body.outcome, "release_and_fail");
     assert.equal(runtime.mutations[0].body.idempotencyKey, runtime.mutations[0].headers["idempotency-key"]);
     assert.deepEqual(runtime.errors, []);
-    await screenshot(runtime.page, "ready", viewport);
-    checks.push(`ready-${viewport.width}x${viewport.height}`);
+    await screenshot(runtime.page, `ready-${viewport.text}`, viewport);
+    checks.push(`ready-${viewport.width}x${viewport.height}-${viewport.text}`);
   } finally {
     await runtime.context.close();
   }
@@ -340,6 +392,13 @@ async function runState(browser, fixture, scenario) {
       await runtime.page.locator('.admin-crafting-route[data-admin-v2-state="empty"]')
         .waitFor({ state: "attached", timeout: 10_000 });
       await runtime.page.getByText("No recipes observed yet").waitFor({ state: "visible" });
+    } else if (scenario === "stale") {
+      await runtime.page.locator('.admin-crafting-route[data-admin-v2-state="ready"]').waitFor();
+      await runtime.page.locator('[data-crafting-action="refresh"]').click();
+      await runtime.page.locator('.admin-crafting-route[data-admin-v2-state="stale"]').waitFor();
+      await runtime.page.getByText(/Showing the last loaded crafting jobs and supply/).waitFor();
+      assert.equal(await runtime.page.getByRole("table", { name: "Crafting job records" }).count(), 1);
+      await assertNoLeaks(runtime.page, "stale");
     } else if (scenario === "failed") {
       await runtime.page.locator('.admin-crafting-route[data-admin-v2-state="failed"]')
         .waitFor({ state: "attached", timeout: 10_000 });
@@ -364,7 +423,7 @@ const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT })
 const browser = await chromium.launch({ headless: true });
 try {
   for (const viewport of VIEWPORTS) await runReady(browser, fixture, viewport);
-  for (const scenario of ["empty", "failed", "permission"]) await runState(browser, fixture, scenario);
+  for (const scenario of ["empty", "failed", "permission", "stale"]) await runState(browser, fixture, scenario);
 } finally {
   await browser.close();
   await fixture.close();

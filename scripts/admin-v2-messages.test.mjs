@@ -258,7 +258,7 @@ test("Messages route registration is V2-owned and presentation source excludes p
   assert.match(app, /createMessagesController/);
   assert.match(app, /messages:\s*Object\.freeze/);
   assert.match(html, /styles\/routes\/messages\.css/);
-  assert.match(css, /@media \(max-width: 640px\)/);
+  assert.match(css, /@container moderation \(max-width: 34rem\)/);
   assert.match(route, /Messages Moderation/);
   assert.match(route, /senderName/);
   assert.match(route, /participants/);

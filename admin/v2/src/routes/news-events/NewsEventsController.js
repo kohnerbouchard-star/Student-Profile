@@ -158,6 +158,7 @@ function normalizeNewsEffect(row, index) {
     status,
     lifecycle: publicationLifecycle(status),
     attemptCount: safeInteger(row.attempt_count ?? row.attemptCount) ?? 0,
+    recoveryAvailable: status === "failed" && Boolean(effectResourceId(row)),
     lastErrorCode: safeToken(row.last_error_code ?? row.lastErrorCode, 160),
     claimedAt: safeTimestamp(row.claimed_at ?? row.claimedAt),
     completedAt: safeTimestamp(row.completed_at ?? row.completedAt),
@@ -292,11 +293,11 @@ export function createNewsEventsController({
     return state;
   }
 
-  async function recover(rowKey, reason) {
+  async function recover(rowKey, reason, expectedTarget = resourceIds.get(rowKey)) {
     if (destroyed || !hasPermission("world.manage")) return false;
     const target = resourceIds.get(String(rowKey || ""));
     const row = state.data?.news?.find?.((item) => item.rowKey === rowKey);
-    if (!target || row?.status !== "failed") {
+    if (!target || target !== expectedTarget || row?.status !== "failed") {
       notify({ tone: "error", title: "Recovery unavailable", message: "Only failed authoritative news publication effects can be recovered." });
       return false;
     }
@@ -338,13 +339,15 @@ export function createNewsEventsController({
     setFilters,
     getState: () => state,
     getFilters: () => filters,
-    render() {
+    render({ className } = {}) {
+      const renderedIds = resourceIds;
       return NewsEventsRoute({
+        className,
         state,
         filters,
         onFiltersChange: setFilters,
         onRefresh: load,
-        onRecover: recover,
+        onRecover: (rowKey, reason) => recover(rowKey, reason, renderedIds.get(rowKey) ?? null),
       });
     },
     deactivate() {

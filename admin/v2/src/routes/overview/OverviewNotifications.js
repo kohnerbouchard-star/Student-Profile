@@ -36,8 +36,8 @@ function loanReviewAction(notice, onReviewLoan, submittedAtId) {
 function noticeList(notices, summary, onReviewLoan) {
   if (!notices.length) {
     return AdminEmptyState({
-      title: summary ? "No administrator alerts" : "No administrator notifications",
-      message: "There are no notifications for the current administrator scope.",
+      title: summary ? "No notifications for this class" : "No administrator notifications",
+      message: summary ? null : "There are no notifications for the current administrator scope.",
       compact: true,
     });
   }

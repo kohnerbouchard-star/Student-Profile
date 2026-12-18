@@ -95,9 +95,9 @@
 
 .player-terminal-xp-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--player-space-3);
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--player-space-2);
+  align-items: start;
   margin-top: var(--player-space-2);
 }
 
@@ -130,9 +130,14 @@
 .player-terminal-progress-track.is-amber > i { background: var(--player-color-amber); }
 .player-terminal-progress-track.is-red > i { background: var(--player-color-red); }
 
+.player-terminal-progression-page .player-terminal-progression-hero {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
 .player-terminal-progression-hero dl {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
   gap: var(--player-space-2);
   margin: 0;
 }
@@ -262,7 +267,7 @@
 .player-terminal-achievements-panel article,
 .player-terminal-licenses-panel article {
   display: grid;
-  grid-template-columns: 2.625rem minmax(0, 1fr) auto;
+  grid-template-columns: 2.625rem minmax(0, 1fr) minmax(7rem, .36fr);
   gap: var(--player-space-3);
   align-items: center;
   padding: var(--player-space-3);
@@ -293,7 +298,50 @@
 .player-terminal-skills-panel article > div,
 .player-terminal-achievements-panel article > div,
 .player-terminal-licenses-panel article > div { display: grid; gap: var(--player-space-1); min-width: 0; }
-.player-terminal-skills-panel article > div:last-child { justify-items: end; }
+.player-terminal-progression-page { overflow-wrap: anywhere; }
+
+.player-terminal-progression-page :is(h3, small, p, li, dt, dd, button, a, .player-terminal-status-pill) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-progression-page .player-terminal-status-pill {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.player-terminal-progression-page .player-terminal-status-pill i {
+  flex-shrink: 0;
+}
+
+.player-terminal-progression-page [role="tabpanel"] {
+  min-width: 0;
+}
+
+.player-terminal-progression-page :is(.player-terminal-skills-panel, .player-terminal-achievements-panel, .player-terminal-licenses-panel, .player-terminal-progression-grid) h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+}
+
+.player-terminal-skill-requirements {
+  margin: .375rem 0 0;
+  padding-inline-start: 1.25em;
+  color: var(--player-color-text-muted);
+  font-size: .8125rem;
+}
+
+.player-terminal-progression-page .player-terminal-progression-actions {
+  align-self: start;
+  justify-items: start;
+}
+
+.player-terminal-progression-page :is(.player-terminal-progression-tabs button, .player-terminal-progression-actions button, .player-terminal-progression-actions a) {
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: start;
+}
 
 .player-terminal-skills-panel article.is-unlocked,
 .player-terminal-achievements-panel article.is-complete {
@@ -305,18 +353,6 @@
   position: relative;
   overflow: hidden;
 }
-.player-terminal-profile-identity::after {
-  position: absolute;
-  right: -5rem;
-  bottom: -7rem;
-  width: 16rem;
-  height: 16rem;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(0, 212, 255, .09), transparent 66%);
-  content: "";
-  pointer-events: none;
-}
-
 .player-terminal-profile-preferences { display: grid; gap: .75rem; }
 .player-terminal-profile-preferences article {
   display: grid;
@@ -346,7 +382,6 @@
 @media (max-width: 1180px) {
   .player-terminal-progression-hero { grid-template-columns: 5rem minmax(0, 1fr); }
   .player-terminal-level-orb { width: 5rem; height: 5rem; }
-  .player-terminal-progression-hero dl { grid-column: 1 / -1; }
 }
 
 @media (max-width: 760px) {
@@ -354,9 +389,8 @@
   .player-terminal-business-product dl,
   .player-terminal-business-product form { grid-column: 1 / -1; }
 
-  .player-terminal-progression-hero { grid-template-columns: 4rem minmax(0, 1fr); gap: var(--player-space-3); }
+  .player-terminal-progression-hero { gap: var(--player-space-3); }
   .player-terminal-level-orb { width: 4rem; height: 4rem; font-size: 1.75rem; }
-  .player-terminal-progression-hero dl { grid-template-columns: 1fr; }
   .player-terminal-xp-row,
   .player-terminal-progression-grid { grid-template-columns: 1fr; }
   .player-terminal-reputation-list article { grid-template-columns: 1fr; }
@@ -364,15 +398,76 @@
   .player-terminal-skills-panel article,
   .player-terminal-achievements-panel article,
   .player-terminal-licenses-panel article { grid-template-columns: 2.375rem minmax(0, 1fr); }
-  .player-terminal-skills-panel article > div:last-child,
-  .player-terminal-achievements-panel article > .player-terminal-status-pill,
-  .player-terminal-achievements-panel article > button,
-  .player-terminal-licenses-panel article > .player-terminal-status-pill { grid-column: 2; justify-self: start; }
+  .player-terminal-progression-page .player-terminal-progression-actions { grid-column: 1 / -1; }
 }
 
 @media (max-width: 520px) {
-  .player-terminal-progression-hero { grid-template-columns: 1fr; }
   .player-terminal-level-orb { width: 4.25rem; height: 4.25rem; }
   .player-terminal-milestone-list article { grid-template-columns: 2.25rem minmax(0, 1fr); }
   .player-terminal-milestone-list em { grid-column: 2; }
+}
+
+.player-terminal-app-root .player-terminal-profile-page .player-terminal-profile-layout {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-profile-page .player-terminal-profile-identity {
+  grid-template-columns: auto minmax(0, 1fr);
+  background: radial-gradient(ellipse at bottom right, rgb(0 212 255 / 9%), transparent 45%),
+    linear-gradient(145deg, rgb(10 29 52 / 90%), rgb(6 16 33 / 95%));
+  padding: clamp(.75rem, 2vw, 1.5rem);
+}
+
+.player-terminal-profile-page .player-terminal-profile-avatar {
+  width: clamp(2.75rem, 10vw, 5rem);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.player-terminal-profile-page .player-terminal-profile-identity dl {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.player-terminal-profile-page .player-terminal-profile-identity dl > div {
+  align-content: start;
+}
+
+.player-terminal-profile-page .player-terminal-profile-attendance {
+  grid-column: 1 / -1;
+}
+
+.player-terminal-profile-page .player-terminal-profile-identity :is(dt, dd, p),
+.player-terminal-profile-page .player-terminal-session-actions p {
+  font-size: .875rem;
+  line-height: 1.5;
+}
+
+.player-terminal-profile-page .player-terminal-profile-identity h3,
+.player-terminal-profile-page .player-terminal-session-actions h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+
+.player-terminal-profile-page .player-terminal-profile-help {
+  grid-column: 1 / -1;
+}
+
+.player-terminal-profile-page .player-terminal-session-actions {
+  grid-column: auto;
+  grid-template-columns: minmax(0, 1fr);
+  padding: clamp(.75rem, 2vw, 1.5rem);
+}
+
+.player-terminal-profile-page .player-terminal-session-actions p {
+  margin: .5rem 0 0;
+  color: var(--player-color-text-muted);
+}
+
+.player-terminal-profile-page .player-terminal-session-actions button {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }

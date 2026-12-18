@@ -1,3 +1,5 @@
+import { createInventoryInspectionView, readInventoryInspection } from "./features/inventory/inventory-inspection.js";
+import { createMessageSearch } from "./features/messages/message-search-flow.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
 import { PlayerApi } from "./api/player-api.js";
 import { createResourceFreshnessCoordinator } from "./api/resource-freshness-coordinator.js";
@@ -7,7 +9,7 @@ import { renderShell } from "./components/layout.js";
 import { renderModal } from "./components/modal.js";
 import { renderConnectionError, renderSkeletonPage } from "./components/ui.js";
 import { escapeHtml } from "./core/format.js";
-import { navigate, readRoute } from "./core/router.js";
+import { navigate, readRoute, readRouteRequest } from "./core/router.js";
 import { createStore } from "./core/store.js";
 import { createPlayerTerminalLifecycle } from "./core/player-terminal-lifecycle.js";
 import { subscribeTerminalRender } from "./core/terminal-render-subscription.js";
@@ -87,10 +89,12 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast, openConnectionModal });
   const { capture, current, obsolete, deferEffect, queueFrame, focusCurrent,
     loadData, loadRouteData, connectSession, refreshResources, executeEndpoint } = lifecycle;
+  const inventoryInspection = createInventoryInspectionView({ mount, getState: store.getState, queueFrame });
   const { handleClick } = createPlayerTerminalActions({
     store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-    restoreFocus, focusElement, prepareRouteFocus
+    restoreFocus, focusElement, prepareRouteFocus, openModal
   });
+  const messageSearch = createMessageSearch({ mount, api, store, lifecycle, render: () => render(), preview: config.usePreviewData });
   const friendControls = createMessageFriendControls({
     mount, api, capture, current,
     onPolicyChanged(operation) {
@@ -107,7 +111,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       void refreshResources(["messages"]).catch(() => {});
     }
   });
-  const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint });
+  const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint, updateUi });
 
   function selectorForElement(element) {
     if (!(element instanceof HTMLElement)) return "";
@@ -119,7 +123,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       "data-player-news-category", "data-player-news-select", "data-player-news-link",
       "data-player-market-link", "data-player-market-select", "data-player-market-sector",
       "data-player-store-category", "data-player-contract-tab", "data-player-contract-select",
-      "data-player-inventory-category", "data-player-marketplace-category", "data-player-marketplace-select",
+      "data-player-inventory-category", "data-player-inventory-inspect", "data-player-marketplace-category", "data-player-marketplace-select",
       "data-player-marketplace-cancel", "data-player-message-thread", "data-player-loan-offer",
       "data-player-crafting-recipe", "data-player-progression-tab", "data-player-skill-unlock",
       "data-player-reward-claim", "data-player-market-watchlist", "data-player-purchase",
@@ -153,6 +157,16 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     restoreFocusSelector = "";
   }
 
+  function openModal(modal, opener = null) {
+    if (opener) rememberFocus(opener);
+    inventoryInspection.rememberOpeningPosition(modal);
+    store.setState((state) => ({
+      ...state,
+      ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false },
+      modal
+    }));
+  }
+
   function focusAfterRender(state) {
     queueFrame(() => {
       if (state.status === "error") {
@@ -163,31 +177,39 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
         const modal = mount.querySelector(".player-terminal-modal");
         modal?.setAttribute("tabindex", "-1");
         syncStoryContentTabOrder(modal, state.modal);
-        focusCurrent(modal);
+        if (state.modal.type === "inventoryInspection") {
+          modal?.querySelector('[data-player-local-action="close-modal"]')?.focus({ preventScroll: true });
+        } else focusCurrent(modal);
         return;
       }
-      if (state.ui.mobileMenuOpen) {
-        focusCurrent(mount.querySelector(".player-terminal-mobile-sheet > section"));
-        return;
-      }
+      if (state.ui.mobileMenuOpen) return;
       if (state.ui.notificationsOpen) {
         mount.querySelector("[data-player-notification-drawer]")?.focus();
         return;
       }
       if (pendingFocusSelector) {
-        const target = mount.querySelector(pendingFocusSelector);
+        const selector = pendingFocusSelector;
+        const current = store.getState();
+        if (selector === "#player-main-content" && current.routeLoading[current.route]) return;
         pendingFocusSelector = "";
-        target?.focus({ preventScroll: true });
+        let target = mount.querySelector(selector);
+        if (!target && selector.startsWith("[data-player-inventory-inspect=")) {
+          target = mount.querySelector('[data-page="inventory"] h2');
+          target?.setAttribute("tabindex", "-1");
+        }
+        target?.focus({ preventScroll: !target.hasAttribute("data-player-scroll-focus") });
       }
     });
   }
 
   function render(previous, state = store.getState()) {
-    if (publishMarketWorkspace(mount, previous, state, config)) return;
+    const restoreInventoryView = inventoryInspection.beforeRender(state);
     const capabilities = state.data?.capabilities;
-    friendControls.beforeRender(state.status === "ready" && state.route === "messages"
-      && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages"),
-    isEndpointEnabled(capabilities, "messageThreadCreate"));
+    const messagesAllowed = state.status === "ready" && state.route === "messages"
+      && !state.routeErrors.messages && isRouteEnabled(capabilities, "messages");
+    const search = messageSearch.beforeRender(state, messagesAllowed);
+    if (publishMarketWorkspace(mount, previous, state, config)) return;
+    friendControls.beforeRender(messagesAllowed, isEndpointEnabled(capabilities, "messageThreadCreate"));
     if (state.status === "loading" || state.status === "waiting") {
       mount.innerHTML = initialMarkup(state.status === "waiting" ? "AWAITING EXISTING PLAYER SESSION" : "INITIALIZING PLAYER TERMINAL");
       mount.setAttribute("aria-busy", "true");
@@ -212,7 +234,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>SECTION UNAVAILABLE</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} could not be loaded</h2><p>This section encountered a data problem. The rest of the terminal remains available.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
     } else {
       try {
-        pageHtml = renderPlayerRoute({ route: state.route, data: state.data, ui: state.ui, config });
+        pageHtml = renderPlayerRoute({ route: state.route, data: state.data, ui: search ? { ...state.ui, messageSearch: search } : state.ui, config });
       } catch (error) {
         if (config.developerDiagnostics) console.error(`Failed to render player route ${state.route}`, error);
         pageHtml = `<section class="player-terminal-page player-terminal-route-error" role="alert"><small>VIEW COULD NOT BE RENDERED</small><h2>${escapeHtml(ROUTE_TITLES[state.route] || "Player view")} is temporarily unavailable</h2><p>The page received incomplete or invalid data.</p><button class="player-terminal-primary-button" type="button" data-player-action="retry-route">Retry this section</button></section>`;
@@ -222,7 +244,28 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       ? mount.querySelector("[data-player-workforce-disclosure][open]")
       : null;
     const workforceSummaryFocused = openWorkforce?.querySelector("summary") === document.activeElement;
-    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, ui: state.ui, config })}${renderModal(state.modal, config)}`;
+    const modal = state.modal?.type === "inventoryInspection"
+      ? { ...state.modal, ...readInventoryInspection(state, state.modal.itemId) } : state.modal;
+    const previousFocus = document.activeElement;
+    const openMenu = state.ui.mobileMenuOpen && !modal;
+    const previousMenu = openMenu ? mount.querySelector("#player-more-sections") : null;
+    const previousMenuScroll = previousMenu?.querySelector(".player-terminal-mobile-sheet__body")?.scrollTop ?? 0;
+    const menuControl = previousMenu?.contains(previousFocus) ? previousFocus : null;
+    const menuRoute = menuControl?.dataset.route;
+    const menuFocus = menuRoute ? `[data-route="${CSS.escape(menuRoute)}"]`
+      : menuControl?.dataset.playerLocalAction === "copy-game-code" ? '[data-player-local-action="copy-game-code"]'
+      : '[aria-label="Close menu"]';
+    const shellFocus = !modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen
+      ? ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']
+        .find((selector) => previousFocus?.matches?.(selector) && mount.contains(previousFocus))
+      : null;
+    const requestedRoute = readRouteRequest();
+    const routeNotice = requestedRoute === null
+      ? "That link doesn’t match a section. Choose a section from the menu."
+      : !isRouteEnabled(state.data.capabilities, requestedRoute)
+        ? "That section isn’t available in this class. Choose another section from the menu."
+        : "";
+    mount.innerHTML = `${renderShell({ route: state.route, data: state.data, pageHtml, routeNotice, ui: state.ui, config })}${renderModal(modal, config)}`;
     if (openWorkforce) {
       const replacement = mount.querySelector("[data-player-workforce-disclosure]");
       if (replacement) {
@@ -233,6 +276,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     mount.querySelectorAll("[data-player-form]").forEach((form) => { form.noValidate = true; });
     friendControls.afterRender();
     applyCapabilityControls(mount, state.data.capabilities);
+    messageSearch.afterRender();
     const appRoot = mount.querySelector(".player-terminal-app-root");
     const shell = mount.querySelector(".player-terminal-shell");
     const mobileNav = mount.querySelector(".player-terminal-mobile-nav");
@@ -246,8 +290,19 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     mount.removeAttribute("aria-busy");
     document.title = `${ROUTE_TITLES[state.route] || "Dashboard"} · Econovaria Player Terminal`;
     updateClock();
+    if (openMenu) {
+      const dialog = mount.querySelector("#player-more-sections");
+      const body = dialog?.querySelector(".player-terminal-mobile-sheet__body");
+      if (body) body.scrollTop = previousMenuScroll;
+      const target = dialog?.querySelector(menuFocus) || dialog?.querySelector('[aria-label="Close menu"]');
+      target?.focus({ preventScroll: true });
+    }
     notifyShellRendered();
+    if (shellFocus && !pendingFocusSelector && document.activeElement === document.body) {
+      mount.querySelector(shellFocus)?.focus({ preventScroll: true });
+    }
     focusAfterRender(state);
+    restoreInventoryView?.();
   }
 
   function updateClock() {
@@ -326,6 +381,16 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       event.preventDefault();
       return;
     }
+    const progressionTab = event.target.closest?.("[data-player-progression-tab]");
+    if (progressionTab && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+      const tabs = [...progressionTab.parentElement.querySelectorAll("[data-player-progression-tab]")];
+      const index = tabs.indexOf(progressionTab);
+      const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+        : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      event.preventDefault();
+      tabs[next].click();
+      return;
+    }
     const keyboardCountry = event.target.closest?.("[data-player-country]");
     if (keyboardCountry && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
@@ -364,19 +429,16 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   function handleResize() {
     const state = store.getState();
     if (globalThis.innerWidth > 860 && state.ui.mobileMenuOpen) {
-      restoreFocusSelector = "";
+      prepareRouteFocus();
       updateUi({ mobileMenuOpen: false });
     }
   }
 
   function handleHashChange() {
-    const route = readRoute();
+    const requestedRoute = readRoute();
     const current = store.getState();
-    if (current.status === "ready" && !isRouteEnabled(current.data?.capabilities, route)) {
-      if (route !== "dashboard") navigate("dashboard");
-      showToast("That section is not enabled for the current game.", "amber");
-      return;
-    }
+    const route = current.status === "ready" && !isRouteEnabled(current.data?.capabilities, requestedRoute)
+      ? "dashboard" : requestedRoute;
     prepareRouteFocus();
     store.setState((state) => ({ ...state, route, modal: null, ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false } }));
     if (current.status === "ready") void loadRouteData(route);
@@ -423,14 +485,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       const asset = selectedMarketInstrument(state.data, state.ui);
       if (asset) updateUi({ marketChartRange: { assetId: asset.id, currency: asset.listingCurrencyCode, range } });
     },
-    openModal(modal, opener = null) {
-      if (opener) rememberFocus(opener);
-      store.setState((state) => ({
-        ...state,
-        ui: { ...state.ui, notificationsOpen: false, mobileMenuOpen: false },
-        modal
-      }));
-    },
+    openModal,
     closeModal() {
       restoreFocus();
       store.setState({ modal: null });
@@ -443,6 +498,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       return true;
     },
     destroy() {
+      messageSearch.destroy();
       friendControls.destroy();
       lifecycle.destroy();
       clearInterval(clockTimer);

@@ -3,6 +3,12 @@ import { normalizeAdminError } from "../../core/error-envelope.js";
 const DEFAULT_TIMEOUT_MS = 12_000;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,159}$/;
+const SCAN_REJECTIONS = Object.freeze({
+  "400:invalid_attendance_date": "The scanner date was invalid.",
+  "404:player_not_found": "This card or code did not match an active Player in this class.",
+  "409:attendance_scan_day_changed": "The scanner day changed.",
+  "423:attendance_period_locked": "Attendance for the scanner day is locked.",
+});
 
 function gameToken(value) {
   const token = String(value || "").trim().toLowerCase();
@@ -81,6 +87,7 @@ async function requestAdminJson(fetchImpl, path, {
   idempotencyKey: requestKey,
   signal,
   timeoutMs = DEFAULT_TIMEOUT_MS,
+  scan = false,
 } = {}) {
   const controller = new AbortController();
   const unlink = linkAbortSignal(signal, controller);
@@ -113,6 +120,17 @@ async function requestAdminJson(fetchImpl, path, {
       const error = new Error("Attendance request rejected.");
       error.status = response.status;
       error.code = responseCode(payload, response.status);
+      const typedCode = payload?.code || payload?.error?.code;
+      const rejection = scan && typeof typedCode === "string"
+        && SCAN_REJECTIONS[`${response.status}:${typedCode.trim().toLowerCase()}`];
+      const receiptUnconfirmed = scan && response.status === 409 && typedCode === "attendance_scan_receipt_unconfirmed";
+      if (rejection || receiptUnconfirmed) {
+        throw Object.freeze({
+          ...normalizeAdminError(error, { requestId: requestIdFrom(response, payload) }),
+          scanRejection: rejection,
+          receiptUnconfirmed,
+        });
+      }
       error.requestId = requestIdFrom(response, payload);
       error.retryAfterSeconds = retryAfterFrom(response);
       throw error;
@@ -187,14 +205,20 @@ export function createAttendanceApi({
     return true;
   }
 
-  function scanAttendance({ gameId, scanValue, deviceTimezone, idempotencyKey: key, signal } = {}) {
+  function scanAttendance({ gameId, scanValue, deviceTimezone, expectedAttendanceDate, recoverOnly, idempotencyKey: key, signal } = {}) {
+    const credential = String(scanValue || "").trim();
+    // Older handlers cannot treat this receipt check as a fresh scan.
+    const scanBody = recoverOnly === true
+      ? { originalPlayerId: credential, recoverOnly: true }
+      : { playerId: credential };
     return requestAdminJson(
       fetchImpl,
       `${attendanceBase(gameId)}/scan`,
       mutationOptions("POST", {
-        playerId: String(scanValue || "").trim(),
+        ...scanBody,
         deviceTimezone: String(deviceTimezone || "").trim() || undefined,
-      }, key, { signal, timeoutMs }),
+        expectedAttendanceDate,
+      }, key, { signal, timeoutMs, scan: true }),
     ).then(payloadData);
   }
 

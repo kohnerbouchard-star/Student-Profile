@@ -160,7 +160,7 @@ const mainSource = await readFile(new URL("../src/main.js", import.meta.url), "u
 const controllerSource = await readFile(new URL("../src/realtime/player-invalidation-controller.js", import.meta.url), "utf8");
 assert.ok(mainSource.includes("installPlayerInvalidationController"));
 assert.ok(controllerSource.includes("markResourceInvalidations"));
-assert.ok(controllerSource.includes("api.refreshResources(targets)"), "Realtime updates must use targeted resource reconciliation.");
+assert.ok(controllerSource.includes("api.refreshResources(targets, { session })"), "Realtime updates must use targeted resource reconciliation.");
 assert.ok(controllerSource.includes("updateStoreFromSnapshot"), "Targeted resource results must merge into the existing Player store.");
 assert.ok(controllerSource.includes("MutationObserver"), "Opened transactional disclosures must be observed so live reconciliation cannot replace an active form.");
 assert.ok(controllerSource.includes("data-player-live-refresh-active"), "Opened form disclosures must receive an interaction guard until they close.");
@@ -225,6 +225,19 @@ function sharedFixture({ route = "inventory", checkIntervalMs = 60000, resourceF
     refreshes: () => refreshes,
     close() { controller.destroy(); api.abortSessionRequests(); }
   };
+}
+{
+  const f = sharedFixture({ route: "market", resourceFreshnessMs: { market: 60_000 } });
+  try {
+    f.target.dispatchEvent(new Event("hashchange"));
+    await delay(75);
+    assert.equal(f.requests.length, 0, "URL changes are loaded by the route owner, not a live resume");
+    f.doc.dispatchEvent(new Event("visibilitychange"));
+    await until(() => f.requests.length === 1 && !f.freshness.isPending("market"));
+    assert.deepEqual(f.requests, [{ endpointKey: "market", method: "GET" }]);
+  } finally {
+    f.close();
+  }
 }
 {
   const f = sharedFixture(), other = sharedFixture();
@@ -370,7 +383,7 @@ for (const kind of ["session", "abort", "destroy", "stale401"]) {
 }
 {
   const f = sharedFixture(), old = f.hold("inventory");
-  assert.equal(f.target.listeners.size, 4);
+  assert.equal(f.target.listeners.size, 3);
   assert.equal(f.doc.listeners.size, 1);
   f.controller.refreshNow(["inventory"]);
   await until(() => old.started);

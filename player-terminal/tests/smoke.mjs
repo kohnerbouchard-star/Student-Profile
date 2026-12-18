@@ -108,7 +108,7 @@ const emptyCases = [];
 {
   const data = clone(previewData);
   data.news.items = [];
-  emptyCases.push(["news", renderNewsPage(data, ui), "No active intelligence"]);
+  emptyCases.push(["news", renderNewsPage(data, ui), "No stories yet"]);
 }
 {
   const data = clone(previewData);

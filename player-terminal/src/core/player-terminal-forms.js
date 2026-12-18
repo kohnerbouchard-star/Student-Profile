@@ -5,7 +5,7 @@ import { marketplaceDraftInventory, marketplaceListableItems } from "../features
 
 // Keep validation, estimates and form dispatch together. Economic authority and
 // mutation lifetime remain in the existing API/lifecycle owners.
-export function createPlayerTerminalForms({ store, mount, showToast, executeEndpoint }) {
+export function createPlayerTerminalForms({ store, mount, showToast, executeEndpoint, updateUi }) {
   function updateMarketOrderEstimate(form) {
     const state = store.getState();
     const assetId = form.elements.namedItem("assetId")?.value;
@@ -72,6 +72,13 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
   }
 
   async function handleSubmit(event) {
+    if (event.target.matches("[data-player-inventory-search]")) {
+      event.preventDefault();
+      const field = event.target.elements.namedItem("query");
+      const inventoryQuery = event.submitter?.value === "clear" ? "" : field.value.trim();
+      updateUi({ inventoryQuery }, field);
+      return;
+    }
     const form = event.target.closest("[data-player-form]");
     if (!form) return;
     event.preventDefault();
@@ -171,6 +178,9 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
     const params = {};
     if (endpointKey === "contractSubmit") params.contractId = form.dataset.contractId || payload.contractId;
     if (endpointKey === "businessPrice") params.productId = form.dataset.productId;
+    if (endpointKey === "businessCandidateHire") {
+      params.candidateId = form.dataset.candidateId || payload.candidateKey;
+    }
     if (endpointKey === "businessManufacturingStart") {
       params.businessId = form.dataset.businessId || payload.businessId || payload.businessKey;
     }

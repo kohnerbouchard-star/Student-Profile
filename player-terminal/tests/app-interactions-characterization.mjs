@@ -17,6 +17,7 @@ class Element {
   classList = { add: (...values) => values.forEach((v) => this.classes.add(v)), remove: (...values) => values.forEach((v) => this.classes.delete(v)) };
   setAttribute(key, value) { this.attributes.set(key, value); }
   getAttribute(key) { return this.attributes.get(key) ?? null; }
+  hasAttribute(key) { return this.attributes.has(key); }
   removeAttribute(key) { this.attributes.delete(key); }
   querySelector(key) { return this.selectors.get(key) ?? null; }
   querySelectorAll(key) { return this.selectors.get(key) ?? []; }

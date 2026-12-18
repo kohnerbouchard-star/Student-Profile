@@ -327,11 +327,14 @@ export class PlayerApi {
     } catch (error) { this.freshness?.assertCurrent(ticket); throw error; }
   }
 
-  async loadResources(keys, { force = false } = {}) {
+  async loadResources(keys, { force = false, session } = {}) {
     this.syncFreshnessSession();
+    const resourceSupport = session
+      ? createResourceSupport({ preview: this.config.usePreviewData === true, session })
+      : this.resourceSupport;
     const uniqueKeys = [...new Set(keys)];
     const ticket = this.freshness?.capture(uniqueKeys);
-    const supportedKeys = uniqueKeys.filter((key) => isResourceSupported(this.resourceSupport, key));
+    const supportedKeys = uniqueKeys.filter((key) => isResourceSupported(resourceSupport, key));
     const settled = await Promise.allSettled(supportedKeys.map((key) => this.request(key, { force })));
     this.freshness?.assertCurrent(ticket);
     const data = {};
@@ -339,7 +342,7 @@ export class PlayerApi {
     const resourceStatus = {};
 
     uniqueKeys.forEach((key) => {
-      if (isResourceSupported(this.resourceSupport, key)) return;
+      if (isResourceSupported(resourceSupport, key)) return;
       data[key] = unsupportedReadModel(key);
       resourceStatus[key] = unsupportedResourceStatus();
     });
@@ -422,9 +425,9 @@ export class PlayerApi {
     }
   }
 
-  refreshResources(keys) {
+  refreshResources(keys, { session } = {}) {
     this.invalidateResources(keys);
-    return this.loadResources(keys, { force: true });
+    return this.loadResources(keys, { force: true, session });
   }
 
   // Read-only introspection: callers may recover an existing intent, never choose its key.
@@ -480,7 +483,9 @@ export class PlayerApi {
         this.freshness?.assertCurrent(ticket);
         const normalized = normalizeApiError(error, context);
         if (sessionVersion === this.sessionVersion && idempotencyKey) {
-          if (shouldReuseIdempotencyKey(normalized)) this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
+          if (shouldReuseIdempotencyKey(normalized) || (endpointKey === "arrivalClass" && normalized.code === "INVALID_RESPONSE")) {
+            this.retryIdempotencyKeys.set(writeKey, idempotencyKey);
+          }
           else this.retryIdempotencyKeys.delete(writeKey);
         }
         throw normalized;

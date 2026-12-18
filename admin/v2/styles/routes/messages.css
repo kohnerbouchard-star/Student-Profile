@@ -62,12 +62,31 @@
 
 .admin-messages-route__controls {
   display: grid;
-  grid-template-columns: minmax(16rem, 2fr) minmax(12rem, 1fr) max-content;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, auto);
   align-items: end;
   gap: var(--admin-space-4);
   padding: var(--admin-space-4);
   border: 1px solid var(--admin-color-line);
   background: var(--admin-color-surface-1);
+}
+
+.admin-messages-route {
+  container: moderation / inline-size;
+  display: grid;
+  gap: var(--admin-space-5);
+}
+
+.admin-messages-route__filter-actions,
+.admin-messages-route__policy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--admin-space-3);
+}
+
+.admin-messages-route .admin-button {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .admin-messages-route__controls--loading {
@@ -330,21 +349,20 @@
   text-align: center;
 }
 
-@media (max-width: 1100px) {
+@container moderation (max-width: 54rem) {
   .admin-messages-route__summary,
   .admin-messages-route__metadata {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
+@container moderation (max-width: 45rem) {
   .admin-messages-route__controls {
-    grid-template-columns: minmax(0, 1fr) minmax(12rem, 0.7fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
   }
 
-  .admin-messages-route__controls > .admin-button {
+  .admin-messages-route__filter-actions {
     grid-column: 1 / -1;
-    justify-self: start;
   }
 
   .admin-messages-route__thread {
@@ -352,16 +370,15 @@
   }
 }
 
-@media (max-width: 640px) {
-  .admin-messages-route__summary,
+@container moderation (max-width: 34rem) {
   .admin-messages-route__controls,
   .admin-messages-route__metadata {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-messages-route__controls > .admin-button {
-    grid-column: auto;
-    inline-size: 100%;
+  .admin-messages-route__filter-actions > .admin-button,
+  .admin-messages-route__policy-actions > .admin-button {
+    flex: 1 1 10rem;
   }
 
   .admin-messages-route__thread-heading,
@@ -398,7 +415,9 @@
   }
 }
 
-@media (max-width: 420px) {
+@container moderation (max-width: 23rem) {
+  .admin-messages-route__summary { grid-template-columns: minmax(0, 1fr); }
+
   .admin-messages-route__thread,
   .admin-messages-route__message {
     padding: var(--admin-space-3);
@@ -416,9 +435,21 @@
 
 .admin-messages-route__policy {
   border: 1px solid var(--admin-color-line);
-  border-radius: 12px;
-  padding: 16px;
+  border-inline-start: 3px solid var(--admin-color-cyan);
+  background: var(--admin-color-surface-1);
+  padding: var(--admin-space-4);
 }
 .admin-messages-route__policy summary { cursor: pointer; font-weight: 600; }
-.admin-messages-route__policy form { display: grid; gap: 12px; margin-top: 16px; }
+.admin-messages-route__policy form { display: grid; gap: var(--admin-space-4); margin-block-start: var(--admin-space-4); }
 .admin-messages-route__policy p { overflow-wrap: anywhere; }
+
+.admin-messages-route__metric > span,
+.admin-messages-confirm-dialog .admin-confirm-dialog__message {
+  overflow-wrap: anywhere;
+}
+
+@container moderation (min-width: 40rem) {
+  .admin-messages-route__policy form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-messages-route__policy form > p,
+  .admin-messages-route__policy-actions { grid-column: 1 / -1; }
+}

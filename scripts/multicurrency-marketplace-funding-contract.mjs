@@ -235,7 +235,7 @@ includesAll("Player Marketplace page", source.playerPage, [
   'name="sourceAccountKey"',
   'name="targetAmount"',
   'data-player-marketplace-funding-form="settlement"',
-  "IMMUTABLE FUNDING QUOTE",
+  'id="marketplace-review-title">Review your total',
   "Reference",
   "Customer",
   "Effective",
