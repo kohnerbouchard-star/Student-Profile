@@ -32,7 +32,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Determine disposable replay scope
@@ -64,7 +64,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -116,7 +116,7 @@ jobs:
           cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
         fi
     - name: Preserve release evidence
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: econovaria-release-source-validation-${{ github.run_attempt }}
         path: ${{ runner.temp }}/release/
@@ -136,7 +136,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -227,7 +227,7 @@ jobs:
         docker exec -i supabase_db_econovaria psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 \
           < scripts/world-travel-progression-database.sql
     - name: Publish immutable disposable database reference
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: econovaria-release-database-reference-${{ github.run_attempt }}
         path: ${{ runner.temp }}/database-reference/
@@ -256,7 +256,7 @@ jobs:
           cat "$RUNNER_TEMP/release/summary.md" >> "$GITHUB_STEP_SUMMARY"
         fi
     - name: Preserve release evidence
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: econovaria-release-disposable-replay-${{ github.run_attempt }}
         path: ${{ runner.temp }}/release/
@@ -278,7 +278,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install explicit PostgreSQL 17 server tools
@@ -326,7 +326,7 @@ jobs:
         } >> "$GITHUB_STEP_SUMMARY"
     - name: Preserve native engine evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: econovaria-release-native-engine-${{ github.run_attempt }}
         path: ${{ runner.temp }}/native-engine/

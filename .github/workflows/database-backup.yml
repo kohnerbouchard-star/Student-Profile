@@ -50,7 +50,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install live inspection tools
@@ -91,7 +91,7 @@ jobs:
       run: node scripts/release-pipeline/cli.mjs custody --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/custody"
     - name: Preserve only the sanitized custody receipt
       id: receipt
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: econovaria-database-custody-${{ github.run_attempt }}
         path: ${{ runner.temp }}/custody/database-custody.json
@@ -123,7 +123,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Check receipts for each enabled backup schedule
