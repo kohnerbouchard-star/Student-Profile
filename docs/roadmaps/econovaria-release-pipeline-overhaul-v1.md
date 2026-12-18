@@ -78,6 +78,18 @@ PR #1141 merged during implementation at `1394ff410d912152dcf5cf3dbc50b865a51c5d
 
 ## Current checkpoint after merge
 
+### 18 December clean staging BFF target correction
+
+**RP-09 remains IN_PROGRESS.** Baseline main `7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440` includes merged PR #1159. Its backup correction is source behavior; the older pre-merge observations below do not establish hosted readiness. This follow-up uses branch `fix/staging-bff-production-target-20261218`, with publication and hosted acceptance pending.
+
+`config/release/environments.json` deliberately selects the Vercel `production` target in the separate `econovaria-staging-clean` project. The existing Admin BFF verification expected only `preview` for that project. The new canonical-configuration regression fails against unchanged main and passes after the bounded correction in `backend/src/security/adminBffOidcVerification.ts`.
+
+The verifier now permits exactly `production` and the already accepted `preview` for the clean staging project, retaining exact issuer, audience, owner/team, project ID/name, environment-matching subject, RSA signature and token-time checks. `adminBffTargetPolicy.ts` and `adminBffRequestAuth.ts` are unchanged: the exact clean Supabase origin, signed destination and request context remain enforced. The historical `clean-staging-preview` policy key is deliberately retained so stored replay nonces keep the same identity across deployment modes and rollout. This correction does not permit staging tokens against the real production Supabase project or change its fixed Vercel production binding.
+
+Local qualification: all 36 focused BFF/MFA/security-reader tests pass, including actual signed-token cross-project/mixed-claim negatives, invalid RSA/request signatures, canonical destination binding and cross-mode replay rejection. Independent review separately passes the 15 behavioral auth tests. Exact-lock root/backend installs and full root `npm test` pass: 949 TAP tests, 948 passed, one existing opt-in PostgreSQL test skipped, zero failures. Core backend TypeScript passes. Aggregate Edge typing and backend smoke stop at the unchanged pinned `esm.sh/@supabase/supabase-js@2.108.2` connection refusal, respectively from `admin-api/common.ts` and the Player/Classroom dispatch parity test; hosted CI remains required. Architecture inventory regeneration produces no diff, and whitespace validation passes. No migration, route, RPC or release workflow changed.
+
+Next qualify and merge this source correction, complete the protected staging setup and real controller/fixture prerequisites, then run the existing canonical staging release against that exact merged candidate. Provider settings are recorded separately in the [release runbook](../operations/release-pipeline.md). No local signature test is a hosted authentication or release receipt; RP-09 and the separate RP-07 production-protection activation remain incomplete.
+
 ### 18 December backup and recovery correction
 
 **Source baseline:** `febbafc4819de6f1d47f93854202a9a57201d55c`, rechecked on 2026-12-18 (Asia/Seoul). **Implementation owner:** [PR #1159](https://github.com/kohnerbouchard-star/Student-Profile/pull/1159), `docs/backup-recovery-plan-20261218`, extending documentation commit `e1e6bfc95af0b399c9e7b0c6bdfb1cabdc33e31a`. RP-07 and RP-09 remain `IN_PROGRESS`; source implementation and hosted activation are separate statuses.

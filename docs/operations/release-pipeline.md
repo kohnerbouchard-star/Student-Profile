@@ -12,6 +12,28 @@ At the **17 December live inspection**, [backup run 50041463657](https://github.
 
 RP-07 and RP-09 remain **IN_PROGRESS**. Source tests and disposable PostgreSQL checks do not establish live backup protection or hosted acceptance. The existing held-release boundary remains. The [canonical correction and implementation checkpoint](../roadmaps/econovaria-release-pipeline-overhaul-v1.md#18-december-backup-and-recovery-correction) and [beta roadmap](../roadmaps/econovaria-beta-completion-roadmap-v1.md) govern remaining work; the [17 December audit](../audits/econovaria-full-code-audit-2026-12-17.md) remains a separate application audit.
 
+## Staging configuration checkpoint — 18 December 2026
+
+**Scope: RP-07/RP-09.** PR #1159 is now merged as [`7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440`](https://github.com/kohnerbouchard-star/Student-Profile/commit/7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440). [Deploy Staging run 50194980559](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/50194980559/job/154801831982) stopped in preflight with `ACCEPTANCE_FIXTURE_REQUIRED`, before migrations or deployment. The subsequent browser setup session recorded these changes and remaining prerequisites; it did not rerun the workflow or change production.
+
+| Configuration | Observed state at this checkpoint |
+| --- | --- |
+| Vercel runtime values | In the isolated `econovaria-staging-clean` project, the existing `ECONOVARIA_ENVIRONMENT`, `ECONOVARIA_PROJECT_REF`, `ECONOVARIA_SUPABASE_URL` and `ECONOVARIA_SUPABASE_PUBLISHABLE_KEY` were changed from Preview-only to **Production and Preview**. Their staging values were preserved; the publishable key was compared with the configured clean Supabase project's key. The canonical release uses this staging project's Production target. No redeployment was triggered. |
+| Supabase release access | `RELEASE_SUPABASE_ACCESS_TOKEN` was saved in GitHub's protected `staging` environment. The new token is restricted to `hyagywlfurjjscsfxhkr`, expires **17 January 2027**, and permits only **Project settings — Read only**, **Edge Functions — Read and write**, and **Edge function secrets — Read and write**. Its format passes the pinned CLI's validator; provider execution remains unverified. |
+| Vercel release access | A 30-day token restricted to `econovaria-staging-clean` was prepared. Provider identity verification is still pending; the token has **not** been created or saved as `RELEASE_VERCEL_TOKEN`. |
+| Acceptance identities | The latest inspected Preview, dated 14 December, was Ready and displayed the login page. An existing test account was visible in Supabase Auth, but its Staff entitlement, password, enrolled MFA, classroom access and matching Player fixture were not verified. These observations do not satisfy acceptance. |
+| Caller control | The repository controller remains a local rehearsal with no hosted route wiring. A real controller, its `RELEASE_INGRESS_ORIGIN` variable and dedicated `RELEASE_INGRESS_HMAC` secret remain outstanding. Supplying an arbitrary origin/key cannot establish enforcement. |
+
+**Resume in this order:**
+
+1. Complete Vercel identity verification, securely save `RELEASE_VERCEL_TOKEN`, and verify both provider credentials against the exact configured staging projects. Recheck the Vercel Git connection: the adapter requires repository ID `1264495890`; the earlier dashboard indication of no connection needs confirmation. Preserve disabled Git auto-deployment and the controlled API publisher.
+2. Obtain the existing staging database credential from its owner and save the project-bound `RELEASE_SUPABASE_DB_URL`; no database password reset was performed. Recover and verify the exact live `ECONOVARIA_WEB_ALLOWED_ORIGINS` baseline. Check protected-preview access separately before deciding whether an automation bypass secret is required.
+3. Verify or provision the real dedicated Player and already-enrolled Staff/classroom fixtures through the supported application path, then save all seven acceptance fields listed under [Environment setup](#environment-setup). A reachable login page or invented password/TOTP seed is insufficient.
+4. Implement and qualify the actual [traffic controller contract](#independent-report-and-traffic-controller-contracts), including all configured callers, direct-call denial, durable hold/drain, fixture-only admission and recovery. Retain the existing scheduler and R2 checkpoint requirements.
+5. Qualify the clean staging Production-target authentication correction through source review and exact-commit CI. After it is merged and the provider, fixture and controller prerequisites pass, use the existing **Deploy Staging** operation on the selected immutable main commit and observe migration, deployment, authenticated acceptance, publication and resumed state separately.
+
+RP-07 and RP-09 remain **IN_PROGRESS**. This checkpoint establishes the saved settings above, not a successful release or complete provider configuration. No migration, backup, restore, scheduler activation or production change occurred during this setup session.
+
 ## One release owner
 
 All schema application, Edge deployment, web deployment/publication, verification, and compatible recovery use `scripts/release-pipeline/cli.mjs`. Target identity comes from `config/release/environments.json`. The Edge catalog delegates target selection to that file. Historical release workflows and dedicated executors have been deleted, including the December-only production route. Their absent paths and original source hashes are recorded in `config/release/retired-code.json`; workflow dispositions are recorded separately in `config/release/workflow-dispositions.json`.

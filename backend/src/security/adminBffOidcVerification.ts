@@ -26,6 +26,7 @@ const VERCEL_CLEAN_STAGING_PROJECT = {
   id: "prj_QPRd2543XxG322QQPc0ldpZ4egNY",
 };
 
+// The clean staging target key also namespaces stored replay nonces; retain it across Vercel modes.
 export type HostedBffTarget = "production" | "preview" | "clean-staging-preview";
 
 interface JwtHeader {
@@ -106,7 +107,8 @@ export async function verifyVercelOidcToken(
 
   const cleanStaging = target === "clean-staging-preview";
   const project = cleanStaging ? VERCEL_CLEAN_STAGING_PROJECT : VERCEL_PROJECT;
-  const environment = cleanStaging ? "preview" : target;
+  const environment = cleanStaging ? payload.environment : target;
+  if (environment !== "production" && environment !== "preview") return false;
   const expectedSubject =
     `owner:${VERCEL_OWNER_SLUG}:project:${project.name}:environment:${environment}`;
   const audience = Array.isArray(payload.aud)
