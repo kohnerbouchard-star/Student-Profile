@@ -14,6 +14,8 @@ export function validateConfiguration(configuration) {
   'CONFIG_REPOSITORY', 'Release repository identity changed.');
   const { recovery } = configuration;
   demand(Number.isSafeInteger(recovery?.maxAgeMs) && recovery.maxAgeMs > 0 && recovery.maxAgeMs <= 86400000 &&
+    Number.isSafeInteger(recovery.restoreQualificationMaxAgeMs) &&
+    recovery.restoreQualificationMaxAgeMs >= recovery.maxAgeMs && recovery.restoreQualificationMaxAgeMs <= 30 * 86400000 &&
     recovery.alertAfterHours === 30 && recovery.healthSchedule === '31 * * * *',
   'CONFIG_BACKUP', 'Backup freshness must respect the reviewed recovery and monitoring limits.');
   for (const [name, [projectRef, projectId]] of Object.entries(IDENTITY)) {
@@ -21,6 +23,8 @@ export function validateConfiguration(configuration) {
     demand(target?.supabase?.projectRef === projectRef && target.supabase.url === `https://${projectRef}.supabase.co` &&
       target.vercel?.projectId === projectId && target.githubEnvironment === name,
     'CONFIG_TARGET', `The ${name} release target is not the reviewed environment.`);
+    demand(name === 'staging' ? ['disposable', 'preserve'].includes(target.dataPolicy) : target.dataPolicy === 'preserve',
+      'CONFIG_DATA_POLICY', 'Only explicitly disposable staging may omit its ordinary database recovery prerequisite.');
     bucketFor(name, target);
     demand(target.backupSchedule === (name === 'staging' ? '17 1 * * *' : '43 2 * * *'),
       'CONFIG_BACKUP', 'The protected backup schedule must select the reviewed environment.');

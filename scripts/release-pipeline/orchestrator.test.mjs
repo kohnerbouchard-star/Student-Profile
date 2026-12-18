@@ -426,10 +426,13 @@ test('lost caller pause response retains the prior external checkpoint and forbi
   assert(!f.calls.includes('hold') && !f.calls.includes('apply') && !f.calls.includes('publish'));
 });
 
-async function bootstrapFixture(t) {
+async function bootstrapFixture(t, dataPolicy = 'disposable') {
   const f = await fixture(t);
+  f.args.configuration = structuredClone(configuration);
+  f.args.configuration.environments.staging.dataPolicy = dataPolicy;
   delete f.args.previousManifest;
   f.args.loadControls = async () => {
+    assert.notEqual(dataPolicy, 'disposable', 'Disposable staging must not look up backup or restore artifacts.');
     f.calls.push('load-controls');
     return { expiresAt: new Date(Date.now() + 900_000).toISOString(), restore: { status: 'complete' } };
   };
@@ -447,11 +450,13 @@ async function bootstrapFixture(t) {
   return f;
 }
 
-test('first staging registration follows authenticated restore, caller checkpoint, and drain', async t => {
+test('disposable first staging registers after caller checkpoint and drain without archive or restore evidence', async t => {
   const f = await bootstrapFixture(t);
   const result = await executeRelease(f.args);
-  assert.equal(result.steps.recovery.status, 'verified');
-  const ordered = ['scheduler-preflight', 'load-controls', 'backup', 'pause-ingress', 'check-ingress', 'disabled-registration',
+  assert.equal(result.steps.recovery.status, 'not_required');
+  assert.deepEqual(result.recoveryPolicy, { dataPolicy: 'disposable', required: false, reason: 'disposable-staging' });
+  assert(!f.calls.includes('backup'));
+  const ordered = ['scheduler-preflight', 'pause-ingress', 'check-ingress', 'disabled-registration',
     'inspect-workers', 'hold', 'schema', 'acceptance', 'publish', 'resume'];
   for (const [index, name] of ordered.entries()) {
     assert(f.calls.includes(name), name);
@@ -461,21 +466,21 @@ test('first staging registration follows authenticated restore, caller checkpoin
   assert.equal(result.databaseWriteAttempted, false);
 });
 
-test('first staging with pending forward SQL registers the disabled dispatcher after restore and before SQL', async t => {
+test('disposable first staging with pending forward SQL retains disabled registration and worker hold before SQL', async t => {
   const f = await bootstrapFixture(t);
   f.plan.pending.push({ version: '20261215090000' });
   const result = await executeRelease(f.args);
-  assert.equal(result.steps.recovery.status, 'verified');
+  assert.equal(result.steps.recovery.status, 'not_required');
   assert.equal(result.schedulerRegistration.status, 'verified');
   assert.equal(result.databaseApplied, true);
   const milestones = new Set(['backup', 'pause-ingress', 'disabled-registration', 'hold', 'apply']);
   assert.deepEqual(f.calls.filter(call => milestones.has(call)),
-    ['backup', 'pause-ingress', 'disabled-registration', 'hold', 'apply']);
+    ['pause-ingress', 'disabled-registration', 'hold', 'apply']);
 });
 
-test('first staging cannot change providers with missing, unverified or expired restore proof', async t => {
+test('preserved first staging cannot change providers with missing, unverified or expired restore proof', async t => {
   for (const failure of ['missing', 'unverified', 'expired before pause', 'expired during drain']) {
-    const f = await bootstrapFixture(t);
+    const f = await bootstrapFixture(t, 'preserve');
     const start = Date.now();
     if (failure === 'missing') delete f.args.loadControls;
     if (failure === 'unverified') f.args.adapters.captureRecovery = async () => ({ ...f.identity, status: 'blocked' });
@@ -490,12 +495,37 @@ test('first staging cannot change providers with missing, unverified or expired 
   }
 });
 
-test('first staging with seven disabled jobs still requires restore evidence', async t => {
+test('disposable first staging with seven disabled jobs proceeds without a controls loader', async t => {
   const f = await fixture(t);
   delete f.args.previousManifest;
   delete f.args.loadControls;
-  await assert.rejects(executeRelease(f.args), { code: 'CONTROLS_UNAVAILABLE' });
-  assert(!f.calls.some(name => ['pause-ingress', 'hold', 'apply', 'web', 'publish'].includes(name)));
+  const result = await executeRelease(f.args);
+  assert.equal(result.steps.recovery.status, 'not_required');
+  assert.equal(result.steps.maintenance.status, 'verified');
+  assert.equal(result.steps.acceptance.status, 'verified');
+  assert.equal(result.published, true);
+  assert.equal(result.workersResumed, true);
+  assert(!f.calls.includes('backup'));
+});
+
+test('preserved or unclassified staging still requires recovery for first release and material SQL changes', async t => {
+  for (const dataPolicy of ['preserve', undefined, 'unknown']) {
+    for (const change of ['first', 'data migration']) {
+      const f = await fixture(t, change === 'first' ? 'A' : 'B');
+      f.args.configuration = structuredClone(configuration);
+      f.args.configuration.environments.staging.dataPolicy = dataPolicy;
+      if (change === 'first') delete f.args.previousManifest;
+      delete f.args.loadControls;
+      await assert.rejects(executeRelease(f.args), { code: 'CONTROLS_UNAVAILABLE' });
+      assert(!f.calls.some(name => ['pause-ingress', 'hold', 'apply', 'web', 'publish'].includes(name)));
+    }
+  }
+  const f = await bootstrapFixture(t, 'preserve');
+  const result = await executeRelease(f.args);
+  assert.equal(result.steps.recovery.status, 'verified');
+  assert.equal(result.recoveryPolicy.reason, 'preserved-staging');
+  assert(f.calls.indexOf('backup') < f.calls.indexOf('pause-ingress'));
+  assert(f.calls.indexOf('pause-ingress') < f.calls.indexOf('disabled-registration'));
 });
 
 test('failed registration retains uncertain checkpoint without publication or worker resume', async t => {

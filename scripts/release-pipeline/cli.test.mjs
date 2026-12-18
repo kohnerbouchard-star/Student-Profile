@@ -39,6 +39,24 @@ test('hosted mutation needs the main workflow and matching operation/environment
     { SUPABASE_PROJECT_REF: configuration.environments.staging.supabase.projectRef }])
     assert.throws(() => assertMutationContext('production', 'production', { ...env, ...changed }, configuration));
 });
+test('disposable data policy is explicit and staging-only; recovery point and restore cadence stay separate', () => {
+  assert.equal(configuration.environments.staging.dataPolicy, 'disposable');
+  assert.equal(configuration.environments.production.dataPolicy, 'preserve');
+  assert.equal(configuration.recovery.maxAgeMs, 86400000);
+  assert.equal(configuration.recovery.restoreQualificationMaxAgeMs, 30 * 86400000);
+  const preserved = structuredClone(configuration);
+  preserved.environments.staging.dataPolicy = 'preserve';
+  assert.doesNotThrow(() => validateConfiguration(preserved));
+  for (const mutate of [config => { delete config.environments.staging.dataPolicy; },
+    config => { config.environments.staging.dataPolicy = 'unknown'; },
+    config => { config.environments.production.dataPolicy = 'disposable'; },
+    config => { config.recovery.maxAgeMs = 30 * 86400000; },
+    config => { config.recovery.restoreQualificationMaxAgeMs = 31 * 86400000; },
+    config => { config.recovery.restoreQualificationMaxAgeMs = 0; }]) {
+    const invalid = structuredClone(configuration); mutate(invalid);
+    assert.throws(() => validateConfiguration(invalid));
+  }
+});
 test('Staff TOTP calculation matches RFC6238 SHA1 vector truncated to six digits', () => {
   assert.equal(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59000), '287082');
   assert.throws(() => totp('invalid-secret!'), /TOTP/);

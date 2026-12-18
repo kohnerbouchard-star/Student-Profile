@@ -16,6 +16,7 @@ import { attestControls } from './controls.mjs';
 import { captureDatabase } from './custody.mjs';
 import { deploymentPlan } from '../edge-function-inventory/deployment-plan.mjs';
 import { validateControlArtifact } from './recovery.mjs';
+import { recoveryProcedureSha256 } from './recovery-compatibility.mjs';
 import { preflightAcceptance, verifyAcceptance } from './acceptance.mjs';
 import { executeRelease } from './orchestrator.mjs';
 import { newReceipt, PHASES, receiptSummary, sealReceipt, validateReceipt } from './receipts.mjs';
@@ -82,14 +83,18 @@ export async function validateSource(root) {
 
 // Look up independently verified recovery points only at the risk boundary.
 // A continuation must additionally rehearse the exact corrective candidate.
-export async function operationalEvidence(github, manifest, environment, directory, configuration, { exact }) {
-  const origin = await github.controls(exact ? manifest.source.commit : undefined, environment);
+export async function operationalEvidence(github, manifest, environment, directory, configuration, { exact, procedureSha256 }) {
+  const independent = environment === 'production' && !exact;
+  const periodic = independent;
+  const maxAgeMs = periodic ? configuration.recovery.restoreQualificationMaxAgeMs : exact ? 900000 : configuration.recovery.maxAgeMs;
+  const origin = await github.controls(independent ? undefined : manifest.source.commit, environment,
+    periodic ? { purpose: 'periodic', maxAgeMs } : {});
   demand(origin, 'CONTROLS_UNAVAILABLE', 'A signed restore for this migration is required.');
   await github.download(origin, directory);
   const value = await loadJson(path.join(directory, environment + '.json'));
   const target = configuration.environments[environment];
   const controls = validateControlArtifact(value, { manifest, environment, projectRef: target.supabase.projectRef,
-    configuration, origin, independent: !exact, maxAgeMs: exact ? 900000 : configuration.recovery.maxAgeMs });
+    configuration, origin, independent, periodic, maxAgeMs });
   const point = controls.recoveryPoint;
   demand(point && controls.backup && controls.restore, 'CONTROLS_UNAVAILABLE', 'Missing recovery point.');
   const custody = await github.verifyRun({ kind: 'custody', runId: point.runId,
@@ -99,6 +104,22 @@ export async function operationalEvidence(github, manifest, environment, directo
   demand(custody.artifact.id === point.artifactId && custody.artifact.digest === point.artifactDigest &&
     digest(receipt) === point.receiptSha256, 'CONTROL_CUSTODY', 'Custody evidence changed or expired.');
   checkCustodyReceipt(receipt, custody, target);
+  if (periodic) {
+    demand(HASH.test(procedureSha256 ?? ''), 'RECOVERY_PROCEDURE', 'Current recovery procedure identity is required.');
+    const latest = await github.latestBackup(environment);
+    demand(latest, 'CONTROLS_UNAVAILABLE', 'A successful fresh production capture is required.');
+    const freshDirectory = path.join(directory, 'fresh-capture');
+    await github.download(latest, freshDirectory);
+    const fresh = await loadJson(path.join(freshDirectory, 'database-custody.json'));
+    checkCustodyReceipt(fresh, latest, target);
+    const expiresAt = Math.min(Date.parse(fresh.startedAt) + configuration.recovery.maxAgeMs,
+      Date.parse(controls.expiresAt), Date.parse(fresh.archive.retentionUntil));
+    demand(Number.isFinite(expiresAt) && expiresAt > Date.now(), 'RECOVERY_EXPIRED', 'The capture or periodic qualification has expired.');
+    return { backup: { ...fresh, status: 'complete' }, procedureSha256, restoreQualification: controls,
+      expiresAt: new Date(expiresAt).toISOString(),
+      capture: { artifactId: latest.artifact.id, artifactDigest: latest.artifact.digest, runId: latest.run.id,
+        runAttempt: latest.run.run_attempt, workflow: latest.run.path, receiptSha256: digest(fresh), backupCommit: fresh.sourceCommit } };
+  }
   return controls;
 }
 
@@ -442,7 +463,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     await assertSource(root, env.GITHUB_SHA);
     await github.assertMerged(env.GITHUB_SHA);
     const target = configuration.environments[environment];
-    const manifest = backupSource(env.GITHUB_SHA);
+    const manifest = { ...backupSource(env.GITHUB_SHA), recoveryProcedureSha256: await recoveryProcedureSha256(root) };
     const pgEnv = databaseEnvironment({ databaseUrl: env.RELEASE_BACKUP_DB_URL,
       projectRef: target.supabase.projectRef, root, env, readOnly: true, statementTimeoutMs: 600000 });
     const result = await captureDatabase({ environment, target, manifest, env, pgEnv });
@@ -463,7 +484,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     const directory = path.join(inputs, 'custody');
     await github.download(origin, directory);
     const result = attestControls({ custody: await loadJson(path.join(directory, 'database-custody.json')),
-      origin, signed, manifest, target: configuration.environments[environment], env, maxAgeMs: configuration.recovery.maxAgeMs });
+      origin, signed, manifest, target: configuration.environments[environment], env, maxAgeMs: configuration.recovery.maxAgeMs,
+      restoreQualificationMaxAgeMs: configuration.recovery.restoreQualificationMaxAgeMs,
+      procedureSha256: await recoveryProcedureSha256(root) });
     await writeJson(path.join(output, environment + '.json'), result);
     return result;
   }
@@ -543,7 +566,8 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     executionCheckpointStarted = true;
     return await executeRelease({ root, output, environment, configuration, manifest, previousManifest: previous?.manifest, previousReceipt: previous?.receipt,
       stagingEvidence, ...qualified, adapters, acceptance, continuation,
-      loadControls: policy => operationalEvidence(github, manifest, environment, path.join(inputs, 'controls'), configuration, policy),
+      loadControls: async policy => operationalEvidence(github, manifest, environment, path.join(inputs, 'controls'), configuration,
+        { ...policy, procedureSha256: await recoveryProcedureSha256(root) }),
       ingress: createIngress({ env, target: configuration.environments[environment], manifest }),
       runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
       onProgress: value => console.log(JSON.stringify(value)) });

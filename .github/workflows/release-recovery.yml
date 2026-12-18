@@ -14,6 +14,14 @@ name: Recover Release
         description: Signed public restore report for controls only. Never include credentials, keys or database contents.
         required: false
         type: string
+      restore_purpose:
+        description: Exact candidate rehearsal, or periodic production restore qualification
+        required: true
+        default: exact
+        type: choice
+        options:
+        - exact
+        - periodic
       environment:
         description: Protected target for restore evidence or compatible runtime recovery
         required: true
@@ -36,7 +44,7 @@ permissions:
 defaults:
   run:
     shell: bash
-run-name: ${{ inputs.operation }} for ${{ inputs.environment }}${{ inputs.environment == 'staging' && ' · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval' || '' }}
+run-name: ${{ inputs.operation == 'controls' && inputs.restore_purpose == 'periodic' && 'restore qualification' || inputs.operation }} for ${{ inputs.environment }}${{ inputs.environment == 'staging' && ' · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval' || '' }}
 jobs:
   resolve:
     name: Verify predecessor and current release provenance
@@ -354,6 +362,7 @@ jobs:
         RELEASE_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_RESTORE_PUBLIC_KEY: ${{ vars.RELEASE_RESTORE_PUBLIC_KEY }}
         RELEASE_RESTORE_REPORT: ${{ inputs.restore_report }}
+        RELEASE_RESTORE_PURPOSE: ${{ inputs.restore_purpose }}
       run: node scripts/release-pipeline/cli.mjs controls --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/controls"
     - name: Preserve only the authenticated restore evidence
       uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

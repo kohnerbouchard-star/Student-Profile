@@ -209,6 +209,23 @@
         "list_campaigns_due_with_supported_audience_v1",
         "claim_campaign_effect_commands_v1"
       ]
+    },
+    "20261217232954": {
+      "riskClass": "C",
+      "transactional": true,
+      "requiresMaintenance": true,
+      "reason": "Removes PUBLIC execution of internal economic trigger functions so a complete-read backup login cannot attach privileged triggers to its own tables; preserves existing triggers and service-role access.",
+      "requiredWorkers": [
+        "admin-api",
+        "player-api",
+        "business-operations-worker"
+      ],
+      "affectedCallers": [
+        "backup-reader",
+        "business-manufacturing",
+        "store-seller-offers",
+        "game-item-catalog"
+      ]
     }
   }
 }

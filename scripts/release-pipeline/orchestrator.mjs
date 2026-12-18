@@ -137,7 +137,17 @@ export async function executeRelease({ root, output, configuration, environment,
     const productionChange = environment === 'production' && plan.pending.length > 0 && plan.riskClass !== 'A';
     const firstStaging = environment === 'staging' && !previousManifest;
     const exact = Boolean(continued?.proof.migrationPrefix.requiresRehearsal);
-    const recoveryRequired = firstStaging || scheduler?.needsRegistration === true || productionChange || exact;
+    // The owner classified staging as disposable test data. This changes only
+    // archival recovery readiness, never migration, caller or worker protection.
+    // Missing/unknown classifications retain preservation rather than infer it
+    // from the environment name. Exact corrective rehearsals remain required.
+    const disposableStaging = environment === 'staging' && target.dataPolicy === 'disposable';
+    const preservedStaging = environment === 'staging' && !disposableStaging &&
+      (firstStaging || scheduler?.needsRegistration === true || (plan.pending.length > 0 && plan.riskClass !== 'A'));
+    const recoveryRequired = preservedStaging || productionChange || exact;
+    receipt.recoveryPolicy = { dataPolicy: target.dataPolicy ?? 'preserve', required: recoveryRequired,
+      reason: exact ? 'corrective-rehearsal' : preservedStaging ? 'preserved-staging' : productionChange
+        ? 'production-data-change' : disposableStaging ? 'disposable-staging' : 'no-material-data-change' };
     await phase('recovery', async () => {
       demand(typeof loadControls === 'function', 'CONTROLS_UNAVAILABLE', 'Recovery evidence is required for this migration.');
       const controls = await loadControls({ exact });
@@ -168,7 +178,7 @@ export async function executeRelease({ root, output, configuration, environment,
         } });
       if (scheduler?.needsRegistration) {
         const fresh = await ingress.check();
-        demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
+        if (recoveryRequired) demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
           'RECOVERY_EXPIRED', 'Recovery evidence expired before staging scheduler registration. Reassess the point before writing.');
         const registration = await adapters.registerScheduler(environment, { manifest: effective,
           plan: scheduler, callerEvidence: fresh, onAttempt: async attempt => {

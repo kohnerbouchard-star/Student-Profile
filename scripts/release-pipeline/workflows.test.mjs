@@ -249,12 +249,16 @@ test('recovery verifies both origins and uses protected current control code wit
 });
 
 test('independent control verification never receives live credentials or a private key', () => {
-  const jobs = assertCommonSafety(read('release-recovery.yml'));
+  const source = read('release-recovery.yml');
+  const jobs = assertCommonSafety(source);
+  assert.match(source, /restore_purpose:\n[\s\S]*?default: exact\n[\s\S]*?options:\n        - exact\n        - periodic\n/);
+  assert.match(source, /inputs\.operation == 'controls' && inputs\.restore_purpose == 'periodic' && 'restore qualification'/);
   assert.match(jobs.controls, /inputs.operation == 'controls'/);
   assert.match(jobs.controls, /group: econovaria-restore-controls-\$\{\{ inputs\.environment \}\}\n      cancel-in-progress: false/);
   assert.doesNotMatch(jobs.controls, /needs:|econovaria-release-\$\{\{ inputs\.environment/);
   assert.match(jobs.controls, /environment: \$\{\{ inputs.environment \}\}/);
   assert.match(jobs.controls, /vars.RELEASE_RESTORE_PUBLIC_KEY/);
+  assert.match(jobs.controls, /RELEASE_RESTORE_PURPOSE: \$\{\{ inputs\.restore_purpose \}\}/);
   assert.match(jobs.controls, /cli\.mjs controls --environment/);
   assert.match(jobs.controls, /name: econovaria-release-controls-\$\{\{ github.run_attempt \}\}/);
   assert.doesNotMatch(jobs.controls, /secrets\.|PRIVATE_KEY|AGE_IDENTITY/);
