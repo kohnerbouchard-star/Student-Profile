@@ -22,17 +22,6 @@
   box-shadow: var(--player-shadow-low);
 }
 
-.player-terminal-loans-page :is([data-player-loan-payment-history], [data-player-loan-support]) :is(strong, dd, p, small) {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.player-terminal-loans-page [data-player-loan-payment-history] > :is(p, article),
-.player-terminal-loans-page [data-player-loan-repayment-account] {
-  margin-inline: var(--player-space-3);
-  line-height: var(--player-leading-copy);
-}
-
 .player-terminal-app-root .player-terminal-bank-card {
   min-height: 9rem;
   padding: var(--player-space-5);
@@ -137,44 +126,5 @@
 @media (max-width: 460px) {
   .player-terminal-app-root .player-terminal-inventory-card {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Keep the terms and the repayment controls within the loan panel. */
-.player-terminal-loans-page :is(.player-terminal-loan-offer, .player-terminal-loan-review, .player-terminal-active-loans, .player-terminal-loan-schedule, .player-terminal-loans-layout > section) {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
-
-.player-terminal-loans-page :is(.player-terminal-loan-offer, .player-terminal-loan-review) dl,
-.player-terminal-loans-page .player-terminal-active-loan-head {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
-}
-
-.player-terminal-loans-page :is(.player-terminal-panel-header, .player-terminal-disclosure summary) > div {
-  min-inline-size: 0;
-}
-
-.player-terminal-loans-page :is(form, label, input, select, button, .player-terminal-status-pill) {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-}
-
-.player-terminal-loans-page :is(button, .player-terminal-status-pill) {
-  white-space: normal;
-}
-
-.player-terminal-loans-page .player-terminal-loan-schedule article {
-  grid-template-columns: 30px minmax(0, 1fr) minmax(0, 0.85fr);
-}
-
-@media (max-width: 620px) {
-  .player-terminal-loans-page .player-terminal-loan-schedule article {
-    grid-template-columns: 30px minmax(0, 1fr);
-  }
-
-  .player-terminal-loans-page .player-terminal-loan-schedule article > div:last-child {
-    grid-column: 2;
-    justify-items: start;
   }
 }

@@ -33,6 +33,8 @@ This is a source, testing and documentation tranche. The six December 8 correcti
 | Release (reconciled 18 December) | #1152, #1154 and #1158 are merged. Independent backup capture exists in source; the latest inspected backup failed before export and staging acceptance remains unverified. | RP-07/RP-09 remain IN_PROGRESS. PR #1159 implements the [18 December correction](econovaria-release-pipeline-overhaul-v1.md#18-december-backup-and-recovery-correction); source implementation is not hosted acceptance. Do not recreate extraction or reintroduce the resolved staging policy-token requirement. |
 | Integration controls | GitHub reports main unprotected; the inspected active ruleset applies only to release/candidate. | Choose/enforce the canonical source gate on actual main separately; this documentation tranche changes no branch rules. |
 
+On 18 December the consolidated frontend [draft #1160](https://github.com/kohnerbouchard-star/Student-Profile/pull/1160) remained in CI remediation. The [frontend master checkpoint](econovaria-frontend-redesign-master-v1.md#current-checkpoint--update-this-block-every-session) records local verification, independent Player authority review, and the remaining connected Roster and staging gates.
+
 The dated release and development entries below are history unless explicitly reconciled in this checkpoint. A merged source change, a local fixture pass and protected runtime acceptance remain separate facts.
 
 ## Release pipeline overhaul history — 2026-12-14 to 2026-12-16

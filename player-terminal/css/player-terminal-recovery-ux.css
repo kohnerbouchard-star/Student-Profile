@@ -645,7 +645,7 @@ body { padding: 0; overflow-x: hidden; }
 
   .player-terminal-holdings-table > button > span {
     display: grid !important;
-    grid-template-columns: minmax(82px, .75fr) minmax(0, 1fr) !important;
+    grid-template-columns: var(--player-holding-mobile-columns, minmax(82px, .75fr) minmax(0, 1fr)) !important;
     align-items: start;
     gap: 8px;
     padding: 6px 0;
@@ -660,10 +660,6 @@ body { padding: 0; overflow-x: hidden; }
     letter-spacing: .045em;
     text-align: left;
     text-transform: uppercase;
-  }
-
-  .player-terminal-holdings-table > button > .player-terminal-holding-asset {
-    grid-template-columns: minmax(82px, .75fr) minmax(0, 1fr) !important;
   }
 
   .player-terminal-holdings-table > button > .player-terminal-holding-asset::before {

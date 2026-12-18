@@ -139,3 +139,67 @@
   max-inline-size: 100%;
   white-space: normal;
 }
+
+/* Keep review content and actions within a narrow dialog. */
+.player-terminal-modal:not(.player-terminal-country-modal) {
+  container: player-review / inline-size;
+}
+
+.player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-modal-body {
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-connector-status {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-connector-status .player-terminal-status-pill {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@container player-review (max-width: 22rem) {
+  .player-terminal-modal:not(.player-terminal-country-modal) :is(
+    .player-terminal-modal-head, .player-terminal-modal-body, .player-terminal-modal-footer
+  ) {
+    padding: min(var(--player-space-4), 12px);
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-modal-head {
+    align-items: flex-start;
+    gap: var(--player-space-2);
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-modal-head > button {
+    flex: 0 0 44px;
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-modal-footer {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--player-space-2);
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-modal-footer > button {
+    min-inline-size: 0;
+    min-block-size: 44px;
+    padding: .25em .65em;
+    white-space: normal;
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-connector-status {
+    padding: min(var(--player-space-4), 12px);
+  }
+
+  .player-terminal-modal:not(.player-terminal-country-modal) .player-terminal-connector-meta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
