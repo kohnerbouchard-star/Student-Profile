@@ -18,7 +18,15 @@ const future=new Date(Date.now()+3600_000).toISOString();
 const dto=()=>({ok:true,session:{authenticated:true,status:'active',expiresAt:future,absoluteExpiresAt:future},
   player:{displayName:row.displayName,rosterLabel:null,playerIdentifier:row.playerIdentifier,status:'active',currencyCode:'USD'},
   gameSession:{name:'Synthetic Game',status:'active'},balances:[{accountType:'checking',balance:0,currencyCode:'USD'}],
-  attendance:{status:'not_configured'},availableActions:['dashboard.view','ledger.view','STORE_PURCHASE'],csrfToken:'X'.repeat(43)});
+  attendance:{status:'not_configured',today:{state:'unavailable'}},availableActions:['dashboard.view','ledger.view','STORE_PURCHASE'],csrfToken:'X'.repeat(43)});
+test('student DTO requires the exact unconfigured Attendance projection', () => {
+  for (const today of [undefined, {state:'recorded'}, {state:'unavailable', extra:true}]) {
+    const body = dto();
+    if (today === undefined) delete body.attendance.today;
+    else body.attendance.today = today;
+    assert.throws(() => assertStudentDto(body, row, 'Synthetic Game'));
+  }
+});
 const storage=body=>({local:{'econovaria.device.v1':'12345678-1234-4234-8234-123456789abc'},
   session:body ? {'econovaria.player.auth.v1':JSON.stringify({authenticated:true,sessionExpiresAt:body.session.expiresAt,
     absoluteExpiresAt:body.session.absoluteExpiresAt,csrfToken:body.csrfToken,player:body.player,gameSession:body.gameSession,storedAt:new Date().toISOString()})} : {},indexedDb:0,caches:0});

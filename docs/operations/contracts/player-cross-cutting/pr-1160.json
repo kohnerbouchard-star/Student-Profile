@@ -354,6 +354,7 @@
     "scripts/admin-v2-world-read-model.test.mjs",
     "scripts/admin-v2-world-route.test.mjs",
     "scripts/business-banking-player-business-browser-acceptance.core.mjs",
+    "scripts/business-banking-player-business-browser-acceptance.mjs",
     "scripts/business-banking-player-commerce-browser-acceptance.core.mjs",
     "scripts/business-banking-readiness-browser.mjs",
     "scripts/business-banking-readiness.test.mjs",
@@ -379,6 +380,8 @@
     "scripts/player-local-currency-authority-contract.test.mjs",
     "scripts/player-multiplayer-browser-acceptance-core.mjs",
     "scripts/roster-connected/sources.json",
+    "scripts/roster-connected/student-access.mjs",
+    "scripts/roster-connected/student-access.test.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredFiles": [
@@ -727,6 +730,7 @@
     "scripts/admin-v2-world-read-model.test.mjs",
     "scripts/admin-v2-world-route.test.mjs",
     "scripts/business-banking-player-business-browser-acceptance.core.mjs",
+    "scripts/business-banking-player-business-browser-acceptance.mjs",
     "scripts/business-banking-player-commerce-browser-acceptance.core.mjs",
     "scripts/business-banking-readiness-browser.mjs",
     "scripts/business-banking-readiness.test.mjs",
@@ -752,6 +756,8 @@
     "scripts/player-local-currency-authority-contract.test.mjs",
     "scripts/player-multiplayer-browser-acceptance-core.mjs",
     "scripts/roster-connected/sources.json",
+    "scripts/roster-connected/student-access.mjs",
+    "scripts/roster-connected/student-access.test.mjs",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
   "requiredChecks": [

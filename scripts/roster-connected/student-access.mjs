@@ -24,7 +24,9 @@ export function assertStudentDto(body, row, gameName) {
   keys(body.session,['authenticated','status','expiresAt','absoluteExpiresAt'],'student-session-fields');
   keys(body.player,['displayName','rosterLabel','playerIdentifier','status','currencyCode'],'student-player-fields');
   keys(body.gameSession,['name','status'],'student-game-fields');
-  keys(body.attendance,['status'],'student-attendance-fields');
+  keys(body.attendance,['status','today'],'student-attendance-fields');
+  keys(body.attendance.today,['state'],'student-attendance-today-fields');
+  check(body.attendance.today.state==='unavailable','student-attendance-today-state');
   check(body.ok === true && body.session.authenticated === true && body.session.status === 'active','student-authenticated');
   check(validDate(body.session.expiresAt) && Date.parse(body.session.expiresAt)>Date.now() &&
     validDate(body.session.absoluteExpiresAt) && Date.parse(body.session.absoluteExpiresAt)>Date.now(),'student-session-expiry');
