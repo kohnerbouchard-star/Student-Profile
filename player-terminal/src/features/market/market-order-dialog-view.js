@@ -102,9 +102,12 @@ export function renderMarketOrderDialogView(transaction, {
 
   if (transaction.stage === "buy-quote") {
     const quote = transaction.quote || {};
-    const total = lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
-    const funded = total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
-    const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
+    const contributions = lines.map((line) => bankingBalanceDecimal(line.target_contribution));
+    const funded = contributions.length && contributions.every((amount) => amount !== null)
+      ? roundStock(contributions.reduce((sum, amount) => sum + Number(amount), 0)) : null;
+    const gross = bankingBalanceDecimal(quote.grossValue);
+    const remaining = funded !== null && gross !== null
+      ? roundStock(Math.max(Number(gross) - funded, 0)) : null;
     const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
     const guidance = expired ? "This buy quote expired. Close it to get a new quote."
       : "Check the price, payment from each account, and expiration before you buy.";

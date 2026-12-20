@@ -86,6 +86,16 @@ assert.ok(quote.includes("<dt>Toward the order</dt><dd>XAL 100</dd>"));
 assert.ok(quote.includes("Exchange rate 0.980392123456789123"));
 assert.ok(!quote.includes(ASSET_UUID));
 
+for (const lines of [[], [{ ...funding.lines[0], target_contribution: null }]]) {
+  const missingFunding = renderMarketOrderDialog({
+    stage: "buy-quote", side: "buy", asset, quantity: 4,
+    quote: { listingCurrencyCode: "XAL", quotedPrice: "25.0123", grossValue: "100.0492", funding: { lines } },
+  });
+  assert.ok(missingFunding.includes("<dt>TRADE TOTAL</dt><dd>XAL 100.0492</dd>"));
+  assert.ok(missingFunding.includes("<dt>FUNDED</dt><dd>Unavailable</dd>"));
+  assert.ok(missingFunding.includes("<dt>REMAINING</dt><dd>Unavailable</dd>"));
+}
+
 const visibleQuote = quote.split("<details")[0];
 assert.ok(visibleQuote.includes("NOR Checking"));
 assert.ok(visibleQuote.includes('datetime="2099-08-30T12:00:00.000Z"'));
@@ -221,7 +231,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "5763527c62fc0f76435586cb8358830424b74cce9de30383b29bec48a5bd7a51");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "0ec52eee95dc27171ed8b89709048b1a4d8d5cad9c35699fffa63ceb4cf5bbf0");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
