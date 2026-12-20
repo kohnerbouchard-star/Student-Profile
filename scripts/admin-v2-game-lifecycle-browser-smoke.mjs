@@ -607,6 +607,10 @@ try {
       await assertFocusedAndVisible(r.panel.getByRole("alert"));
       await r.page.screenshot({ path: path.join(OUT, "class-change-unconfirmed.png") });
       assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
+      await r.panel.getByRole("button", { name: "Refresh status", exact: true }).click();
+      await r.panel.getByRole("button", { name: "Retry same request", exact: true }).waitFor();
+      assert.equal(r.writes.length, 1);
+      assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
       await perform(r, "Sign out Players", { trigger: "Retry same request", phrase: "REVOKE" });
       assert.deepEqual(r.writes[0].body, r.writes[1].body);
       assert.match(await r.panel.innerText(), /previously requested change is confirmed/);

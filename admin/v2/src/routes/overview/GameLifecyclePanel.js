@@ -100,9 +100,14 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       content.push(createElement("p", { text: sessions === null ? "Active sign-in count unavailable"
         : `${sessions} active sign-in ${sessions === 1 ? "session" : "sessions"}` }));
     }
-    if (state.error) content.push(createElement("p", { attrs: { role: "alert" }, text: state.status === "uncertain"
-      ? "We couldn’t confirm the change. Refresh status before starting another action, or retry the same request."
-      : state.error.userMessage }));
+    if (state.status === "uncertain") {
+      content.push(createElement("p", {
+        attrs: { role: "alert" },
+        text: "We couldn’t confirm the change. Retry the same request before starting another action.",
+      }));
+    } else if (state.error) {
+      content.push(createElement("p", { attrs: { role: "alert" }, text: state.error.userMessage }));
+    }
     if (state.notice) content.push(createElement("p", { attrs: { role: "status" }, text: state.notice }));
     const controls = createElement("div", { className: "admin-overview__quick-actions", attrs: { "aria-label": "Game status actions" } });
     if (!hasPermission("game.update")) {
