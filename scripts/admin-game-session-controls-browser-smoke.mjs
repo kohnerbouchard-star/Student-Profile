@@ -24,6 +24,95 @@ function logoutCorsHeaders() {
   };
 }
 
+async function verifyLateSessionMount() {
+  const delayed = await createQualityHarness("game-session-late-mount", { transferSession: false });
+  const { page, errors, writes } = delayed;
+  const status = Promise.withResolvers();
+  const bootstrap = Promise.withResolvers();
+  const card = page.locator("[data-econovaria-game-session-card]");
+  const share = card.getByRole("button", { name: /^Share (?:game code|access)/u });
+
+  try {
+    // Model a cold BFF session. Complete compatibility imports before the
+    // terminal can start, then hold its read until the original card mounts.
+    await page.addInitScript(() => {
+      window.addEventListener("econovaria:admin-bootstrap-complete", () => {
+        window.compatibilityReadyAt = performance.now();
+      }, { once: true });
+    });
+    await page.route("**/functions/v1/web-session-api/status", async (route) => {
+      if (route.request().method() === "GET") await status.promise;
+      await route.fallback();
+    });
+    await page.route("**/functions/v1/web-session-api/proxy/session/bootstrap", async (route) => {
+      if (route.request().method() === "GET" && await page.evaluate(() =>
+        Boolean(window.Econovaria?.features?.adminOverviewTerminal?.sessionBootstrapPromise)
+      )) await bootstrap.promise;
+      await route.fallback();
+    });
+
+    await page.goto(BASE_URL, { waitUntil: "load" });
+    await page.waitForFunction(() => window.compatibilityReadyAt > 0);
+    assert(await page.locator(".admin-terminal-left-menu").count() === 0, "Expected a cold Admin shell.");
+    status.resolve();
+    await share.waitFor({ state: "visible", timeout: 10_000 });
+    await page.waitForFunction(() =>
+      Boolean(window.Econovaria.features.adminOverviewTerminal.sessionBootstrapPromise)
+    );
+    const firstMenu = await page.locator(".admin-terminal-left-menu").elementHandle();
+    bootstrap.resolve();
+    await page.waitForFunction(() => {
+      const feature = window.Econovaria.features.adminOverviewTerminal;
+      return feature.authState?.state === "ready" && !feature.sessionBootstrapPromise;
+    });
+    assert(!await firstMenu.evaluate((menu) => menu.isConnected), "Bootstrap did not replace the menu.");
+
+    for (const opening of [1, 2]) {
+      if (opening === 2) {
+        await share.focus();
+        const refreshed = await page.evaluate(async () => {
+          const feature = window.Econovaria.features.adminOverviewTerminal;
+          const menu = document.querySelector(".admin-terminal-left-menu");
+          const result = await feature.loadAdminTerminalPageData("Overview", { force: true });
+          return !menu.isConnected && result.requested > 0 && result.okCount === result.requested;
+        });
+        assert(refreshed, "Overview did not refresh all reads and replace the menu.");
+      }
+      const observed = {
+        opening,
+        elapsedMs: await page.evaluate(() => Math.round(performance.now() - window.compatibilityReadyAt)),
+        cards: await card.count(),
+        visibleCards: await card.filter({ visible: true }).count(),
+        visibleShare: await share.filter({ visible: true }).count(),
+        visibleCreate: await card.locator("[data-econovaria-create-game]:visible").count(),
+        visibleLogout: await card.locator("[data-econovaria-admin-logout]:visible").count(),
+      };
+      console.log("ADMIN_SHARE_MOUNT " + JSON.stringify(observed));
+      assert(observed.cards === 1 && observed.visibleCards === 1 &&
+        observed.visibleShare === 1 && observed.visibleCreate === 1 && observed.visibleLogout === 1, "Session controls lost or duplicated.");
+      if (opening === 1) await share.click();
+      else {
+        assert(await share.evaluate((button) => button === document.activeElement), "Refresh lost Share focus.");
+        await page.keyboard.press("Enter");
+      }
+      const panel = page.locator('[data-modal-id="share-game-access"]:visible');
+      await panel.waitFor({ state: "visible", timeout: 5_000 });
+      assert((await panel.locator(".admin-terminal-share-modal-code strong").textContent()).trim() === GAME_CODE,
+        "Share changed the fixture's game code.");
+      await page.keyboard.press("Escape");
+      await panel.waitFor({ state: "hidden", timeout: 5_000 });
+    }
+    assert(!writes.length, "Opening Share issued an unexpected write.");
+    assert(!errors.length, "Delayed session produced browser or request errors.");
+  } finally {
+    status.resolve();
+    bootstrap.resolve();
+    await delayed.browser.close();
+  }
+}
+
+await verifyLateSessionMount();
+
 const harness = await createQualityHarness("game-session-controls");
 const { page, errors, dir } = harness;
 const requests = [];

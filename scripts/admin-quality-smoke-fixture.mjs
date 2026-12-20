@@ -382,7 +382,7 @@ export async function waitForContractCreateReady(page, timeoutMs = 5000) {
   }
 }
 
-export async function createQualityHarness(name) {
+export async function createQualityHarness(name, { transferSession = true } = {}) {
   const dir = process.env.ADMIN_SMOKE_ARTIFACT_DIR ||
     `admin-browser-smoke-artifacts/${name}`;
   mkdirSync(dir, { recursive: true });
@@ -424,16 +424,17 @@ export async function createQualityHarness(name) {
   const session = safeSession();
   const bridge = legacySessionBridge(session);
   await page.addInitScript(({ sessionValue, gameId, bridgeValue }) => {
+    window.name = `econovaria:admin-game:v1:${gameId}`;
+    if (!sessionValue) return;
     sessionStorage.setItem(
       "econovaria.admin.auth.v1",
       JSON.stringify(sessionValue),
     );
-    window.name = `econovaria:admin-game:v1:${gameId}`;
     window.currentSession = bridgeValue.currentSession;
     window.state = window.state || {};
     window.state.staffSession = bridgeValue.staffSession;
   }, {
-    sessionValue: session,
+    sessionValue: transferSession ? session : null,
     gameId: GAME_ID,
     bridgeValue: bridge,
   });
