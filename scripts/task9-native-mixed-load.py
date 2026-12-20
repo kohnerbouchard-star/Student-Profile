@@ -201,11 +201,43 @@ def restart_manufacturing(container):
       {warehouse};"""))
     assert funded["status"] == "committed" and funded["replayed"] is False
     assert sql(materials) == "12|2", "Restart funding changed the wrong quantity"
+    # The frozen labor reservation key includes the product and payroll
+    # period but omits the command key. Reusing the lease job's product for
+    # two expedited runs would collide with its immutable reservation.
+    # Reproduce that specific defect on c4caaef81 only, without committing
+    # any part of the probe or accepting other errors as restart evidence.
+    frozen_collision = sql(f"""begin;
+      do $probe$
+      declare collision text;
+      begin
+        perform public.start_player_business_manufacturing_job_v2(
+          '{game}','30000000-0000-0000-0000-000000000021','biz_22222222222222222222222222222222',
+          (select public_key from public.business_products where {ids} and name='Loop Manufactured Output'),
+          2,'expedite','task9-restart-{TOKEN}');
+        raise exception 'Expected the frozen lease reservation collision';
+      exception when unique_violation then
+        get stacked diagnostics collision = constraint_name;
+        perform set_config('task9.frozen_collision',collision,true);
+      end $probe$;
+      select current_setting('task9.frozen_collision');
+      rollback;""")
+    assert frozen_collision == "business_labor_reservations_idempotency_unique", "Unexpected frozen constraint"
+    assert sql(materials) == "12|2" and sql(completions) == "4|24", "Frozen probe changed state"
+    # A separate product for the same output uses the same recipe and labor.
+    product = sql(f"""insert into public.business_products(
+        game_session_id,business_id,name,category,status,unit_price,reference_price,
+        unit_input_cost,unit_labor_cost,product_kind,output_game_item_id)
+      select game_session_id,business_id,'Task 9 Restart Output',category,status,
+        unit_price,reference_price,unit_input_cost,unit_labor_cost,product_kind,output_game_item_id
+      from public.business_products where {ids} and name='Loop Manufactured Output'
+        and status='active' and product_kind='physical_good'
+        and not exists (select 1 from public.business_products where {ids} and name='Task 9 Restart Output')
+      returning public_key;""")
+    assert re.fullmatch(r"bpr_[0-9a-f]{32}", product), "Expected exactly one fresh restart product"
     job = sql(f"""select public.start_player_business_manufacturing_job_v2(
       '{game}','30000000-0000-0000-0000-000000000021','biz_22222222222222222222222222222222',
-      (select public_key from public.business_products where {ids} and name='Loop Manufactured Output'),
-      2,'expedite','task9-restart-{TOKEN}') ->> 'jobKey';""")
-    assert job and job.replace("_", "").isalnum()
+      '{product}',2,'expedite','task9-restart-{TOKEN}') ->> 'jobKey';""")
+    assert re.fullmatch(r"mfg_[0-9a-f]{32}", job), "Expected exactly one restart job"
     backlog_sql = f"""select json_build_object('count',count(*),'oldestDueMs',
         coalesce(max(extract(epoch from clock_timestamp()-completes_at)*1000)::int,0))
        from public.business_manufacturing_jobs where game_session_id='{game}'
@@ -213,6 +245,7 @@ def restart_manufacturing(container):
     sql(tick)
     wait_for(lambda: json.loads(sql(backlog_sql))["count"] > 0, 45)
     before = json.loads(sql(backlog_sql))
+    assert before["count"] == 1, "Unexpected additional manufacturing backlog"
     assert assert_owner() == container
     started = time.monotonic()
     command(["docker", "restart", container], seconds=45)
@@ -235,14 +268,23 @@ def restart_manufacturing(container):
     assert after["count"] == 0
     sql(tick)
     proof = json.loads(sql(f"""select json_build_object('completed', j.status='completed',
+      'laborMinutes',(select sum(r.reserved_minutes) from public.business_labor_reservations r
+        where r.manufacturing_job_id=j.id and r.status='consumed'),
       'outputUnits',j.completed_output_quantity,'receipts',
       (select count(*) from public.business_manufacturing_completion_receipts r where r.job_id=j.id))
-      from public.business_manufacturing_jobs j where j.game_session_id='{game}' and j.public_key='{job}';"""))
-    assert proof == {"completed": True, "outputUnits": 6, "receipts": 1}
+      from public.business_manufacturing_jobs j
+      join public.business_manufacturing_jobs lease using (game_session_id,business_id,
+        requested_by_player_id,recipe_definition_id,output_game_item_id,quantity,priority)
+      where j.game_session_id='{game}' and j.public_key='{job}'
+        and j.product_id=(select id from public.business_products where {ids} and public_key='{product}')
+        and lease.idempotency_key='loop-manufacturing-race-lease-recovery'
+        and lease.status='completed' and lease.product_id<>j.product_id;"""))
+    assert proof == {"completed": True, "laborMinutes": 10, "outputUnits": 6, "receipts": 1}
     assert int(sql(inventory)) - before_quantity == 6
     assert sql(materials) == "6|2" and sql(completions) == "5|30", "Restart consumption or receipts differ"
     return dict(before=before, persisted=persisted, after=after, ticks=rounds, proof=proof,
                 priorCompletions=4, priorOutputUnits=before_quantity, restartInputsGranted=6,
+                frozenLeaseReservationCollision=frozen_collision,
                 restartToReadyMs=round((ready - started) * 1000),
                 readyToDrainMs=round((time.monotonic() - ready) * 1000))
 
