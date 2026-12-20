@@ -128,7 +128,7 @@ export function PlayersRoute({
     });
     actions.append(profileButton, credentialButton);
     detailDrawer = AdminDrawer({
-      title: player.displayName,
+      title: "Player details",
       content: detailContent(player),
       footer: actions,
       size: "large",
@@ -139,6 +139,8 @@ export function PlayersRoute({
         });
       },
     });
+    detailDrawer.panel.removeAttribute("aria-labelledby");
+    detailDrawer.panel.setAttribute("aria-label", player.displayName);
     detailDrawer.body.setAttribute("tabindex", "0");
     detailDrawer.body.setAttribute("role", "region");
     detailDrawer.body.setAttribute("aria-label", "Player details");

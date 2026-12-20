@@ -345,8 +345,17 @@
   }
 }
 
+.admin-players-drawer {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .admin-players-drawer .admin-dialog__body {
   overflow-wrap: anywhere;
+}
+
+.admin-players-route__detail-actions .admin-button {
+  min-inline-size: 0;
+  white-space: normal;
 }
 
 [data-roster-csv-results] {
@@ -457,6 +466,29 @@
   .admin-players-route__status,
   .admin-players-route__presence {
     white-space: normal;
+  }
+}
+
+@media (max-height: 600px) {
+  .admin-players-drawer :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
+    padding: 12px;
+  }
+
+  .admin-players-drawer .admin-dialog__header {
+    align-items: center;
+    gap: 8px;
+  }
+
+  .admin-players-drawer .admin-dialog__close {
+    flex: 0 0 44px;
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .admin-players-drawer .admin-players-route__detail-actions {
+    gap: 8px;
   }
 }
 

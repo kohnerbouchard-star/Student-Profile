@@ -296,6 +296,49 @@ async function lifecycle(browser, fixture) {
   checks.push("loading-refreshing-stale-failed-retry-permission-denied");
 }
 
+async function detailDrawerReflow(browser, fixture) {
+  for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1024, height: 540 }]) {
+    const run = await runtime(browser, fixture, "many", viewport);
+    try {
+      const { page } = run;
+      await state(page, "ready");
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      await page.getByLabel("Search Players").fill("Alexandria");
+      const roster = page.getByRole("region", { name: "Player roster" });
+      const opener = roster.getByRole("button", { name: "View", exact: true });
+      const name = await roster.locator('tbody [data-column="displayName"] strong').innerText();
+      await opener.press("Enter");
+      const drawer = page.getByRole("dialog", { name, exact: true });
+      await drawer.waitFor();
+      await drawer.evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+      const body = drawer.getByRole("region", { name: "Player details", exact: true });
+      assert.equal(await body.getByText(name, { exact: true }).count(), 1);
+      assert.equal(await drawer.evaluate((panel) => {
+        const bounds = panel.getBoundingClientRect();
+        return bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight &&
+          [panel, ...panel.querySelectorAll(".admin-dialog__header, .admin-dialog__body, .admin-dialog__footer")]
+            .every((part) => part.scrollWidth <= part.clientWidth + 1) &&
+          panel.querySelector(".admin-dialog__body").clientHeight >= 180;
+      }), true, `Player drawer fits at ${viewport.width} × ${viewport.height}`);
+      for (const label of ["Close dialog", "Edit admin metadata", "Update credentials"]) {
+        const button = drawer.getByRole("button", { name: label, exact: true });
+        await button.focus();
+        assert.equal(await button.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return document.activeElement === node && box.left >= 0 && box.right <= innerWidth &&
+            box.top >= 0 && box.bottom <= innerHeight &&
+            node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        }), true, `${label} remains visible at ${viewport.width} CSS px`);
+      }
+      await shot(page, `detail-reflow-${viewport.width}-200`);
+      await page.keyboard.press("Escape");
+      await drawer.waitFor({ state: "hidden" });
+      assert.equal(await opener.evaluate((node) => document.activeElement === node), true);
+    } finally { await run.context.close(); }
+  }
+  checks.push("player-detail-drawer-long-name-phone-tablet-short-laptop-200");
+}
+
 async function importAndReturn(browser, fixture) {
   const r = await runtime(browser, fixture, "many", { width: 390, height: 844 });
   const importedName = `김하늘 ${"IndependentClassroomEconomicsExchange".repeat(3)}`;
@@ -394,6 +437,7 @@ try {
   await mutations(browser, fixture);
   await lifecycle(browser, fixture);
   await mountedDenial(browser, fixture);
+  await detailDrawerReflow(browser, fixture);
   await importAndReturn(browser, fixture);
 } finally {
   await browser.close();
