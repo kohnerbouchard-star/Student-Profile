@@ -549,3 +549,16 @@ test("PR 1164 locks workflow consolidation and retains the Player boundary", asy
     assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
   }
 });
+
+test("PR 1167 binds validation coverage to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1167);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1167, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 16);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});

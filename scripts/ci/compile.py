@@ -110,13 +110,11 @@ def shared_player(suites):
     # Store-only changes keep their own scope authorities.
     scope = next(s for s in steps if s.get('name') == 'Authorize pull-request scope')
     scope['if'] += ' && inputs.check_player_scope'
+    # The standalone verify chain already runs the retained Business and
+    # Player assertions before Chromium. test_routes checks each command.
     for s in steps:
         if 'setup-node@' in s.get('uses', ''):
             s['with']['node-version'] = '22.23.1'
-    index = next(i for i,s in enumerate(steps) if s.get('name') == 'Install Chromium')
-    steps.insert(index, {'name': 'Verify retained Business and Player surfaces', 'working-directory':'player-terminal',
-        'run':'npm run check\nnode tests/business-banking-surface.mjs\nnpm run adapter\nnpm run capability-manifest-current\nnpm run runtime-integration\n'})
-    for s in steps:
         if 'upload-artifact@' in s.get('uses',''):
             s['with']['retention-days'] = 14
     return job
@@ -140,11 +138,9 @@ def build():
             job = deepcopy(original)
             key = suite + '__' + name
             group = classify(suite, name, job)
-            if suite == 'business-workforce-payroll-v2' and name == 'materialize-inventory':
-                continue  # PR 657's historical writer has no role in validation.
-            if suite == 'staging-account-recovery' and name == 'unavailable':
-                events.pop('workflow_dispatch', None)
-                continue
+            if (suite, name) in {('business-workforce-payroll-v2', 'materialize-inventory'),
+                                 ('staging-account-recovery', 'unavailable')}:
+                raise ValueError(f'Retired validation job: {key}')
             if (suite == PLAYER or (suite == BANK and name == 'chromium-acceptance')
                     or (suite in STORE and name in ('verify-player-terminal-and-chromium','player-and-browser'))):
                 key, group = 'player_chromium', 'browser'
@@ -208,7 +204,10 @@ def gate_step():
             'env': {'EXPECTED': '${{ inputs.selected }}', 'RESULTS': '${{ toJSON(needs) }}'},
             'run': '''python3 - <<'PY'
 import json, os
-expected = set(json.loads(os.environ['EXPECTED']))
+plan = json.loads(os.environ['EXPECTED'])
+if not isinstance(plan, list) or not all(isinstance(name, str) and name for name in plan) or len(plan) != len(set(plan)):
+    raise SystemExit('Invalid or duplicate validation IDs')
+expected = set(plan)
 results = json.loads(os.environ['RESULTS'])
 if not expected or not expected <= results.keys():
     raise SystemExit('Invalid or incomplete validation plan')
@@ -271,8 +270,12 @@ results = json.loads(os.environ['RESULTS'])
 scope = results.pop('scope')
 if scope['result'] != 'success':
     raise SystemExit('Validation scope unavailable')
+if set(results) != set(''' + repr(groups) + '''):
+    raise SystemExit('Missing or unexpected validation group')
 for name, job in results.items():
     planned = json.loads(scope['outputs'][name])
+    if not isinstance(planned, list):
+        raise SystemExit('Invalid group plan')
     expected = 'success' if planned else 'skipped'
     if job['result'] != expected:
         raise SystemExit(f"{name} was {job['result']}, expected {expected}")
