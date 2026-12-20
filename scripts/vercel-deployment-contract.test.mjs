@@ -219,18 +219,23 @@ test("real Vercel artifact binds direct Admin HTML and scoped scanner POST to V2
   const csrfToken = "B".repeat(43);
   const uuid = "40000000-0000-4000-8000-000000000004";
   const prefix = `${entryUrl.origin}/api/admin/games/${gameId}/attendance`;
+  const attendanceDate = "2026-08-07";
+  const timezone = "Asia/Seoul";
   const transport = createAdminBffTransport({
     selectedGameId: gameId, session: { authenticated: true, csrfToken }, runtimeConfig: {},
     locationLike: entryUrl, cryptoObject: { randomUUID: () => uuid },
     fetchImpl: async (url, init) => {
       requests.push({ url, init });
       if (url === `${prefix}/today` && init.method === "GET") {
-        return Response.json({ data: { attendanceDate: "2026-08-07", timezone: "Asia/Seoul", attendanceRows: [] } });
+        return Response.json({ data: { attendanceDate, timezone, attendanceRows: [] } });
       }
       assert.equal(url, `${prefix}/scan`);
       assert.equal(init.method, "POST");
-      return Response.json({ data: { player: { displayName: "Synthetic Player" },
-        attendance: { status: "present", wasCreated: true }, reward: { amount: 4, currencyCode: "ECO" } } });
+      return Response.json({ data: {
+        ok: true, gameSession: { id: gameId }, player: { displayName: "Synthetic Player" },
+        attendance: { attendanceDate, timezone, status: "present", wasCreated: true },
+        reward: { amount: 4, currencyCode: "ECO" },
+      } });
     },
   });
   const controller = h.createAttendanceController({
@@ -248,7 +253,9 @@ test("real Vercel artifact binds direct Admin HTML and scoped scanner POST to V2
   assert.equal(write.headers.get("x-econovaria-csrf-token"), csrfToken);
   assert.equal(write.headers.get("idempotency-key"), `admin.attendance.scan.${uuid}.1`);
   assert.equal(write.headers.has("authorization"), false);
-  assert.equal(JSON.parse(write.body).playerId, "SYNTHETIC-BUILT-CARD");
+  assert.deepEqual(JSON.parse(write.body), {
+    playerId: "SYNTHETIC-BUILT-CARD", deviceTimezone: timezone, expectedAttendanceDate: attendanceDate,
+  });
   assert.deepEqual(h.nodes.findLast((node) => node.id === "adminAttendanceScannerStatus").children.map(({ textContent }) => textContent),
     ["Synthetic Player checked in.", "present · Reward 4 ECO"]);
 });

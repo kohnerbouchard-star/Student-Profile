@@ -26,7 +26,8 @@ class Routing(unittest.TestCase):
         self.assertEqual(historical - set(self.catalog), {'sync-exchange-calendar-config-v1'})
         self.assertTrue(all(p.suffix == '.yml' for p in S.iterdir() if p.is_file()))
         self.assertTrue(all(any(record['jobs'].values()) for record in self.catalog.values()))
-        self.assertEqual(len(self.catalog), 103)
+        self.assertEqual(set(self.catalog) - historical, {'task9-disposable-mixed-qualification'})
+        self.assertEqual(len(self.catalog), 104)
         self.assertEqual(len(self.workers['marketplace']), 1)
         for group, jobs in self.workers.items():
             routed = {j for suite in self.catalog.values() for j in suite['jobs'].get(group, [])}
@@ -76,6 +77,15 @@ class Routing(unittest.TestCase):
         self.assertTrue(matches(['docs/a'], ['**', '!docs/**', 'docs/a']))
         self.assertFalse(matches(['readmeXmd'], ['readme.md']))
 
+    def test_admin_share_and_connected_journey_owners(self):
+        shared = {'admin/dist/admin-overview-boot.js', 'admin/game-session-mount-lifecycle.js',
+                  'admin/game-session-controls.js'}
+        for path in shared | {'scripts/player-multiplayer-browser-acceptance-core.mjs'}:
+            result = plan(self.catalog, 'browser', 'pull_request', {'action':'synchronize'}, 'main', {path})
+            self.assertIn('player-multiplayer-load-e2e__connected-player-runtime', result['connected'], path)
+            if path in shared:
+                self.assertIn('admin-game-session-controls__verify', result['browser'], path)
+
     def test_rename_and_deletion(self):
         diff = b'R100\0.github/workflows/foo.yml\0config/ci/suites/foo.yml\0D\0old\0R091\0a\0b\0M\0config/ci/suites/bar.yml\0'
         self.assertEqual(normalize_diff(diff), {'old','a','b','config/ci/suites/bar.yml','.github/workflows/bar.yml'})
@@ -90,6 +100,43 @@ class Routing(unittest.TestCase):
         for name in ['banking-fx-clearing-v1','banking-fx-clearing-v1.yml','staging-account-recovery','deploy-staging','../bad']:
             with self.assertRaises(ValueError):
                 select(self.catalog, 'workflow_dispatch', {'inputs':{'suite':name}}, 'main', None)
+
+    def test_task9_only_runs_the_frozen_mixed_workload_on_its_own_pr(self):
+        suite = 'task9-disposable-mixed-qualification'
+        key = suite + '__qualify'
+        self.assertEqual(self.catalog[suite]['jobs'], {'database': [key]})
+        self.assertEqual(set(self.catalog[suite]['events']), {'pull_request'})
+        repo = {'full_name': 'kohnerbouchard-star/Student-Profile'}
+        head = {'ref': 'test/task9-disposable-mixed-qualification-20261210', 'repo': repo}
+        pr = {'number': 1131, 'head': head}
+        driver = 'scripts/task9-native-mixed-load.py'
+
+        def scheduled(change=driver, request=pr, branch='main', event='pull_request'):
+            payload = {'action': 'synchronize', 'repository': repo, 'pull_request': request}
+            return key in plan(self.catalog, 'domain', event, payload, branch, {change})['database']
+
+        self.assertTrue(scheduled())
+        self.assertTrue(scheduled('scripts/ci/task9_reset.py'))
+        self.assertTrue(scheduled('config/ci/suites/' + suite + '.yml'))
+        self.assertFalse(scheduled('README.md'))
+        self.assertFalse(scheduled(branch='other'))
+        self.assertFalse(scheduled(event='push'))
+        self.assertFalse(scheduled(request={**pr, 'number': 1132}))
+        self.assertFalse(scheduled(request={**pr, 'head': {**head, 'ref': 'another-branch'}}))
+        self.assertFalse(scheduled(request={**pr, 'head': {**head, 'repo': {'full_name': 'fork/repo'}}}))
+        job = self.workers['database'][key]
+        self.assertEqual(job['permissions'], {'contents': 'read'})
+        self.assertIn(head['ref'], job['if'])
+        self.assertIn('github.event.pull_request.number == 1131', job['if'])
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', job['if'])
+        checkout, *_, workload, upload = job['steps']
+        self.assertEqual(checkout['with'], {'ref': '${{ github.event.pull_request.head.sha }}',
+                                            'fetch-depth': 0, 'persist-credentials': False})
+        self.assertEqual(workload['env']['EXPECTED_HARNESS_SHA'], checkout['with']['ref'])
+        for part in (driver, '--driver-head "$EXPECTED_HARNESS_SHA"', '--read-clients 8 --seconds 20', 'pipefail'):
+            self.assertIn(part, workload['run'])
+        self.assertEqual(upload['if'], 'always()')
+        self.assertEqual(upload['with']['if-no-files-found'], 'error')
 
     def test_no_duplicate_browser_or_replay_and_preserve_isolation(self):
         for event in ('opened', 'synchronize', 'reopened'):

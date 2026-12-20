@@ -32,6 +32,8 @@ The scope job reads the complete Git diff, including deletions, ordered exclusio
 
 The PR 657 payroll writer and the unavailable manual account recovery stub have been removed from the suite inputs. Payroll contracts, the deterministic inventory comparison, backend typechecks and account recovery contracts remain selected. The obsolete exchange-calendar writer has no replacement write path. Branch hygiene uses a separate permission and verifies the branch before cleanup. Marketplace verification has read permissions. A separate job publishes its result without checking out PR code.
 
+The catalog preserves the 103 consolidated inputs. The additional Task 9 mixed workload runs only on the reviewed branch of [PR #1131](https://github.com/kohnerbouchard-star/Student-Profile/pull/1131). Its [native restart proof](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/50683462827/job/156394202856) covers the frozen disposable source. It has no manual, main, hosted database or deployment trigger.
+
 ## Rollout and recovery
 
 The main-only ruleset request is in `config/ci/main-checks.json`. It is inert in the repository. Use the GitHub CLI with read access to run `python3 -B scripts/ci/check_rollout.py`. It verifies the four checks against the exact current main commit and every open PR to main, including app ID 15368. It stops on ambiguous or missing results, outstanding checks, a changed snapshot or an existing ruleset with the same name. Update pre-migration PRs through their owners and resolve failures before activation.

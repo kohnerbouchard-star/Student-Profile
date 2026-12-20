@@ -479,10 +479,25 @@ test("V2 scanner late completion from a destroyed owner cannot paint a replaceme
 });
 
 const unsafeScannerDetail = "SELECT credential FROM private.attendance USING service_role";
+const scanReceipt = {
+  ok: true, gameSession: { id: GAME_ID }, player: { displayName: "Synthetic Player" },
+  attendance: { attendanceDate: today().attendanceDate, status: "present", wasCreated: true },
+  reward: { amount: 4, currencyCode: "ECO" },
+};
 for (const [kind, send] of [
   ["HTTP failure", () => jsonResponse({ error: { message: unsafeScannerDetail } }, { status: 503 })],
   ["non-JSON success", () => new Response(unsafeScannerDetail, { headers: { "Content-Type": "text/plain" } })],
   ["incomplete JSON success", () => jsonResponse({ data: { ok: true } })],
+  ["receipt without confirmation", () => jsonResponse({ data: { ...scanReceipt, ok: undefined } })],
+  ["receipt without a date", () => jsonResponse({ data: {
+    ...scanReceipt, attendance: { ...scanReceipt.attendance, attendanceDate: undefined },
+  } })],
+  ["receipt for another day", () => jsonResponse({ data: {
+    ...scanReceipt, attendance: { ...scanReceipt.attendance, attendanceDate: "2026-08-08" },
+  } })],
+  ["receipt for another class", () => jsonResponse({ data: {
+    ...scanReceipt, gameSession: { id: "10000000-0000-4000-8000-000000000002" },
+  } })],
   ["untyped denial", () => jsonResponse({ error: { code: "NOT_FOUND" } }, { status: 404 })],
   ["transport abort", () => { throw new DOMException(unsafeScannerDetail, "AbortError"); }],
 ]) {
