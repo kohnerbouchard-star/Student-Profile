@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - "admin/dist/admin-overview-boot.js"
+      - "admin/game-session-mount-lifecycle.js"
+      - "scripts/admin-quality-smoke-fixture.mjs"
       - ".github/workflows/admin-game-session-controls.yml"
       - "admin/index.html"
       - "admin/admin-bootstrap.js"
