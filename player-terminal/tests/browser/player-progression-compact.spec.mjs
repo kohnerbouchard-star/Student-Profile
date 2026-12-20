@@ -207,11 +207,20 @@ test("A rejected reward stays claimable until the updated read records the claim
   await expect(claim).toBeEnabled();
   await expect(claim).toBeFocused();
   await expect(card.getByText("Reward ready", { exact: true })).toBeVisible();
-  await claim.press("Enter");
-  await expect(card.getByText("Reward claimed", { exact: true })).toBeVisible();
-  await expect(claim).toHaveCount(0);
+  // Force the next read to publish before the shell's queued focus frame.
+  await page.clock.install({ time: new Date(Date.parse(TIME) - 60_000) });
+  await page.clock.pauseAt(new Date(TIME));
+  try {
+    await claim.press("Enter");
+    await expect(card.getByText("Reward claimed", { exact: true })).toBeVisible();
+    await expect(claim).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expectFocusAfterRefresh(page, heading);
+  } finally {
+    await page.clock.resume();
+  }
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(heading).toBeFocused();
-  await expectFocusAfterRefresh(page, heading);
   expect(fixture.writes.map(({ path }) => path)).toEqual([CLAIM, CLAIM]);
   await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   if (testInfo.project.name.includes("mobile")) {

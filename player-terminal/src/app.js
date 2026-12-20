@@ -115,7 +115,9 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint, updateUi });
 
   function focusElement(element) {
-    pendingFocusSelector = selectorForElement(element);
+    // Progression owns focus while pending and on either retry or completion.
+    pendingFocusSelector = element.matches("[data-player-skill-unlock], [data-player-reward-claim]")
+      ? "" : selectorForElement(element);
   }
 
   function prepareRouteFocus() {
