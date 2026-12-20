@@ -275,7 +275,19 @@ async function exerciseQuickActions() {
 }
 
 async function exerciseReadCompletionFocus() {
-  const fields = { location: '[data-marketplace-filter="location"]', search: "[data-marketplace-search]", type: '[data-marketplace-filter="type"]', sector: '[data-marketplace-filter="sector"]', price: '[data-marketplace-filter="price"]', sort: "[data-marketplace-sort]", bell: "[data-admin-terminal-bell]", profile: "[data-admin-terminal-user]", share: '[data-admin-terminal-action="share-game-code"]' };
+  const fields = {
+    location: '[data-marketplace-filter="location"]',
+    search: "[data-marketplace-search]",
+    type: '[data-marketplace-filter="type"]',
+    sector: '[data-marketplace-filter="sector"]',
+    price: '[data-marketplace-filter="price"]',
+    sort: "[data-marketplace-sort]",
+    bell: "[data-admin-terminal-bell]",
+    profile: "[data-admin-terminal-user]",
+    share: '[data-econovaria-game-session-card] [data-admin-terminal-action="share-current-game"]',
+    create: "[data-econovaria-game-session-card] [data-econovaria-create-game]",
+    logout: "[data-econovaria-game-session-card] [data-econovaria-admin-logout]",
+  };
   for (const mode of ["navigation", "outside", "hidden-replacement", ...Object.keys(fields)]) {
     const harness = await createPage(fields[mode] ? VIEWPORTS[1] : VIEWPORTS[0], `read-focus-${mode}`);
     const { page } = harness;
@@ -316,7 +328,21 @@ async function exerciseReadCompletionFocus() {
       assert(!result.error, `${mode}: ${result.error}`);
       for (const state of [result.immediate, result.settled]) assert(fields[mode] ? state.matches : mode === "navigation" ? state.section === "Assignments" : mode === "outside" ? state.original : state.tag === "BODY", `${mode}: read completion lost or stole focus: ${JSON.stringify(result)}`);
       if (mode === "navigation") { await page.keyboard.press("Shift+Tab"); assert((await activeElementDetail(page)).eligible, "Read completion Shift+Tab lost focus."); await page.keyboard.press("Tab"); assert((await activeElementDetail(page)).section === "Assignments", "Read completion Tab did not return."); }
-      if (mode === "location") { for (let i = 0; i < 8; i++) { await page.keyboard.press("Shift+Tab"); assert((await activeElementDetail(page)).eligible, "Market interleaved read reverse traversal lost focus."); } assert((await activeElementDetail(page)).section === "Market", "Market interleaved read did not return to navigation."); }
+      if (mode === "location") {
+        // A restored card has three actions in place of the legacy Share button.
+        assert(await page.locator('[data-admin-terminal-action="share-game-code"]:visible').count() === 0,
+          "The legacy Share button is still visible alongside the game session card.");
+        for (const selector of [
+          fields.type, fields.search, fields.profile, fields.bell,
+          fields.logout, fields.create, fields.share,
+          '[data-admin-section="Logs"]', '[data-admin-section="Settings"]', '[data-admin-section="Market"]',
+        ]) {
+          await page.keyboard.press("Shift+Tab");
+          assert((await activeElementDetail(page)).eligible, "Market interleaved read reverse traversal lost focus.");
+          assert(await page.evaluate(target => document.activeElement.matches(target), selector),
+            `Market interleaved read reverse traversal missed ${selector}.`);
+        }
+      }
       assert(harness.errors.length === 0, `Read focus browser errors: ${harness.errors[0]}`);
       console.log("REF015_READ_FOCUS " + JSON.stringify(result));
     } finally { release(); await harness.finish({ mode }); }

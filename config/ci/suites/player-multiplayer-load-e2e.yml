@@ -5,6 +5,10 @@ on:
   pull_request:
     branches: [main, agent/pr377-validation-base, feat/business-financial-reporting-v2, feat/business-common-equity-v2, feat/business-ipo-issuance-v2]
     paths:
+      - "admin/dist/admin-overview-boot.js"
+      - "admin/game-session-mount-lifecycle.js"
+      - "admin/game-session-controls.js"
+      - "scripts/player-multiplayer-browser-acceptance-core.mjs"
       - "docs/operations/contracts/player-cross-cutting/pr-1054.json"
       - "docs/operations/contracts/player-cross-cutting/pr-933.json"
       - "docs/operations/contracts/player-cross-cutting/pr-981.json"
