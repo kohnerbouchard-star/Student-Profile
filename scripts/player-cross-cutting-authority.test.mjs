@@ -563,11 +563,11 @@ test("PR 1165 binds browser acceptance to validation only", async () => {
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
 });
 
-test("PR 1168 binds world inventory readiness to validation only", async () => {
+test("PR 1168 binds World, Inventory and Progression focus readiness to validation only", async () => {
   const manifestPath = authorityPathForPullRequest(1168);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1168, baseRef: "main", manifestPath };
-  assert.equal(verifyAuthority(input).changedPathCount, 9);
+  assert.equal(verifyAuthority(input).changedPathCount, 12);
   assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
   for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
     assert.ok(manifest.criticalJobChecks.includes(gate));

@@ -18,7 +18,7 @@ class Routing(unittest.TestCase):
         for path, generated in files().items():
             self.assertEqual(path.read_text(), generated, str(path))
         self.assertEqual(len(list(W.glob('*.yml'))), 14)
-        self.assertEqual(len(self.catalog), 103)
+        self.assertEqual(len(self.catalog), 104)
         self.assertEqual(len(self.workers['marketplace']), 1)
         for group, jobs in self.workers.items():
             routed = {j for suite in self.catalog.values() for j in suite['jobs'].get(group, [])}
@@ -91,6 +91,43 @@ class Routing(unittest.TestCase):
         for name in ['banking-fx-clearing-v1','banking-fx-clearing-v1.yml','staging-account-recovery','deploy-staging','../bad']:
             with self.assertRaises(ValueError):
                 select(self.catalog, 'workflow_dispatch', {'inputs':{'suite':name}}, 'main', None)
+
+    def test_task9_only_runs_the_frozen_mixed_workload_on_its_own_pr(self):
+        suite = 'task9-disposable-mixed-qualification'
+        key = suite + '__qualify'
+        self.assertEqual(self.catalog[suite]['jobs'], {'database': [key]})
+        self.assertEqual(set(self.catalog[suite]['events']), {'pull_request'})
+        repo = {'full_name': 'kohnerbouchard-star/Student-Profile'}
+        head = {'ref': 'test/task9-disposable-mixed-qualification-20261210', 'repo': repo}
+        pr = {'number': 1131, 'head': head}
+        driver = 'scripts/task9-native-mixed-load.py'
+
+        def scheduled(change=driver, request=pr, branch='main', event='pull_request'):
+            payload = {'action': 'synchronize', 'repository': repo, 'pull_request': request}
+            return key in plan(self.catalog, 'domain', event, payload, branch, {change})['database']
+
+        self.assertTrue(scheduled())
+        self.assertTrue(scheduled('scripts/ci/task9_reset.py'))
+        self.assertTrue(scheduled('config/ci/suites/' + suite + '.yml'))
+        self.assertFalse(scheduled('README.md'))
+        self.assertFalse(scheduled(branch='other'))
+        self.assertFalse(scheduled(event='push'))
+        self.assertFalse(scheduled(request={**pr, 'number': 1132}))
+        self.assertFalse(scheduled(request={**pr, 'head': {**head, 'ref': 'another-branch'}}))
+        self.assertFalse(scheduled(request={**pr, 'head': {**head, 'repo': {'full_name': 'fork/repo'}}}))
+        job = self.workers['database'][key]
+        self.assertEqual(job['permissions'], {'contents': 'read'})
+        self.assertIn(head['ref'], job['if'])
+        self.assertIn('github.event.pull_request.number == 1131', job['if'])
+        self.assertIn('github.event.pull_request.head.repo.full_name == github.repository', job['if'])
+        checkout, *_, workload, upload = job['steps']
+        self.assertEqual(checkout['with'], {'ref': '${{ github.event.pull_request.head.sha }}',
+                                            'fetch-depth': 0, 'persist-credentials': False})
+        self.assertEqual(workload['env']['EXPECTED_HARNESS_SHA'], checkout['with']['ref'])
+        for part in (driver, '--driver-head "$EXPECTED_HARNESS_SHA"', '--read-clients 8 --seconds 20', 'pipefail'):
+            self.assertIn(part, workload['run'])
+        self.assertEqual(upload['if'], 'always()')
+        self.assertEqual(upload['with']['if-no-files-found'], 'error')
 
     def test_no_duplicate_browser_or_replay_and_preserve_isolation(self):
         for event in ('opened', 'synchronize', 'reopened'):
