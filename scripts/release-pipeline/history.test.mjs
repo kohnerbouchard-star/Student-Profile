@@ -7,11 +7,16 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
 import { digest } from './common.mjs';
-import { resolveReleaseHistory } from './cli.mjs';
+import { main, receiptStoppedBeforeMutation, resolveReleaseHistory } from './cli.mjs';
+import { executeRelease } from './orchestrator.mjs';
+import { requirePreparationDispatch, requirePreparationPlan } from './preparation.mjs';
+import { openStagingController } from './staging-controller.mjs';
+import { createIngress } from './ingress.mjs';
+import { randomBytes } from 'node:crypto';
 import { createGitHub, selectTrustedArtifact } from './github.mjs';
 import { continuationAttemptIdentity, validateContinuationEvidence } from './continuation.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
-import { newReceipt, PHASES, sealReceipt } from './receipts.mjs';
+import { newReceipt, PHASES, sealReceipt, validateReceipt } from './receipts.mjs';
 
 const repository = { id: configuration.repository.id, full_name: configuration.repository.fullName };
 const baseTime = Date.now() - 3_600_000;
@@ -478,4 +483,135 @@ test('continuation rejects a replaced qualified baseline instead of silently cho
   const harness = await fixture(t, [oldBaseline, actualBaseline, first, second]);
   await assert.rejects(harness.resolve({ manifest: second.bundle['manifest.json'], continueFromRun: '300', continueFromAttempt: '1' }),
     error => error.code === 'CONTINUATION_BASELINE_CHANGED');
+});
+
+const firstLedger = { projectRef, migrations: savedPlan.beforeLedger.migrations.filter(row => row.version <= '20261208220500') };
+const batchPlan = planMigrations({ root, environment: 'staging', projectRef, ledger: firstLedger });
+const dispatch = { RELEASE_PREPARE_DATABASE: 'true', RELEASE_FIRST_ENROLLMENT: 'false',
+  GITHUB_WORKFLOW_REF: configuration.repository.fullName + '/.github/workflows/deploy-staging.yml@refs/heads/main',
+  GITHUB_RUN_ATTEMPT: '1', GITHUB_RUN_ID: '100', RELEASE_OPERATION: 'staging', RELEASE_ENVIRONMENT: 'staging',
+  GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_SHA: 'a'.repeat(40) };
+
+test('preparation binds exact reviewed SQL, main and a distinct staging-only dispatch', async () => {
+  const candidate = manifest(dispatch.GITHUB_SHA, realMigrations);
+  const input = { command: 'staging', env: dispatch, manifest: candidate };
+  requirePreparationDispatch(input);
+  for (const overrides of [{command:'production'}, { previous: {} }, { continuation: {} },
+    ...[{ RELEASE_FIRST_ENROLLMENT: 'true' }, { GITHUB_EVENT_NAME: 'push' }, { GITHUB_RUN_ATTEMPT: '2' },
+      { GITHUB_WORKFLOW_REF: 'other' }, { GITHUB_SHA: '0'.repeat(40) }, { RELEASE_CONTINUE_FROM_RUN: '78' }]
+      .map(change => ({ env: { ...dispatch, ...change } }))]) {
+    assert.throws(() => requirePreparationDispatch({ ...input, ...overrides }), { code: 'PREPARATION_CONTEXT' });
+  }
+  for (const command of ['production', 'recover', 'verify']) {
+    await assert.rejects(main([command, '--output', '.'], dispatch), { code: 'PREPARATION_CONTEXT' });
+  }
+  await assert.rejects(main(['staging', '--output', '.'], { ...dispatch, RELEASE_FIRST_ENROLLMENT: 'true' }),
+    { code: 'PREPARATION_CONTEXT' });
+  requirePreparationPlan(batchPlan, candidate);
+  const rows = batchPlan.pending;
+  for (const pending of [[], rows.slice(1), [...rows, rows[0]], [...rows].reverse(),
+    [{ ...rows[0], sha256: digest('changed') }, ...rows.slice(1)]]) {
+    assert.throws(() => requirePreparationPlan({ ...batchPlan, pending }, candidate), { code: 'PREPARATION_BATCH' });
+  }
+});
+
+async function preparationRun(t) {
+  const entry = attempt({ conclusion: 'success' });
+  entry.run.event = 'workflow_dispatch';
+  const target = configuration.environments.staging;
+  const output = await mkdtemp(path.join(os.tmpdir(), 'prep-test-'));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const sourceCommit = dispatch.GITHUB_SHA;
+  const base = manifest(sourceCommit, realMigrations);
+  const { id, createdAt, candidateSha256, ...content } = base;
+  content.artifacts.edge.functions = batchPlan.requiredWorkers.map(name => ({ name }));
+  const hash = digest(content);
+  const candidate = { ...content, createdAt, candidateSha256: hash,
+    id: 'release-' + sourceCommit.slice(0, 12) + '-' + hash.slice(0, 16) };
+  const identity = { environment: 'staging', projectRef, sourceCommit, releaseId: candidate.id };
+  const status = { status: 'verified', ...identity };
+  const key = randomBytes(32).toString('hex');
+  const bindings = new Map(target.maintenance.externalCallers.map(name => [name, {
+    enabled: false, handle: async () => assert.fail('caller admitted'), probeRoutes: ['GET /api/no'],
+    isEnrolled: async () => false }]));
+  const controller = openStagingController({ preparation: true, file: path.join(output, 'control.sqlite'),
+    initialize: true, key, bindings, identity: { ...identity, runId: '100', runAttempt: '1' } });
+  t.after(() => controller.close());
+  const ingress = createIngress({ preparation: true, target, manifest: candidate,
+    env: { ...dispatch, RELEASE_INGRESS_HMAC: key, RELEASE_INGRESS_ORIGIN: 'https://control.example.com' },
+    request: async (url, init) => controller.control(new Request(url, init)),
+    save: async ({ checkpoint }) => ({ sha256: digest(checkpoint), readbackSha256: digest(checkpoint),
+      retentionUntil: new Date(Date.now()+86400000).toISOString() }) });
+  const jobs = target.maintenance.cronJobs.map(({jobName, schedule, commandSha256}, index) =>
+    ({ jobName, schedule, commandSha256, jobId: index+1, active: false, identitySha256: digest(jobName) }));
+  const writes = [];
+  const adapters = {
+    preflight: async () => ({ ...status, previousDeploymentId: null }),
+    readPublication: async () => ({ ...status, deploymentId: null, publicationState: 'absent' }),
+    preflightOriginAdmission: async () => status,
+    readLedger: async () => writes.includes('sql') ? batchPlan.afterLedger : firstLedger,
+    inspectScheduler: async () => ({ needsRegistration: true, priorStateSha256: digest('six'), expectedSha256: digest('expected') }),
+    registerScheduler: async () => { writes.push('registration'); return { ...status, afterStateSha256: digest(jobs) }; },
+    inspectWorkers: async () => jobs,
+    holdWorkers: async (_, { callerEvidence }) => ({ ...identity, callerEvidenceExpiresAt: callerEvidence.expiresAt, kind: 'release-worker-maintenance', schemaVersion: 1, containsSecretValues: false,
+      status: 'held', jobs, priorStateSha256: digest(jobs), capturedAt: new Date().toISOString(), heldAt: new Date().toISOString() }),
+    verifyWorkerHold: async () => status,
+    applyMigrations: async (environment, { sql, plan }) => {
+      assert.equal(environment, 'staging');
+      assert.equal(plan.planSha256, batchPlan.planSha256);
+      assert.equal(sql.match(/^-- Apply /gmu).length, 8);
+      assert.equal(sql.match(/Release worker hold drifted/gu).length, 2);
+      assert.match(sql, /^BEGIN READ WRITE;[\s\S]*COMMIT;\s*$/u);
+      writes.push('sql');
+      return { ...status, ledger: plan.afterLedger, appliedCount: 8, ledgerSha256: plan.afterLedgerSha256 };
+    },
+    readSchema: async () => ({ schema: {}, catalog: {} }),
+  };
+  const args = { root, output, configuration, environment: 'staging', manifest: candidate, preparation: true, runId: '100',
+    runAttempt: 1, qualification: { artifact: { sourceCommit, id: 45 }, run: { conclusion: 'success', id: 24, run_attempt: 1 } },
+    referenceRunId: '24', adapters, ingress, assertCurrentMain: async () => {},
+    services: { verifySchemaReference: () => ({ ...status, referenceRunId: '24', differenceCount: 0,
+      actualSchemaSha256: digest('schema'), actualCatalogSha256: digest('catalog') }) } };
+  return { args, entry, writes };
+}
+
+test('guarded database preparation cannot publish, promote or satisfy the next release', async t => {
+  const { args, entry, writes } = await preparationRun(t);
+  const receipt = await executeRelease(args);
+  assert.deepEqual(writes, ['registration','sql']);
+  assert.equal(receipt.status, 'database-only');
+  assert.equal(receipt.published, false);
+  assert.equal(receipt.workersResumed, false);
+  assert.throws(() => validateReceipt(receipt, { ...args, requireComplete: true }), { code: 'RECEIPT_INCOMPLETE' });
+  entry.bundle = { 'manifest.json': args.manifest, 'migration-plan.json': batchPlan, 'receipt.json': receipt };
+  assert.equal((await (await fixture(t, [entry])).resolve()).previous, null);
+  for (const changes of [{ published: true }, { databaseCommitUncertain: true }, { preparationFence: null },
+    { databaseApplied: false }, { workersResumed: true }]) {
+    entry.bundle['receipt.json'] = sealReceipt({ ...receipt, ...changes });
+    await assert.rejects((await fixture(t, [entry])).resolve(), blocked);
+  }
+});
+
+test('preparation failures before maintenance are read only, later failures stay unresolved', async t => {
+  for (const failure of ['ci','main','controller','publication','ledger','transaction','schema']) {
+    await t.test(failure, async child => {
+      const { args, writes } = await preparationRun(child);
+      const fail = async () => { throw new Error(failure); };
+      if (failure === 'ci') args.qualification.run.conclusion = 'failure';
+      if (failure === 'main') args.assertCurrentMain = fail;
+      if (failure === 'controller') args.ingress.preflightPreparation = fail;
+      if (failure === 'publication') args.adapters.readPublication = fail;
+      if (failure === 'ledger') args.adapters.readLedger = async () => batchPlan.afterLedger;
+      if (failure === 'transaction') args.adapters.applyMigrations = fail;
+      if (failure === 'schema') args.adapters.readSchema = fail;
+      await assert.rejects(executeRelease(args), error => {
+        const attempted = ['transaction','schema'].includes(failure);
+        assert.equal(receiptStoppedBeforeMutation(error.receipt), !attempted);
+        assert.equal(error.receipt.databaseCommitUncertain, failure === 'transaction');
+        assert.equal(error.receipt.databaseApplied, failure === 'schema');
+        if (!attempted) assert.deepEqual(writes, []);
+        return true;
+      });
+    });
+  }
 });

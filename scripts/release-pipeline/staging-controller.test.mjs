@@ -9,6 +9,7 @@ import configuration from '../../config/release/environments.json' with { type: 
 import { probeHeaders } from './acceptance.mjs';
 import { main, parseArguments } from './cli.mjs';
 import { digest, stable } from './common.mjs';
+import { createIngress } from './ingress.mjs';
 import { openStagingController } from './staging-controller.mjs';
 
 const target = configuration.environments.staging;
@@ -68,6 +69,84 @@ function fixture(t, overrides = {}) {
     restart: () => { controller.close(); controller = openStagingController(options); },
     dispatch: (id, request = ordinary()) => controller.dispatch(id, request) };
 }
+
+const preparationProtocol = 'database-preparation-v1';
+const disabledBindings = () => new Map(callerIds.map(id => [id, { enabled: false, handle: () => assert.fail(id) }]));
+function preparationClient(f, overrides = {}) {
+  return createIngress({ target, preparation: true,
+    env: { RELEASE_INGRESS_ORIGIN: new URL(uri).origin, RELEASE_INGRESS_HMAC: f.options.key,
+      RELEASE_ENVIRONMENT: 'staging', GITHUB_RUN_ID: identity.runId, GITHUB_RUN_ATTEMPT: identity.runAttempt },
+    manifest: { id: identity.releaseId, source: { commit: identity.sourceCommit } },
+    request: (_, init) => f.submit(JSON.parse(init.body)), now: f.now,
+    save: async ({ checkpoint }) => ({ sha256: digest(checkpoint), readbackSha256: digest(checkpoint),
+      retentionUntil: new Date(f.now() + 86400000).toISOString() }), ...overrides });
+}
+
+test('database preparation locks only a disabled inventory and cannot bind, probe or resume after restart', async t => {
+  const f = fixture(t, { preparation: true, bindings: disabledBindings() });
+  const client = preparationClient(f);
+  let anchor;
+  const onCheckpoint = async value => { anchor = value; };
+  await assert.rejects(client.pause({ onCheckpoint }), { code: 'INGRESS_PREPARATION' });
+  const before = await client.preflightPreparation();
+  assert.equal(before.protocol, preparationProtocol);
+  await assert.rejects(client.pause({ prior: {}, onCheckpoint }), { code: 'INGRESS_PREPARATION' });
+  for (const id of callerIds) assert.equal((await f.dispatch(id)).status, 403);
+  const held = await client.pause({ onCheckpoint });
+  assert.equal(anchor.protocol, preparationProtocol);
+  assert.equal(anchor.priorSha256, before.priorSha256);
+  assert.notEqual(anchor.snapshotSha256, before.snapshotSha256);
+  assert.equal(held.protocol, preparationProtocol);
+  assert.equal(held.callers.length, callerIds.length);
+  assert(held.callers.every(c => c.state === 'paused' && c.inFlight === 0));
+  f.restart();
+  await assert.rejects(preparationClient(f).preflightPreparation(), { code: 'INGRESS_PROVIDER' });
+  await assert.rejects(client.resume(new Date(f.now()).toISOString()), { code: 'INGRESS_SEQUENCE' });
+  await assert.rejects(client.bindDeployment(deployment), { code: 'INGRESS_DEPLOYMENT' });
+  for (const action of ['resume', 'bind-deployment'])
+    assert.equal((await f.command(action, { protocol: preparationProtocol, anchor })).status, 403);
+  assert.equal((await f.dispatch(player, new Request(ordinary().url, { method: 'POST',
+    body: 'approved', headers: f.headers() }))).status, 403);
+  assert.equal((await client.check()).protocol, preparationProtocol);
+  for (const id of callerIds) assert.equal((await f.dispatch(id)).status, 403);
+});
+
+test('database preparation rejects mixed protocols, existing deployments, enabled callers and production', async t => {
+  const ordinaryController = fixture(t);
+  const f = fixture(t, { preparation: true, bindings: disabledBindings() });
+  const enabled = disabledBindings();
+  enabled.get(player).enabled = true;
+  assert.throws(() => fixture(t, { preparation: true, bindings: enabled }));
+  assert.throws(() => openStagingController({ ...f.options, predecessor: {} }));
+  assert.throws(() => preparationClient(f, { predecessor: {} }));
+  assert.throws(() => preparationClient(f, { target: configuration.environments.production }));
+  assert.throws(() => preparationClient(f, { target: { ...target, maintenance: { externalCallers: [] } } }));
+  await assert.rejects(preparationClient(ordinaryController).preflightPreparation(), { code: 'INGRESS_PROVIDER' });
+  const normal = preparationClient(f, { preparation: false });
+  await assert.rejects(normal.preflightPreparation(), { code: 'INGRESS_SEQUENCE' });
+  await assert.rejects(normal.pause({ onCheckpoint: assert.fail }), { code: 'INGRESS_PROVIDER' });
+  assert.equal((await f.command('snapshot', { protocol: 'bind-deployment-v1' })).status, 403);
+  assert.equal((await f.command('snapshot')).status, 403);
+});
+
+test('preparation rechecks a signed idle snapshot before persisting any checkpoint', async t => {
+  const f = fixture(t, { preparation: true, bindings: disabledBindings() });
+  let change;
+  const client = preparationClient(f, { save: assert.fail, request: async (_, init) => {
+    const { observation } = await (await f.submit(JSON.parse(init.body))).json();
+    if (change) change(observation);
+    const signature = createHmac('sha256', Buffer.from(f.options.key, 'hex'))
+      .update('observation\n' + stable(observation)).digest('hex');
+    return Response.json({ observation, signature });
+  } });
+  await client.preflightPreparation();
+  for (change of [o => { o.callers[0].enabled = true; }, o => { o.callers[1].inFlight = 1; },
+    o => { o.protocol = 'bind-deployment-v1'; }, o => { o.fixtureOnly = true; }, o => { o.held = true; }])
+    await assert.rejects(client.pause({ onCheckpoint: assert.fail }), { code: /^INGRESS_(AUTH|PREPARATION)$/u });
+  const badStore = preparationClient(f, { save: async () => ({}) });
+  await badStore.preflightPreparation();
+  await assert.rejects(badStore.pause({ onCheckpoint: assert.fail }), { code: 'INGRESS_CHECKPOINT' });
+});
 
 test('local CLI exercises the release client and refuses target selection or hosted execution', async t => {
   const output = directory(t);

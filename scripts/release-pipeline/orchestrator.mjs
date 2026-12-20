@@ -8,6 +8,7 @@ import { classifyLedgerAgainstPlan, planMigrations, renderMigrationTransaction, 
 import { verifySchemaReference } from './schema.mjs';
 import { maintenanceGuardSql, validateWorkerHold, workerHoldFromEvidence } from './maintenance.mjs';
 import { newReceipt, receiptSummary, sealReceipt, validateReceipt } from './receipts.mjs';
+import { requirePreparationPlan, verifyPreparation } from './preparation.mjs';
 
 const verified = (value, environment, projectRef, sourceCommit, phase) => {
   demand(value?.status === 'verified' && value.environment === environment && value.projectRef === projectRef &&
@@ -20,10 +21,17 @@ const verified = (value, environment, projectRef, sourceCommit, phase) => {
 export async function executeRelease({ root, output, configuration, environment, manifest, previousManifest, previousReceipt,
   stagingEvidence, qualification, reference, referenceRunId, adapters, acceptance, continuation,
   loadControls, ingress, runId, runAttempt, now = () => new Date(), onProgress = () => {},
-  services = {} }) {
+  preparation = false, assertCurrentMain, services = {} }) {
   validateManifest(manifest);
   demand(['staging', 'production'].includes(environment), 'ENVIRONMENT', 'Unknown release environment.');
   const target = configuration.environments[environment];
+  const checkPreparationTarget = async () => {
+    await assertCurrentMain();
+    const publication = await adapters.readPublication(environment, { allowAbsent: true });
+    demand(publication.status === 'verified' && publication.environment === 'staging' &&
+      publication.projectRef === target.supabase.projectRef && publication.publicationState === 'absent' &&
+      publication.deploymentId === null, 'PREPARATION_PUBLICATION', 'Clean staging must still be unpublished.');
+  };
   const gates = { planMigrations, renderMigrationTransaction, verifyAppliedPlan, verifySchemaReference, maintenanceGuardSql,
     classifyLedgerAgainstPlan, validateContinuationEvidence, validateContinuationPublication, validateContinuationRehearsal,
     continuationRisk, validateWorkerHold, ...services };
@@ -52,6 +60,11 @@ export async function executeRelease({ root, output, configuration, environment,
   await save();
   try {
     await phase('qualification', async () => {
+      if (preparation) demand(preparation === true && environment === 'staging' &&
+        target.dataPolicy === 'disposable' && target.maintenance.cronProfile === 'staging-disabled-v1' &&
+        target.maintenance.durableCheckpointRequired && target.maintenance.externalInventoryRequired &&
+        !previousManifest && !previousReceipt && !continuation && !stagingEvidence && Number(runAttempt) === 1,
+      'PREPARATION_CONTEXT', 'Database preparation requires clean disposable staging.');
       demand(qualification?.artifact?.sourceCommit === manifest.source.commit && qualification.run.conclusion === 'success' &&
         String(referenceRunId) === String(qualification.run.id), 'QUALIFICATION_SOURCE', 'Exact-source native CI evidence is required.');
       if (environment === 'production') {
@@ -78,7 +91,13 @@ export async function executeRelease({ root, output, configuration, environment,
     await phase('preflight', async () => {
       // Validate non-database setup before the first mutation. In particular a
       // missing browser fixture must never be discovered after SQL is committed.
-      await acceptance.preflight();
+      if (preparation) {
+        await assertCurrentMain();
+        const closed = await ingress.preflightPreparation();
+        demand(closed.status === 'verified' && closed.protocol === 'database-preparation-v1',
+          'PREPARATION_FENCE', 'A closed preparation controller is required.');
+        receipt.preparationPreflight = closed;
+      } else await acceptance.preflight();
       demand(typeof adapters.preflight === 'function', 'PREFLIGHT_REQUIRED', 'Provider readiness validation is required.');
       const provider = verified(await adapters.preflight(environment, manifest), environment,
         target.supabase.projectRef, manifest.source.commit, 'preflight');
@@ -102,6 +121,11 @@ export async function executeRelease({ root, output, configuration, environment,
       const ledger = await adapters.readLedger(environment);
       if (continued) ledgerOutcome = gates.classifyLedgerAgainstPlan({ plan: continued.selected.plan, ledger });
       plan = gates.planMigrations({ root, environment, projectRef: target.supabase.projectRef, ledger });
+      if (preparation) {
+        requirePreparationPlan(plan, manifest);
+        demand(provider.previousDeploymentId === null, 'PREPARATION_PUBLICATION', 'Staging already has a published deployment.');
+        await checkPreparationTarget();
+      }
       const risk = executionRisk(manifest, plan, previousManifest);
       effective = { ...manifest, risk: continued ? gates.continuationRisk({ risk, continuation: continued.proof }) : risk };
       assertRequiredWorkers(effective, manifest.artifacts.edge.functions.map(worker => worker.name));
@@ -177,6 +201,7 @@ export async function executeRelease({ root, output, configuration, environment,
           await save();
         } });
       if (scheduler?.needsRegistration) {
+        if (preparation) await checkPreparationTarget();
         const fresh = await ingress.check();
         if (recoveryRequired) demand(Date.parse(receipt.steps.recovery.expiresAt) > now().getTime(),
           'RECOVERY_EXPIRED', 'Recovery evidence expired before staging scheduler registration. Reassess the point before writing.');
@@ -214,6 +239,11 @@ export async function executeRelease({ root, output, configuration, environment,
       return { ...hold, status: 'verified', holdStatus: hold.status };
     }, { required: effective.risk.requiresMaintenance });
     await phase('database', async () => {
+      if (preparation) {
+        await checkPreparationTarget();
+        demand(hold && hold.jobs.length === 7 && hold.jobs.every(job => job.active === false),
+          'PREPARATION_WORKERS', 'Require the complete disabled worker hold.');
+      }
       if (hold) await ingress.check();
       const guardSql = hold ? gates.maintenanceGuardSql({ hold, policy: target.maintenance ?? configuration.maintenance }) : '';
       const sql = gates.renderMigrationTransaction({ root, plan, guardSql });
@@ -246,6 +276,18 @@ export async function executeRelease({ root, output, configuration, environment,
       verified(await adapters.verifyWorkerHold(environment, { manifest: effective, hold }), environment, target.supabase.projectRef, manifest.source.commit, 'maintenance');
     };
     await checkHold();
+    if (preparation) {
+      await checkPreparationTarget();
+      const proof = gates.verifyAppliedPlan(plan, await adapters.readLedger(environment));
+      demand(proof.ledgerSha256 === receipt.steps.database.ledgerSha256,
+        'PREPARATION_LEDGER', 'The ledger changed during schema verification.');
+      receipt.preparationFence = await ingress.check();
+      const prepared = { ...receipt, operation: 'prepare-database', status: 'database-only', completedAt: now().toISOString() };
+      verifyPreparation({ receipt: prepared, plan, manifest });
+      receipt = prepared;
+      await save();
+      return receipt;
+    }
     const verifyUnchangedEdge = previousManifest?.artifacts.edge.sha256 === manifest.artifacts.edge.sha256 &&
       (!continued || !effective.risk.requiresMaintenance);
     await phase('edge', () => verifyUnchangedEdge

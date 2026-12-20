@@ -9,6 +9,7 @@ import { assertSource, buildManifest, validateManifest, verifyManifestSource } f
 import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { createGitHub } from './github.mjs';
 import { runEnrollment, rollbackBundle } from './enrollment.mjs';
+import { requirePreparationDispatch, verifyPreparation } from './preparation.mjs';
 import { createAdapters, databaseEnvironment } from './adapters.mjs';
 import { restoreOffline, rehearseSynthetic } from './restore.mjs';
 import { createIngress } from './ingress.mjs';
@@ -131,6 +132,13 @@ async function authenticatedArtifact(github, origin, directory, { configuration,
   demand(digest(manifest.repository) === digest(configuration.repository), 'MANIFEST_REPOSITORY', 'Release evidence belongs to another repository.');
   if (origin.run.path === '.github/workflows/deploy-staging.yml') demand(manifest.source.commit === origin.run.head_sha, 'STAGING_SOURCE', 'Staging run and candidate source differ.');
   await github.assertMerged(manifest.source.commit);
+  if (historyOnly && kind === 'staging' && receipt.operation === 'prepare-database' &&
+    origin.run.path === '.github/workflows/deploy-staging.yml' && origin.run.event === 'workflow_dispatch' &&
+    origin.run.conclusion === 'success' && origin.run.run_attempt === 1) {
+    validateReceipt(receipt, { manifest, environment: kind, configuration, runId: origin.run.id, runAttempt: 1, requireComplete: false });
+    verifyPreparation({ receipt, manifest, plan: await loadJson(path.join(directory, 'migration-plan.json')) });
+    return { manifest, receipt, origin, setupOnly: true };
+  }
   if (historyOnly && kind === 'staging' && receipt.operation === 'first-enrollment' &&
     origin.run.path === '.github/workflows/deploy-staging.yml' && origin.run.event === 'workflow_dispatch' &&
     origin.run.conclusion === 'success' && origin.run.run_attempt === 1 && receipt.status === 'setup-only' &&
@@ -429,6 +437,11 @@ async function nativeReference(github, manifest, directory) {
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const { command, options } = parseArguments(argv);
+  const preparation = env.RELEASE_PREPARE_DATABASE === 'true';
+  demand([undefined, 'false', 'true'].includes(env.RELEASE_PREPARE_DATABASE) &&
+    (!preparation || (command === 'staging' && !options['continue-from-run'] &&
+      !options['continue-from-attempt'] && env.RELEASE_FIRST_ENROLLMENT === 'false')),
+  'PREPARATION_CONTEXT', 'Database preparation is exclusive to a fresh staging dispatch.');
   const root = process.cwd(); const output = path.resolve(options.output);
   const { configuration } = await loadConfiguration(root);
   if (command === 'rehearse-ingress') {
@@ -573,6 +586,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       continueFromRun: options['continue-from-run'], continueFromAttempt: options['continue-from-attempt'],
       directory: path.join(inputs, 'release-history'), currentRunId: env.GITHUB_RUN_ID, currentRunAttempt: env.GITHUB_RUN_ATTEMPT });
     await writeJson(path.join(output, 'history.json'), history);
+    if (preparation) requirePreparationDispatch({ command, env, manifest, previous, continuation });
     if (env.RELEASE_FIRST_ENROLLMENT === 'true') {
       const projectRef = configuration.environments.staging.supabase.projectRef;
       const binding = await runEnrollment({ command, env, manifest, previous, continuation, adapters,
@@ -601,7 +615,9 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       stagingEvidence, ...qualified, adapters, acceptance, continuation,
       loadControls: async policy => operationalEvidence(github, manifest, environment, path.join(inputs, 'controls'), configuration,
         { ...policy, procedureSha256: await recoveryProcedureSha256(root) }),
-      ingress: createIngress({ env, target: configuration.environments[environment], manifest }),
+      preparation, assertCurrentMain: async () => demand((await github.api('/commits/main')).sha === manifest.source.commit,
+        'PREPARATION_MAIN', 'Preparation requires the current qualified main commit.'),
+      ingress: createIngress({ env, target: configuration.environments[environment], manifest, preparation }),
       runId: env.GITHUB_RUN_ID, runAttempt: env.GITHUB_RUN_ATTEMPT,
       onProgress: value => console.log(JSON.stringify(value)) });
   } catch (error) {

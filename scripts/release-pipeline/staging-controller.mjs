@@ -17,7 +17,7 @@ const denied = () => new Response(null, { status: 403, headers: { 'cache-control
 const isRecent = (value, time) => typeof value === 'string' && Date.parse(value) <= time &&
   time - Date.parse(value) <= 30000 && iso(Date.parse(value)) === value;
 
-export function openStagingController({ file, initialize = false, identity, key, bindings, predecessor,
+export function openStagingController({ file, initialize = false, identity, key, bindings, predecessor, preparation = false,
   now = Date.now, wait = sleep, drainTimeoutMs = target.maintenance.drainTimeoutMs }) {
   requireState(identity.environment === 'staging' && identity.projectRef === target.supabase.projectRef &&
     COMMIT.test(identity.sourceCommit) && /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(identity.releaseId) &&
@@ -26,7 +26,9 @@ export function openStagingController({ file, initialize = false, identity, key,
     typeof key === 'string' && HASH.test(key) &&
     Number.isSafeInteger(drainTimeoutMs) &&
     drainTimeoutMs > 0 && drainTimeoutMs <= target.maintenance.drainTimeoutMs);
-  const scope = Object.freeze({ ...identity });
+  requireState(typeof preparation === 'boolean' && identity.protocol === undefined &&
+    (!preparation || predecessor === undefined));
+  const scope = Object.freeze({ ...identity, ...(preparation ? { protocol: 'database-preparation-v1' } : {}) });
   // An independently pinned predecessor is required for a recovery attempt.
   // The current source still owns every control request and the checkpoint.
   const previous = predecessor === undefined ? null : Object.freeze({ ...predecessor });
@@ -35,7 +37,7 @@ export function openStagingController({ file, initialize = false, identity, key,
     previous.releaseId.startsWith('release-' + previous.sourceCommit.slice(0, 12) + '-') &&
     typeof previous.deploymentId === 'string' && /^dpl_[a-zA-Z0-9]+$/u.test(previous.deploymentId) &&
     Object.keys(previous).length === 3);
-  const protocol = { protocol: 'bind-deployment-v1', predecessorSha256: previous ? digest(previous) : null };
+  const protocol = { protocol: scope.protocol ?? 'bind-deployment-v1', predecessorSha256: previous ? digest(previous) : null };
   // Holds and leases survive a restart. Authorization to resume does not.
   const session = randomUUID();
   const routes = new Map();
@@ -44,10 +46,11 @@ export function openStagingController({ file, initialize = false, identity, key,
     const entry = bindings.get(id);
     requireState(typeof entry?.enabled === 'boolean' && typeof entry.handle === 'function');
     const persona = { 'web-player-writes': 'player', 'web-staff-writes': 'staff' }[id];
-    if (persona) requireState(typeof entry.isEnrolled === 'function' &&
+    if (preparation) requireState(entry.enabled === false);
+    else if (persona) requireState(typeof entry.isEnrolled === 'function' &&
       Array.isArray(entry.probeRoutes) && entry.probeRoutes.length > 0 &&
       entry.probeRoutes.every(route => /^(GET|POST) \/api\/[a-z0-9/-]+$/u.test(route)));
-    routes.set(id, { ...entry, persona, probeRoutes: new Set(entry.probeRoutes ?? []) });
+    routes.set(id, { ...entry, persona, probeRoutes: new Set(preparation ? [] : entry.probeRoutes ?? []) });
   }
   const flags = ids.map(id => ({ id, enabled: routes.get(id).enabled }));
   const binding = digest({ scope, flags, ...protocol, keyDigest: hash(key),
@@ -99,8 +102,8 @@ export function openStagingController({ file, initialize = false, identity, key,
     const held = ['held', 'draining'].includes(row.phase);
     const time = now();
     const callers = flags.map(({ id, enabled }) => ({ id, enabled: enabled && !held,
-      state: held ? 'paused' : 'resumed', inFlight: get('SELECT count(*) AS n FROM activity WHERE caller=?', id).n }));
-    const observation = { ...scope, ...protocol, held, fixtureOnly: row.phase === 'held', durableFence: held,
+      state: held ? 'paused' : preparation ? 'disabled' : 'resumed', inFlight: get('SELECT count(*) AS n FROM activity WHERE caller=?', id).n }));
+    const observation = { ...scope, ...protocol, held, fixtureOnly: !preparation && row.phase === 'held', durableFence: held,
       ...(row.deployment ? { deploymentSha256: hash(row.deployment) } : {}),
       requestSha256: digest(payload), anchorSha256: row.anchor, inventoryComplete: true, status: 'verified',
       observedAt: iso(time), expiresAt: iso(time + 2 * 3600000), callers };
@@ -109,8 +112,14 @@ export function openStagingController({ file, initialize = false, identity, key,
   }
   function start(payload) {
     const row = state();
-    requireState(payload.schemaVersion === 1 && Object.entries(scope).every(([k,v]) => payload[k] === v) &&
+    requireState(payload.schemaVersion === 1 && payload.protocol === scope.protocol &&
+      Object.entries(scope).every(([k,v]) => payload[k] === v) &&
       digest(payload.callerIds) === digest(ids));
+    // A database preparation can only move an already-disabled inventory
+    // into a durable hold. There is no fixture exception or resume action.
+    if (preparation) requireState(['snapshot', 'pause', 'inspect'].includes(payload.action) &&
+      !payload.deployment && !payload.verifiedAt && row.deployment === null && count() === 0 &&
+      (payload.action !== 'snapshot' || row.phase === 'open'));
     if (payload.action === 'snapshot') {
       requireState(row.phase !== 'resumed');
       const observation = observe(payload, row);
@@ -122,7 +131,7 @@ export function openStagingController({ file, initialize = false, identity, key,
     if (payload.action === 'pause') {
       if (row.phase === 'open') {
         const { stored, ...checkpoint } = anchor;
-        requireState(row.snapshot && checkpoint.kind === 'release-caller-checkpoint' &&
+        requireState(row.snapshot && checkpoint.kind === 'release-caller-checkpoint' && checkpoint.protocol === scope.protocol &&
           Object.entries(scope).every(([k,v]) => checkpoint[k] === v) && checkpoint.snapshotSha256 === row.snapshot &&
           checkpoint.priorSha256 === digest(flags) && digest(checkpoint.prior) === digest(flags) &&
           stored.sha256 === digest(checkpoint) && stored.readbackSha256 === stored.sha256 &&
@@ -201,7 +210,7 @@ export function openStagingController({ file, initialize = false, identity, key,
 
   async function dispatch(id, request) {
     const entry = routes.get(id);
-    if (!entry) return denied();
+    if (!entry || preparation) return denied();
     let lease;
     let clean;
     let fixtureRequest = false;
