@@ -63,6 +63,8 @@ const evidence = {
     formatValid: false,
     persistedMatchWithoutRotation: false,
     prefilledWithoutTruncation: false,
+    openings: [],
+    resetRequests: 0,
   },
   playersCreatedThroughRenderedUi: 0,
   concurrentLogin: false,
@@ -206,9 +208,10 @@ async function waitForAdminConsole(page) {
   await page.waitForURL(/\/admin\/(?:index\.html)?(?:\?.*)?$/, { timeout: 120_000 });
   await page.waitForFunction(() => {
     const preview = document.getElementById("adminPreview");
-    return Boolean(preview && !preview.hidden && preview.childElementCount > 0);
+    const terminal = window.Econovaria?.features?.adminOverviewTerminal;
+    return Boolean(preview && !preview.hidden && preview.childElementCount > 0 &&
+      terminal?.authState?.state === "ready" && !terminal.sessionBootstrapPromise);
   }, undefined, { timeout: 120_000 });
-  await page.waitForTimeout(1200);
 }
 
 async function signInAdmin(page, expectedGameId) {
@@ -277,12 +280,29 @@ async function navigateAdminSection(page, name) {
   assertNoFailedRequests(`Admin ${name}`, evidence.adminRequests, startIndex);
 }
 
-async function openShareModal(page) {
-  const share = page.locator("[data-econovaria-game-session-card]")
-    .getByRole("button", { name: /^Share (?:game code|access)/u });
-  await share.waitFor({ state: "visible", timeout: 30_000 });
+async function openShareModal(page, opening) {
+  const cards = page.locator("[data-econovaria-game-session-card]");
+  const share = cards.getByRole("button", { name: /^Share (?:game code|access)/u });
+  const started = performance.now();
+  const observation = { opening };
+  evidence.gameCode.openings.push(observation);
+  try {
+    await share.waitFor({ state: "visible", timeout: 30_000 });
+  } finally {
+    observation.waitMs = Math.round(performance.now() - started);
+    if (!page.isClosed()) {
+      observation.cards = await cards.count();
+      observation.visibleCards = await cards.filter({ visible: true }).count();
+      observation.visibleShare = await share.filter({ visible: true }).count();
+      observation.visibleLogout = await cards.locator("[data-econovaria-admin-logout]:visible").count();
+    }
+    console.log("ADMIN_SHARE_MOUNT " + JSON.stringify(observation));
+  }
+  if (observation.cards !== 1 || observation.visibleCards !== 1 || observation.visibleShare !== 1) {
+    throw new Error("Expected a single game session card and visible Share button.");
+  }
   await share.click();
-  const modal = page.locator('[data-modal-id="share-game-access"]:visible').last();
+  const modal = page.locator('[data-modal-id="share-game-access"]:visible');
   await modal.waitFor({ state: "visible", timeout: 30_000 });
   const label = modal.locator(".admin-terminal-share-modal-code strong");
   await label.waitFor({ state: "visible", timeout: 10_000 });
@@ -302,10 +322,9 @@ async function verifyPersistedShareCode(page, gameId) {
     `/functions/v1/admin-api${gamePath}`,
     `/functions/v1/classroom-api${gamePath}`,
   ]);
-  let attemptedRotation = false;
   const observe = (request) => {
     if (request.method() === "POST" && paths.has(new URL(request.url()).pathname)) {
-      attemptedRotation = true;
+      evidence.gameCode.resetRequests += 1;
     }
   };
   // The disposable gateway proxies the Staff session function, not Vercel's rewrites.
@@ -343,7 +362,7 @@ async function verifyPersistedShareCode(page, gameId) {
   try {
     const before = await readCode();
     for (let opening = 0; opening < 2; opening += 1) {
-      const { modal, code } = await openShareModal(page);
+      const { modal, code } = await openShareModal(page, opening + 1);
       if (code !== before) throw new Error("Share displayed a different code than the persisted Game Code.");
       await page.keyboard.press("Escape");
       if (await modal.isVisible()) {
@@ -352,7 +371,7 @@ async function verifyPersistedShareCode(page, gameId) {
       await modal.waitFor({ state: "hidden", timeout: 10_000 });
     }
     const after = await readCode();
-    if (attemptedRotation || after !== before) {
+    if (evidence.gameCode.resetRequests !== 0 || after !== before) {
       throw new Error("Opening Share attempted to rotate or changed the persisted Game Code.");
     }
     return before;

@@ -1,44 +1,22 @@
 # Econovaria operations
 
-This directory is the repository source of truth for production identity,
-change authority, recovery expectations, and the production-grade program.
+## Current operating guides
 
-- `production-manifest-2026-07-17.json` records the last read-only live audit.
-- `production-change-control.md` defines normal and emergency change paths.
-- `legacy-service-containment.md` defines the evidence and approvals needed to
-  contain the legacy services safely.
-- `branch-cleanup-2026-07-17.md` records the audited GitHub branch-retention
-  decision and safe cleanup boundary.
-- `github-repository-settings.md` defines the main-branch ruleset, required
-  checks, security settings, and protected release environments.
-- `staging-readiness-preflight.md` defines the deterministic fail-closed gate
-  for isolated staging evidence and recovery readiness.
-- `staging-readiness-manifest.template.json` is an intentionally incomplete
-  names-only template; it is never deployment evidence by itself.
-- `isolated-staging-release-platform.md` defines the bounded ownership and
-  completion boundary for immutable artifacts and isolated environments.
-- `release-promotion-runbook.md` defines build-once staging/production promotion
-  and rollback by promoting a prior immutable artifact.
-- `release-configuration.v1.json` records the versioned feature-flag snapshot
-  embedded in release manifests.
-- `promotion-record.template.json` records a staging promotion.
-- `production-promotion-record.template.json` requires the exact staged workflow
-  run, artifact ID, release-manifest digest, artifact-set digest, configuration
-  digest, connected Player/Admin smoke, approval, and rollback target.
-- `staging-player-admin-smoke.template.json` captures connected staging evidence
-  for the Player and Admin beta gates.
-- `environments/` contains development, staging, and production manifest
-  templates. Real identities belong only in reviewed evidence records.
-- `schemas/` contains machine-readable environment, release-manifest, and
-  promotion-record contracts.
-- `evidence/` contains non-sensitive evidence rules, blockers, and dated
-  operational records. Tooling and templates are not deployment evidence.
-- `production-grade-execution-plan.md` is the sequenced engineering program and
-  launch gate.
+- [Release operations](release-pipeline.md) governs environment setup, staging, production promotion, verification and compatible recovery. Target identities come from [environments.json](../../config/release/environments.json).
+- [CI validation](ci-validation.md) covers routing, generated workflows and rollout of the four main checks. See [repository settings](github-repository-settings.md) for policy recommendations and [workflow inventory](release-workflow-inventory.md) for historical dispositions.
+- [Backup and restore](backup-restore-runbook.md) separates encrypted capture, custody and independent restore evidence.
+- [Incident response](incident-response-runbook.md) and [legacy containment](legacy-service-containment.md) cover escalation and ownership.
 
-The immutable artifact workflow also runs `release:validate-neutrality` and
-refuses to package frontend source containing audited live project identities or
-absolute Supabase/Cloudflare Worker origins.
+## Records and templates
+
+- The [change-control policy](production-change-control.md) and [execution plan](production-grade-execution-plan.md) document governance and launch criteria.
+- The [production manifest](production-manifest-2026-07-17.json) and [branch audit](branch-cleanup-2026-07-17.md) are dated snapshots.
+- The [staging rehearsal](staging-readiness-preflight.md) is historical. The [isolated platform](isolated-staging-release-platform.md) and [earlier promotion procedure](release-promotion-runbook.md) redirect to the current runbook.
+- The environment and promotion templates, `schemas/` and `evidence/` document earlier contracts and records.
+
+These records cannot authorize a release or establish the state of a current
+candidate. Use the [release receipts](release-pipeline.md#qualification-and-immutable-evidence)
+for the exact source and attempt.
 
 Do not put API keys, access tokens, passwords, refresh tokens, database URLs, or
 secret values in this directory. Record secret names and owners only.
