@@ -148,36 +148,25 @@ STRIPE_AUTOMATIC_TAX_ENABLED=false
 runtime. No Stripe secret or service-role credential may appear in browser code,
 Vercel public variables, logs, or repository files.
 
-## Staging activation sequence
+## Staging qualification
 
-1. Complete the U.S. Stripe live-account business onboarding separately; keep
-   this integration in sandbox mode while developing.
-2. Install the staging secrets above.
-3. Apply the reviewed licensing and email-outbox migrations.
-4. Configure both sandbox Price IDs in `private.license_products` as disabled.
-5. Deploy:
-   - `license-payment-webhook`;
-   - `stripe-checkout-session`;
-   - `stripe-license-webhook`;
-   - `license-issuance-worker`;
-   - `license-email-worker`.
-6. Create the Stripe sandbox webhook endpoint targeting:
+Keep the integration in sandbox mode and both worker schedulers disabled.
+The old staging project and dedicated license dispatch are retired. Use
+[Deploy Staging](../operations/release-pipeline.md#one-release-owner) for the
+reviewed licensing and email-outbox migrations and Edge source. Verify the
+exact [staging target](../../config/release/environments.json) and release
+receipt before any separately approved sandbox exercise.
 
-```text
-https://eecvbssdvarfcykcfrny.supabase.co/functions/v1/stripe-license-webhook
-```
+The operator must verify disabled sandbox price mappings, independent staging
+secrets, the exact webhook destination and signing secret, and the deployed
+payment ingress, Checkout, Stripe webhook, issuance and email workers.
+Keep mappings disabled until the test window is authorized. Keep business
+onboarding and live credentials separate.
 
-7. Copy the endpoint's `whsec_...` secret into
-   `STRIPE_LICENSE_WEBHOOK_SECRET` and redeploy the Stripe webhook function.
-8. Keep both worker schedulers disabled.
-9. Enable the disabled sandbox product mappings.
-10. Create one USD and one KRW Checkout Session and complete each with Stripe
-    test payment data.
-11. Confirm each payment produces exactly one payment receipt, issuance job,
-    purchase-code verifier, email-outbox row, and delivered test email.
-12. Replay each Stripe event and confirm no second license or email is created.
-13. Run reconciliation and verify every mismatch count is zero.
-14. Only then enable the staging worker schedulers.
+Require one USD and one KRW test checkout. Each must yield exactly one
+payment receipt, issuance job, purchase-code verifier, outbox row and test
+email. Replay each event to prove duplicate prevention. Verify zero
+reconciliation mismatches before considering separate scheduler approval.
 
 ## Production hold
 

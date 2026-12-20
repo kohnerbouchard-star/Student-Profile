@@ -177,15 +177,15 @@ verification secret should be independently generated.
 
 ## Scheduler activation safety
 
-Normal branch pushes deploy the staging functions but call
-`disable_license_issuance_scheduler_v1`, leaving the worker dormant. The
-scheduler can only be enabled by manually dispatching the staging workflow with
-`enable_scheduler=true`.
+The dedicated staging workflow and its scheduler input have been retired.
+[Deploy Staging](../operations/release-pipeline.md#one-release-owner) is the
+only staging release path. A release does not authorize scheduler activation.
 
-Before enabling it, verify all required secrets, configure one immutable paid
-product, complete a signed webhook test, and complete a controlled email test.
-The same kill switch is available for secret rotation, provider changes, or
-incident response.
+Keep issuance disabled until an authorized operator verifies the required
+secrets, one immutable paid product, a signed webhook test and a controlled
+email test. Preserve the `disable_license_issuance_scheduler_v1` kill switch for
+secret rotation, provider changes and incident response. Follow approved
+worker controls for any change.
 
 ## Queue controls
 

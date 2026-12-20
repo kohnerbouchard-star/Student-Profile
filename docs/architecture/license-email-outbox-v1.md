@@ -78,10 +78,11 @@ materialization RPC. The previous completion RPC remains compatible long enough
 to record an already-sent message as a delivered outbox row, preventing a
 rolling deployment from losing delivery evidence.
 
-The source workflow deploys the payment ingress, materialization worker, and
-email worker only through an explicitly confirmed staging dispatch. Both worker schedulers are disabled before optional activation. Each
-**scheduler remains disabled** unless the operator separately enables it after
-secrets and staging evidence are verified.
+The payment ingress, materialization worker and email worker share the
+[protected release pipeline](../operations/release-pipeline.md#one-release-owner).
+The separate staging dispatch was retired. Each **scheduler remains disabled**
+until an operator verifies secrets and staging evidence and obtains separate
+activation approval.
 
 ## Reconciliation
 
@@ -105,7 +106,7 @@ Queue age, attempts, dead letters, and phase-specific counts are available from
 
 ## Activation and production hold
 
-No production deployment is defined by this workflow. Staging activation still
+No production deployment is authorized by this design. Staging activation still
 requires the payment-provider adapter, provider-native signature verification,
 immutable product and price mapping, independent secrets, verified sender
 domain, and a controlled delivery test.

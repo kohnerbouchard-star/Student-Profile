@@ -1,8 +1,10 @@
 # Player Terminal Integration Boundary
 
+**Current CI ownership.** The [Player Terminal suite](../config/ci/suites/player-terminal-verify.yml) selects `player_chromium` through Browser validation. Keep changes within the reviewed PR scope. Changes to validation belong in the suite and [compiler](../docs/operations/ci-validation.md#maintaining-suites).
+
 This directory contains the isolated Econovaria player-terminal v7.4 baseline and its frontend-only verification tools.
 
-## Current phase
+## Historical v7.4 import scope
 
 The package is intentionally **not connected to production Supabase or the deployed Edge Functions**. It is being imported as the visual and interaction baseline for the v7.5 API-readiness hardening release.
 
@@ -11,7 +13,7 @@ The package is intentionally **not connected to production Supabase or the deplo
 Work in this branch may change:
 
 - `player-terminal/**`
-- `.github/workflows/player-terminal-verify.yml`
+- the former package verification workflow (retired)
 
 Work in this branch must not change:
 
@@ -37,6 +39,6 @@ The first staging slice should be limited to:
 
 No additional route should be enabled until its capability, response contract, authorization, idempotency, and refresh behavior are verified.
 
-## Collision policy
+## Collision policy for the original import
 
-Backend work can continue independently because this package uses a new directory and a package-scoped workflow. If another branch modifies a protected path listed above, resolve that work outside this branch rather than pulling backend changes into the player-terminal commit.
+The original import kept frontend and backend changes separate. If another branch modifies a protected path listed above, resolve that work outside this branch rather than pulling backend changes into the player-terminal commit.
