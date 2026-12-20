@@ -6342,6 +6342,25 @@
       ]
     }
   },
+  "task9-disposable-mixed-qualification": {
+    "events": {
+      "pull_request": {
+        "branches": [
+          "main"
+        ],
+        "paths": [
+          "config/ci/suites/task9-disposable-mixed-qualification.yml",
+          "scripts/task9-native-mixed-load.py",
+          "scripts/ci/task9_reset.py"
+        ]
+      }
+    },
+    "jobs": {
+      "database": [
+        "task9-disposable-mixed-qualification__qualify"
+      ]
+    }
+  },
   "vercel-deployment-contract": {
     "events": {
       "pull_request": {

@@ -83,8 +83,8 @@ def pin(steps):
 def classify(suite, name, job):
     if suite == 'marketplace-preconvergence':
         return 'marketplace'
-    # Both launch disposable databases through helpers outside the YAML.
-    if suite in ('ref-018-attendance-qualification', 'campaign-served-worker'):
+    # These suites launch disposable databases through helpers outside the YAML.
+    if suite in ('ref-018-attendance-qualification', 'campaign-served-worker', 'task9-disposable-mixed-qualification'):
         return 'database'
     commands = '\n'.join(step.get('run', '') for step in job['steps'])
     browser = bool(re.search('playwright|npm (?:--prefix .* )?run browser|chromium|browser-smoke', commands, re.I))
