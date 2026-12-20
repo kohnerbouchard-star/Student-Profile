@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUITES = 'config/ci/suites/'
 WORKFLOWS = '.github/workflows/'
 SHA = re.compile('[0-9a-f]{40}')
-DEFAULT_TYPES = ('opened', 'reopened', 'synchronize', 'ready_for_review', 'converted_to_draft')
+DEFAULT_TYPES = ('opened', 'reopened', 'synchronize')
 
 
 def glob_regex(pattern):

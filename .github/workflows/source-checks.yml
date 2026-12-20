@@ -1296,9 +1296,11 @@ jobs:
         retention-days: 14
     - name: Run Repository Quality and Supply Chain Security
       shell: bash
-      run: |
+      run: |-
         set -euo pipefail
-        npm test 2>&1 | tee /tmp/phase10a4-repository-quality.log
+        if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" != main ]; then
+          npm test 2>&1 | tee /tmp/phase10a4-repository-quality.log
+        fi
         npm run security:verify 2>&1 | tee /tmp/phase10a4-supply-chain-security.log
     - name: Upload authority diagnostics
       if: failure()
@@ -1612,9 +1614,11 @@ jobs:
         retention-days: 14
     - name: Run Repository Quality and Supply Chain Security
       shell: bash
-      run: |
+      run: |-
         set -euo pipefail
-        npm test 2>&1 | tee /tmp/phase10a3-repository-quality.log
+        if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" != main ]; then
+          npm test 2>&1 | tee /tmp/phase10a3-repository-quality.log
+        fi
         npm run security:verify 2>&1 | tee /tmp/phase10a3-supply-chain-security.log
     - name: Upload authority diagnostics
       if: failure()

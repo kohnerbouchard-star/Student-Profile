@@ -5,6 +5,7 @@ import subprocess
 import unittest
 from compile import build, caller, files, gate_step, GROUPS, Loader, S, W, ROOT, STORE
 from routes import matches, normalize_diff, plan, select
+from check_rollout import RULESET, missing
 import yaml
 
 
@@ -33,6 +34,32 @@ class Routing(unittest.TestCase):
             self.assertEqual(list(doc['on']), ['workflow_call'])
             self.assertEqual(set(doc['jobs']['verify_selection']['needs']), set(self.workers[group]))
 
+    def test_main_ruleset_and_producers(self):
+        settings = json.loads(RULESET.read_text())
+        self.assertEqual(settings['conditions'], {'ref_name':{'include':['refs/heads/main'],'exclude':[]}})
+        self.assertEqual([r['type'] for r in settings['rules']], ['required_status_checks'])
+        rules = settings['rules'][0]['parameters']['required_status_checks']
+        self.assertEqual(len(rules),4)
+        self.assertEqual({r['integration_id'] for r in rules}, {15368})
+        producers = []
+        for name in ('release-pipeline-ci','domain-validation','browser-validation','supply-chain-security'):
+            doc = yaml.load((W/f'{name}.yml').read_text(), Loader=Loader)
+            for event in ('pull_request','push'):
+                options = doc['on'][event] or {}
+                self.assertFalse({'paths','paths-ignore','branches-ignore'} & options.keys())
+                self.assertIn('main',options.get('branches',['main']))
+            producers.extend(job['name'] for job in doc['jobs'].values()
+                             if job.get('name','').endswith(' gate') and job.get('if') == 'always()')
+        self.assertCountEqual(producers, [r['context'] for r in rules])
+        valid = [{'app':{'id':15368}, 'head_sha':'a'*40,'name':n,'status':'completed','conclusion':'success'}
+                 for n in producers]
+        self.assertEqual(missing(valid, 'a'*40, rules),[])
+        for patch in [{'app':{'id':1}}, {'head_sha':'b'*40}, {'status':'in_progress'},
+                      {'conclusion':'skipped'}, {'conclusion':'failure'}, {'conclusion':'cancelled'}]:
+            self.assertEqual(missing([{**valid[0],**patch}]+valid[1:], 'a'*40, rules),[producers[0]])
+        for rows in (valid[1:],valid+[valid[0]]):
+            self.assertEqual(missing(rows, 'a'*40, rules),[producers[0]])
+
     def test_globs_and_order(self):
         self.assertTrue(matches(['a/b/c.ts'], ['a/**/*.ts']))
         self.assertTrue(matches(['a/c.ts'], ['a/**/*.ts']))
@@ -57,7 +84,7 @@ class Routing(unittest.TestCase):
                 select(self.catalog, 'workflow_dispatch', {'inputs':{'suite':name}}, 'main', None)
 
     def test_no_duplicate_browser_or_replay_and_preserve_isolation(self):
-        for event in ('opened', 'synchronize', 'ready_for_review', 'converted_to_draft'):
+        for event in ('opened', 'synchronize', 'reopened'):
             payload = {'action':event}
             domain = plan(self.catalog, 'domain','pull_request',payload,'main',None)
             browser = plan(self.catalog, 'browser','pull_request',payload,'main',None)
@@ -78,6 +105,25 @@ class Routing(unittest.TestCase):
         self.assertEqual(replay.count('supabase db reset --workdir backend --local'),2)
         self.assertIn('player-contract-public-key-resolution-migration',replay)
         self.assertIn('redact-econovaria-ci-log',replay)
+
+    def test_review_state_does_not_repeat_the_regression_run(self):
+        historical = {k for k,v in self.catalog.items() if 'types' in v['events'].get('pull_request', {})}
+        self.assertEqual(historical, {'canonical-fx-authority-v1', 'fx-temporal-cutover-qualification'})
+        for family in ('domain', 'browser'):
+            doc = caller(family,self.catalog,self.workers)
+            self.assertEqual(set(doc['on']['pull_request']['types']), {'opened','synchronize','reopened'})
+
+    def test_store_security_checks_run_even_on_shared_root_test_events(self):
+        scripts = [s['run'] for job in self.workers['source'].values() for s in job['steps']
+                   if s.get('name') == 'Run Repository Quality and Supply Chain Security']
+        self.assertEqual(len(scripts), 2)
+        for script in scripts:
+            for event, base, ref, tests in [('push','','main',False),('pull_request','main','pr',False),
+                                            ('pull_request','feature','pr',True),('workflow_dispatch','','main',True)]:
+                env = dict(os.environ,GITHUB_EVENT_NAME=event,GITHUB_BASE_REF=base,GITHUB_REF_NAME=ref)
+                run = subprocess.run(['bash','-e','-c', 'npm() { echo "$*"; }\ntee() { cat; }\n' + script],
+                                     env=env,capture_output=True,text=True,check=True)
+                self.assertEqual(run.stdout.splitlines(), ['test']*tests + ['run security:verify'])
 
     def test_do_not_grant_status_write_to_execution(self):
         jobs = caller('domain',self.catalog,self.workers)['jobs']

@@ -4,10 +4,8 @@ name: Browser validation
   pull_request:
     types:
     - opened
-    - synchronize
     - reopened
-    - ready_for_review
-    - converted_to_draft
+    - synchronize
   push:
     branches:
     - agent/crafting-item-runtime-v1

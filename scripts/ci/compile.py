@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 import yaml
-from routes import ROOT, glob_regex
+from routes import ROOT, DEFAULT_TYPES, glob_regex
 
 W = ROOT/'.github/workflows'
 S = ROOT/'config/ci/suites'
@@ -161,7 +161,8 @@ def build():
                 continue
             if 'needs' in job:
                 job['needs'] = suite + '__' + job['needs']
-            if 'environment' in job or 'secrets' in job:
+            if ('environment' in job or 'secrets' in job or
+                    re.search(r'\bsecrets\s*[.\[]', str(job))):
                 raise ValueError('Validation must be isolated from hosted credentials')
             if group == 'marketplace':
                 job['permissions'] = READ
@@ -182,6 +183,15 @@ def build():
                     if 'if' in step or step.get('id') or step.get('working-directory') not in (None,'backend'):
                         raise ValueError('Unexpected test context')
                     step['if'] = "github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref_name != 'main') || (github.event_name == 'pull_request' && github.base_ref != 'main')"
+                if (suite in (CUTOVER, 'business-store-atomic-settlement-v2') and
+                        step.get('name') == 'Run Repository Quality and Supply Chain Security'):
+                    # The unique security command remains unconditional. Only
+                    # share the root test run for events handled by Release CI.
+                    step['run'], count = re.subn(r'^npm test 2>&1 [|] tee /tmp/phase10a[34]-repository-quality[.]log$',
+                        lambda m: 'if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "${GITHUB_BASE_REF:-$GITHUB_REF_NAME}" != main ]; then\n  ' + m[0] + '\nfi',
+                        cmd, flags=re.M)
+                    if count != 1 or 'npm run security:verify' not in step['run']:
+                        raise ValueError('Review the Store test scope')
                 if suite == 'repository-quality' and step.get('id') == 'repository-tests':
                     step['if'] = "github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main')"
                 if suite == 'economic-balance-exploit-lab' and "allowed='^(" in cmd:
@@ -222,7 +232,10 @@ def worker(group, jobs):
 def caller(family, catalog, workers):
     domain = family == 'domain'
     groups = (*GROUPS, 'marketplace') if domain else ('browser','connected')
-    events = {'pull_request':{'types':['opened','synchronize','reopened','ready_for_review','converted_to_draft']},
+    # Only the historical, fixed PR 671 and 1005 rehearsals subscribed to
+    # draft state changes. Both are closed. Do not reschedule unrelated work
+    # when the same tested SHA is marked ready for review.
+    events = {'pull_request':{'types':list(DEFAULT_TYPES)},
               'push':{'branches':sorted({b for r in catalog.values() for b in r['events'].get('push',{}).get('branches',[])})}}
     if domain:
         events['workflow_dispatch'] = {'inputs':{'suite':{'description':'Suite ID from docs/operations/ci-validation.md',

@@ -87,7 +87,8 @@ export const AMENDMENT_PATHS = [
   ".github/workflows/button-action-coverage.yml",
   ".github/workflows/configurable-stock-market-timezone-v1.yml",
   ".github/workflows/crafting-item-runtime.yml",
-  ".github/workflows/release-pipeline-ci.yml",
+  // This immutable PR982 record predates the release pipeline migration.
+  ".github/workflows/database-replay.yml",
   ".github/workflows/economic-core-request-claims.yml",
   ".github/workflows/environment-neutral-browser.yml",
   ".github/workflows/exchange-calendar-runtime-v1.yml",

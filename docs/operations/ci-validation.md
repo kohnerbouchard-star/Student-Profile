@@ -26,11 +26,17 @@ node scripts/release-pipeline/workflow-inventory.mjs --check
 node --test scripts/workflow-action-pinning.test.mjs scripts/release-pipeline/workflow-inventory.test.mjs
 ```
 
+PRs run on open, synchronize and reopen. The only selectors for draft state changes belonged to closed [PR 671](https://github.com/kohnerbouchard-star/Student-Profile/pull/671) and merged [PR 1005](https://github.com/kohnerbouchard-star/Student-Profile/pull/1005). Changing the review state of a tested commit does not reschedule the regression suites. Use a rerun for the same commit when necessary.
+
 The scope job reads the complete Git diff, including deletions, ordered exclusions, renames, and suite changes. An unchanged move from a historical workflow path to its matching suite is a relocation. A modified suite selects its own jobs. Source, database, browser and connected callers are limited to selected IDs. Selection and completion checks fail on missing or unexpected results. Distinct journeys retain their own fixtures. The shared Player browser job retains Business assertions. Store replay uses the redacted diagnostics path and keeps public-key repair tests. Released validation results are bound to the commit tested. No database state crosses jobs.
 
 The previous payroll writer for PR 657 and unavailable manual account recovery job are excluded from generated execution. The obsolete exchange-calendar writer has no replacement write path. Branch hygiene uses a separate permission and verifies the branch before cleanup. Marketplace verification has read permissions. A separate job publishes its result without checking out PR code.
 
 ## Rollout and recovery
+
+The main-only ruleset request is in `config/ci/main-checks.json`. It is inert in the repository. Use the GitHub CLI with read access to run `python3 -B scripts/ci/check_rollout.py`. It verifies the four checks against the exact current main commit and every open PR to main, including app ID 15368. It stops on ambiguous or missing results, outstanding checks, a changed snapshot or an existing ruleset with the same name. Update pre-migration PRs through their owners and resolve failures before activation.
+
+Only after the preflight passes on merged definitions and the owner approves activation, an administrator can create this separate rule with `gh api --method POST repos/kohnerbouchard-star/Student-Profile/rulesets --input config/ci/main-checks.json`. Save the returned ID. Verify the four required contexts using `gh api repos/kohnerbouchard-star/Student-Profile/rules/branches/main`. Do not replace release/candidate or any other existing rules. If the check names need to change, coordinate the protection change before removing the producers.
 
 Compare scope summaries and runner times on representative application, browser, database and documentation PRs. Require each selected suite to finish. Keep staging acceptance, caller controls, independent backup verification and production approval in the release runbook. If routing fails, fix the catalog and regenerate. For a rollback revert the consolidation commit set together and refresh Roster source references. Never recover by manually deploying SQL or exposing hosted credentials to a validation workflow.
 

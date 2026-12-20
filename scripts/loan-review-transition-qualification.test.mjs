@@ -8,7 +8,7 @@ import { attestLoanDatabase, captureLoanResetBoundary, verifyLoanResetTransition
 const sha = "a".repeat(40);
 const env = {
   GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request",
-  GITHUB_WORKFLOW: "Loan Review Transition Qualification", GITHUB_JOB: "loan-review",
+  GITHUB_WORKFLOW: "Domain validation", GITHUB_JOB: "loan-review-transition-qualification__loan-review",
   GITHUB_WORKSPACE: process.cwd(), LOAN_REVIEW_SOURCE_SHA: sha, LOAN_REVIEW_FULL_SCHEMA: "1",
 };
 const container = {
@@ -27,6 +27,16 @@ function runner(metadata = container, actualSha = sha, host = "unix:///var/run/d
 
 test("attestation binds exact PR checkout to a fresh pinned local Supabase container", () => {
   assert.deepEqual(attestLoanDatabase(env, runner()), { containerId: container.Id, image: container.Config.Image });
+});
+test("only the consolidated domain caller and exact database job can attest", () => {
+  assert(readFileSync(".github/workflows/domain-validation.yml", "utf8").includes(`\nname: ${env.GITHUB_WORKFLOW}\n`));
+  assert(readFileSync(".github/workflows/database-checks.yml", "utf8").includes(`\n  ${env.GITHUB_JOB}:\n`));
+  for (const patch of [
+    { GITHUB_WORKFLOW: "Database checks" },
+    { GITHUB_WORKFLOW: "Loan Review Transition Qualification" },
+    { GITHUB_JOB: "loan-review" },
+    { GITHUB_JOB: "database" },
+  ]) assert.throws(() => attestLoanDatabase({ ...env, ...patch }, runner()));
 });
 for (const event of ["push", "workflow_dispatch", "pull_request_target"]) {
   test(`full-schema runner rejects ${event}`, () => assert.throws(() => attestLoanDatabase({ ...env, GITHUB_EVENT_NAME: event }, runner())));

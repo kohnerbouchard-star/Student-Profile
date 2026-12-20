@@ -21,10 +21,10 @@ test('vendor rejects absent hashes, modified bytes and unresolved code dependenc
  await assert.rejects(vendor(graph,{remote:mode==='missing'?{}:{'https://example.test/a.mjs':hash}},out,async()=>mode==='tampered'?Buffer.from('changed'):bytes));
  }finally{await rm(out,{recursive:true,force:true});}}
 });
-test('source-only PR job and exact branch disable cannot deploy',async()=>{
+test('source-only PR job and global Git deployment disable cannot deploy',async()=>{
  const workflow=await readFile('config/ci/suites/campaign-served-worker.yml','utf8');
  assert.match(workflow,/pull_request:/);assert.doesNotMatch(workflow,/workflow_dispatch|pull_request_target|secrets\.|environment:|functions deploy|push:/);
- assert.equal(JSON.parse(await readFile('vercel.json')).git.deploymentEnabled['fix/campaign-served-worker-20261126'],false);
+ assert.equal(JSON.parse(await readFile('vercel.json')).git.deploymentEnabled,false);
  const run=await readFile('scripts/campaign-served/run.sh','utf8');
  assert.match(run,/--internal/);assert.match(run,/--pull never/);assert.match(run,/--frozen/);assert.doesNotMatch(run,/deno bundle|esbuild|--use-api/);
  assert.match(run,/--platform linux\/amd64/);assert.match(run,/runtime-deno[.]json:/);assert.match(run,/--network none/);assert.match(run,/bundle\s+\\\s+--entrypoint/);assert.match(run,/for control in no-import local-import/);assert.match(run,/CAMPAIGN_HEAD_SHA/);assert.doesNotMatch(run,/--static|LOCKED_SDK_MISSING_FROM_VFS/);assert.match(run,/--main-service \/artifact\/campaign[.]eszip/);assert.match(run,/--user/);assert.doesNotMatch(run,/ --import-map /);assert.doesNotMatch(run,/-p [0-9]/);assert.match(run,/RUNTIME_CONTAINER_ID/);

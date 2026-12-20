@@ -5,7 +5,18 @@ import { promisify } from 'node:util';
 import { spawn, execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { deadline, exchange, json, closeClient, intendedBlocker, checkedBackendCount, applicationEffects, decodeRow, authorityEffects, eligibilityEffects, incomeAssessment, incomeApplicationEffects, profileEffects, profileApplicationEffects, pauseEffects } from './ref025-business-loan-concurrency.mjs';
+import { assertRef025Job, deadline, exchange, json, closeClient, intendedBlocker, checkedBackendCount, applicationEffects, decodeRow, authorityEffects, eligibilityEffects, incomeAssessment, incomeApplicationEffects, profileEffects, profileApplicationEffects, pauseEffects } from './ref025-business-loan-concurrency.mjs';
+
+test('REF025 binds the domain caller and exact banking database job', () => {
+  const env = { GITHUB_ACTIONS: 'true', GITHUB_WORKFLOW: 'Domain validation', GITHUB_JOB: 'banking-fx-clearing-v1__database-acceptance' };
+  assertRef025Job(env);
+  assert(readFileSync(new URL('../.github/workflows/domain-validation.yml', import.meta.url), 'utf8').includes(`\nname: ${env.GITHUB_WORKFLOW}\n`));
+  assert(readFileSync(new URL('../.github/workflows/database-checks.yml', import.meta.url), 'utf8').includes(`\n  ${env.GITHUB_JOB}:\n`));
+  for (const patch of [{ GITHUB_ACTIONS: 'false' }, { GITHUB_WORKFLOW: 'banking-fx-clearing-v1' },
+    { GITHUB_WORKFLOW: 'Database checks' }, { GITHUB_JOB: 'database-acceptance' }, { GITHUB_JOB: 'database' }]) {
+    assert.throws(() => assertRef025Job({ ...env, ...patch }), /REF025_JOB/);
+  }
+});
 
 // Exercise the same asynchronous process/marker boundary without requiring a database.
 function processSession() {
