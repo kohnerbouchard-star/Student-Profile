@@ -42,14 +42,27 @@ export function focusableElements(root) {
     .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }
 
-export function progressionHeadingSelector(mount, focused, previous, state) {
+const PROGRESSION_COMMAND = "[data-player-skill-unlock], [data-player-reward-claim]";
+
+export function clickFocusSelector(element) {
+  // Progression chooses the pending, retry or completion target after a click.
+  return element?.matches?.(PROGRESSION_COMMAND) ? "" : selectorForElement(element);
+}
+
+export function shellFocusSelector(mount, focused, previous, state) {
+  if (state.modal || state.ui.mobileMenuOpen || state.ui.notificationsOpen || !focused || !mount.contains(focused)) return null;
+  for (const selector of ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']) {
+    if (focused.matches?.(selector)) return selector;
+  }
+  // Explicit redraws reuse the current snapshot without a store transition.
+  previous ??= state;
   if (state.route !== "progression" || previous?.route !== state.route ||
       previous.ui.progressionTab !== state.ui.progressionTab || previous.data?.session !== state.data.session ||
-      !focused?.matches?.("h3") || !mount.contains(focused)) return null;
+      !focused.matches?.("h3")) return null;
 
   const record = focused.closest("[data-player-progression-record]");
   // A pending command owns the choice between its retry button and heading.
-  if (!record || record.querySelector("[data-player-skill-unlock], [data-player-reward-claim]")) return null;
+  if (!record || record.querySelector(PROGRESSION_COMMAND)) return null;
   return `[data-player-progression-record="${CSS.escape(record.dataset.playerProgressionRecord)}"] h3`;
 }
 
