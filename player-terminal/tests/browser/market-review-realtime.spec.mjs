@@ -336,7 +336,18 @@ for (const width of [360, 390, 768, 1440]) {
       await opener.click();
       const dialog = page.locator('[data-player-market-order-dialog]');
       await expect(dialog).toBeVisible();
-      if (side === 'buy-quote') await expect(dialog).toContainText('Exchange rate');
+      if (side === 'buy-quote') {
+        await expect(dialog).toContainText('Exchange rate');
+        if (width === 390) {
+          const shortcut = dialog.getByRole("button", { name: "Review payment breakdown" });
+          await shortcut.press("Enter");
+          const heading = dialog.getByRole("heading", { name: "Payment breakdown" });
+          await expect(heading).toBeFocused();
+          await expect(heading).toBeInViewport({ ratio: 1 });
+          await page.keyboard.press("Shift+Tab");
+          await expect(shortcut).toBeFocused();
+        }
+      }
       await expect(dialog).toContainText('12,345,678.1234');
       const confirm = dialog.locator('[data-player-market-order-confirm]');
       await confirm.focus();

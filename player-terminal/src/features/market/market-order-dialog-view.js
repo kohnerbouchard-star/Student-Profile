@@ -46,7 +46,7 @@ function renderFundingPayments(payments) {
 function renderReviewPayments(payments) {
   if (!payments.length) return "";
   return `<section class="player-terminal-market-review-payments" aria-labelledby="marketReviewPaymentTitle">
-    <h4 id="marketReviewPaymentTitle">Payment breakdown</h4>
+    <h4 id="marketReviewPaymentTitle" tabindex="-1" data-player-market-payment-heading>Payment breakdown</h4>
     ${payments.map(({ label, sourceDebit, targetContribution, exchange }) =>
       `<div class="player-terminal-market-review-payment"><strong>${escapeHtml(label)}</strong>
         <dl>
@@ -113,6 +113,7 @@ export function renderMarketOrderDialogView(transaction, {
         <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3>${connectionStatus}</div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status" data-player-market-quote-status role="status" aria-label="Buy quote status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
+          ${payments.length ? '<button class="player-terminal-secondary-button" type="button" data-player-market-review-payments>Review payment breakdown</button>' : ""}
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
             <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(quote.quotedPrice, code))}</dd></div>

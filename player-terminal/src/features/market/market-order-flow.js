@@ -473,11 +473,16 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const close = event.target === backdrop || event.target.closest("[data-player-market-order-close]");
     const route = event.target.closest("[data-route]")?.dataset.route;
     const confirm = event.target.closest("[data-player-market-order-confirm]");
-    if (!close && !route && !confirm) return;
+    const reviewPayments = event.target.closest("[data-player-market-review-payments]");
+    if (!close && !route && !confirm && !reviewPayments) return;
     event.preventDefault();
     if (close) closeModal();
     else if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); }
-    else void confirmOrder(confirm);
+    else if (reviewPayments) {
+      const heading = dialog.querySelector("[data-player-market-payment-heading]");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start", inline: "nearest" });
+    } else void confirmOrder(confirm);
   }
 
   function handleKeyDown(event) {
@@ -509,7 +514,16 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     }
     const focusables = focusableElements(modal);
     if (!focusables.length) return;
-    const current = focusables.indexOf(document.activeElement);
+    const focused = document.activeElement;
+    const current = focusables.indexOf(focused);
+    if (current < 0 && focused?.matches("[data-player-market-payment-heading]")) {
+      const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+      const ordered = event.shiftKey ? [...focusables].reverse() : focusables;
+      const next = ordered.find(control => focused.compareDocumentPosition(control) & direction) || ordered[0];
+      event.preventDefault();
+      next.focus();
+      return;
+    }
     const next = event.shiftKey
       ? (current <= 0 ? focusables.length - 1 : current - 1)
       : (current + 1) % focusables.length;
