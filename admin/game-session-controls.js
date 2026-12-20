@@ -16,6 +16,7 @@
   const EMPTY_CODES = new Set(["", "—", "-", "undefined", "null"]);
   const MAX_RECONCILE_FRAMES = 180;
   let reconcileFrame = 0;
+  let menuMountQueued = false;
   let reconcileGeneration = 0;
   let signOutPromise = null;
   let fallbackShareSurface = null;
@@ -125,6 +126,30 @@
       if (node instanceof HTMLElement) node.tabIndex = -1;
     });
     return true;
+  }
+
+  function scheduleMenuMount() {
+    if (menuMountQueued) return;
+    menuMountQueued = true;
+    const focused = document.activeElement;
+    const action = focused?.closest("[data-econovaria-game-session-card]")
+      ? actionName(focused) : "";
+    // Coalesce model writes in one render. Session bootstrap and subsequent
+    // page reads can both replace the entire menu without a route change.
+    queueMicrotask(() => {
+      menuMountQueued = false;
+      const menu = document.querySelector("#adminPreview .admin-terminal-left-menu");
+      if (!menu || menu.querySelector("[data-econovaria-game-session-card]")) return;
+      repairSidebar();
+      window.EconovariaAdminGameCreation?.mountButton?.();
+      if (!action || focused.isConnected || document.activeElement !== document.body) return;
+      const replacement = menu.querySelector(
+        `[data-econovaria-game-session-card] [data-admin-terminal-action="${CSS.escape(action)}"]`,
+      );
+      if (window.EconovariaAdminKeyboardNavigation?.enabled(replacement)) {
+        replacement.focus({ preventScroll: true });
+      }
+    });
   }
 
   function isLogoutControl(node) {
@@ -439,6 +464,7 @@
 
   window.EconovariaAdminGameSessionControls = Object.freeze({
     reconcile,
+    scheduleMenuMount,
     selectedGameContext,
     signOut,
   });
