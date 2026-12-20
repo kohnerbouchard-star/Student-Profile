@@ -214,7 +214,7 @@ export function createBankingController({
       const envelope = safeError(error);
       if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
       if (!destroyed) {
-        notify({ tone: "error", title: "Balance was not adjusted", message: envelope.userMessage });
+        notify({ tone: "error", title: envelope.retryable ? "Balance correction unconfirmed" : "Balance was not adjusted", message: envelope.userMessage });
       }
       return { ok: false, error: envelope };
     } finally {
@@ -222,22 +222,47 @@ export function createBankingController({
     }
   }
 
+  function focusActivity(view, action) {
+    const panel = view?.element?.querySelector(".admin-banking-route__activity-panel");
+    const control = action && panel?.querySelector(`[data-banking-action="${CSS.escape(action)}"]:not(:disabled)`);
+    (control || panel?.querySelector(".admin-banking-route__activity-heading"))?.focus();
+  }
+
   function render() {
     if (destroyed) throw new Error("Banking controller has been destroyed.");
+    const focused = globalThis.document?.activeElement;
+    const activityFocused = focused?.closest(".admin-banking-route__activity-panel") && currentView?.element?.contains(focused);
+    const focusAction = activityFocused ? focused.dataset.bankingAction : null;
     currentView?.destroy?.();
-    currentView = BankingRoute({
+    const view = BankingRoute({
       state,
       filters,
       selectedPlayer,
       historyState,
       onFiltersChange: updateFilters,
       onRefresh: load,
-      onSelectPlayer: selectPlayer,
-      onClosePlayer: clearPlayer,
+      onSelectPlayer: (player) => {
+        const pending = selectPlayer(player);
+        focusActivity(currentView);
+        return pending;
+      },
+      onClosePlayer: () => {
+        const rowKey = selectedPlayer?.rowKey;
+        clearPlayer();
+        if (rowKey) currentView?.element?.querySelector(`[data-row-key="${CSS.escape(rowKey)}"] [data-banking-action="activity"]`)?.focus();
+      },
       onRefreshHistory: () => loadHistory(selectedPlayer),
       onAdjust: adjustBalance,
     });
-    return currentView;
+    currentView = view;
+    if (activityFocused && selectedPlayer) {
+      queueMicrotask(() => {
+        if (view === currentView && view.element.isConnected && document.activeElement === document.body) {
+          focusActivity(view, focusAction);
+        }
+      });
+    }
+    return view;
   }
 
   function cancelReadForDeactivation() {

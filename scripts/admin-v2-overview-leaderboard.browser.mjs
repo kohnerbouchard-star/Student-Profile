@@ -87,7 +87,7 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       await activate(region.getByRole("button", { name: "Sort by Rank, descending", exact: true }));
       const rankSort = () => region.getByRole("columnheader", { name: /Sort by Rank/u }).getAttribute("aria-sort");
       assert.equal(await rankSort(), "descending");
-      assert.deepEqual(await region.getByRole("rowheader").allTextContents(), ["Jordan Kim", ADMIN_V2_FIXTURE_KOREAN_PLAYER_NAME]);
+      assert.deepEqual(await region.locator("th[scope=\"row\"] .admin-data-table__record-value").allTextContents(), ["Jordan Kim", ADMIN_V2_FIXTURE_KOREAN_PLAYER_NAME]);
       await search.fill(FILTER.normalize("NFD"));
       assert.equal(await other.count(), 0, "The filter did not match an equivalent decomposed Hangul query");
       await search.fill(FILTER);
@@ -106,13 +106,35 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       assert.equal(await region.getByText("No ranked players yet", { exact: true }).count(), 0);
       if (evidenceDirectory) await page.screenshot({ path: path.join(evidenceDirectory, `stale-${viewport.width}x${viewport.height}.png`) });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
-      const tableScroll = region.getByRole("region", { name: "Current player leaderboard, horizontally scrollable", exact: true });
+      const table = region.locator(".admin-data-table__scroll");
+      assert.equal(await table.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true,
+        "Leaderboard records must fit without horizontal scrolling");
       if (viewport.width === 320) {
-        assert.equal(await tableScroll.evaluate((element) => element.scrollWidth > element.clientWidth), true);
-        await tableScroll.focus();
-        await tableScroll.press("ArrowRight");
-        await page.waitForFunction(() => document.activeElement?.scrollLeft > 0);
+        await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        try {
+          const textLines = await table.evaluate((element) => {
+            const range = new Range();
+            const nodes = element.querySelectorAll("thead th:first-child button, tbody tr:first-child .admin-data-table__record-label");
+            return [...nodes].map((node) => {
+              const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+              const lines = new Set();
+              while (walker.nextNode()) {
+                if (!walker.currentNode.textContent.trim()) continue;
+                range.selectNodeContents(walker.currentNode);
+                for (const rect of range.getClientRects()) if (rect.width) lines.add(rect.top);
+              }
+              return lines.size;
+            });
+          });
+          assert.deepEqual(textLines, [1, 1, 1, 1, 1], "Enlarged sort and record labels should stay intact on a phone");
+          assert.equal(await table.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), true);
+        } finally {
+          await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        }
       }
+      const sort = region.getByRole("button", { name: /^Sort by Player/u });
+      await sort.press("Enter");
+      assert.equal(await sort.evaluate((element) => element === document.activeElement), true);
 
       const retry = page.locator(".admin-stale-state").getByRole("button", { name: "Retry", exact: true });
       await holdRefresh(page, () => activate(retry), search, "ready");

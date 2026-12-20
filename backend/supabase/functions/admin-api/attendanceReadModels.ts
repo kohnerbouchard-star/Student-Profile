@@ -7,30 +7,22 @@ import {
 } from "./playerReadSupport.ts";
 
 
-export function dateRangeUtc(date: string): { start: string; end: string } {
-  const start = new Date(`${date}T00:00:00+09:00`);
-  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
-  return { start: start.toISOString(), end: end.toISOString() };
-}
-
-
 export async function loadAttendanceRewards(
   service: DbService,
   gameId: string,
   attendanceIds: string[],
-  date: string,
 ): Promise<DbRow[]> {
   if (!attendanceIds.length) return [];
-  const range = dateRangeUtc(date);
+  // Rewards follow the selected attendance records, including a staff scan
+  // recorded on a different calendar day in the server timezone.
   const result = await service
     .from("ledger_entries")
     .select("id,player_id,amount,currency_code,entry_type,source_domain,source_action,source_id,created_at")
     .eq("game_session_id", gameId)
     .eq("source_domain", "attendance")
-    .eq("source_action", "player_clock_in_reward")
+    .eq("entry_type", "credit")
+    .in("source_action", ["player_clock_in_reward", "staff_scan_reward"])
     .in("source_id", attendanceIds)
-    .gte("created_at", range.start)
-    .lt("created_at", range.end)
     .order("created_at", { ascending: true });
   if (result.error) throw result.error;
   return result.data || [];
@@ -56,7 +48,6 @@ export async function loadAttendance(
     service,
     gameId,
     records.map((row) => String(row.id)),
-    date,
   );
   const rewardsByAttendance = new Map<string, DbRow>(
     rewards.map((row) => [String(row.source_id), row]),

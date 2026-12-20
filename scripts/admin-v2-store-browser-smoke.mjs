@@ -337,51 +337,35 @@ async function assertReadyMedia(page, label) {
   assert.equal(await placeholder.locator("svg").count(), 0, `${label} used an inline glyph placeholder`);
 }
 
-async function assertResponsiveCatalog(page, viewport, label) {
+async function assertResponsiveCatalog(page, label) {
   await assertNoHorizontalOverflow(page, label);
-  const mobile = viewport.width <= 900;
-  const metrics = await page.locator('.admin-data-table__row[data-row-key="classroom-transit-pass"]')
-    .evaluate((row) => {
-      const copy = row.querySelector(".admin-store-route__item-copy");
-      const scroller = row.closest(".admin-data-table__scroll");
-      const rect = row.getBoundingClientRect();
-      const scrollerRect = scroller?.getBoundingClientRect();
-      return {
-        rowDisplay: getComputedStyle(row).display,
-        left: rect.left,
-        right: rect.right,
-        viewport: document.documentElement.clientWidth,
-        scrollerLeft: scrollerRect?.left || 0,
-        scrollerRight: scrollerRect?.right || 0,
-        scrollerOverflow: scroller ? getComputedStyle(scroller).overflowX : "",
-        copyClientWidth: copy?.clientWidth || 0,
-        copyScrollWidth: copy?.scrollWidth || 0,
-      };
-    });
-  if (mobile) {
-    assert.ok(metrics.left >= -1 && metrics.right <= metrics.viewport + 1, `${label} Store card escaped the viewport`);
-    assert.equal(metrics.rowDisplay, "grid", `${label} did not switch the Store table to cards`);
-  } else {
-    assert.ok(
-      metrics.scrollerLeft >= -1 && metrics.scrollerRight <= metrics.viewport + 1,
-      `${label} Store table scroller escaped the viewport`,
-    );
-    assert.match(metrics.scrollerOverflow, /auto|scroll/, `${label} desktop table has no contained horizontal scroller`);
-  }
-  assert.ok(metrics.copyClientWidth > 0, `${label} collapsed long Store copy`);
-  assert.match(await page.locator("body").innerText(), /교실 지역 간 협력 연구/, `${label} omitted Korean Store content`);
+  const row = page.locator('.admin-data-table__row[data-row-key="classroom-transit-pass"]');
+  const metrics = await row.evaluate((row) => {
+    const elements = [row.closest(".admin-data-table__scroll"), row, ...row.querySelectorAll("th, td")];
+    return {
+      overflow: Math.max(...elements.map((element) => element.scrollWidth - element.clientWidth)),
+      copyWidth: row.querySelector(".admin-store-route__item-copy").clientWidth,
+    };
+  });
+  assert.ok(metrics.overflow <= 1, `${label} catalog overflows by ${metrics.overflow}px`);
+  assert.ok(metrics.copyWidth > 0, `${label} collapsed long Store copy`);
+  assert.equal(await row.locator("th, td").count(), 9);
+  assert.match(await row.innerText(), /교실 지역 간 협력 연구/, `${label} omitted Korean Store content`);
+  const sort = page.getByRole("button", { name: /^Sort by Item/ });
+  await sort.press("Enter");
+  assert.equal(await sort.evaluate((element) => document.activeElement === element), true);
 }
 
 async function openAddDialog(page) {
   const opener = page.locator('[data-store-action="add"]').first();
   await opener.click();
-  const dialog = page.locator('[data-store-dialog="create"][data-open="true"]');
+  const dialog = page.getByRole("dialog", { name: "Add Store item", exact: true });
   await dialog.waitFor({ state: "visible" });
   return { opener, dialog };
 }
 
 async function fillValidCreateForm(page, name) {
-  const dialog = page.locator('[data-store-dialog="create"][data-open="true"]');
+  const dialog = page.getByRole("dialog", { name: "Add Store item", exact: true });
   await dialog.getByLabel("Item name", { exact: false }).fill(name);
   await dialog.getByLabel("Description", { exact: true }).fill("Authoritative classroom Store inventory.");
   await dialog.getByLabel("Category", { exact: false }).fill("supplies");
@@ -419,7 +403,37 @@ try {
       try {
         await waitForReady(runtime.page);
         await assertReadyMedia(runtime.page, label);
-        await assertResponsiveCatalog(runtime.page, viewport, label);
+        await assertResponsiveCatalog(runtime.page, label);
+        await runtime.page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+        await assertResponsiveCatalog(runtime.page, `${label} at 200% text`);
+        if (viewport.width === 390 || viewport.width === 1440) {
+          const row = runtime.page.locator('.admin-data-table__row[data-row-key="classroom-transit-pass"]');
+          await row.evaluate((node) => node.scrollIntoView({ block: "center", behavior: "instant" }));
+          await capture(runtime.page, "catalog-200", viewport);
+          const { dialog } = await openAddDialog(runtime.page);
+          await assertNoHorizontalOverflow(runtime.page, `${label} create form at 200% text`);
+          const form = dialog.locator(".admin-store-form");
+          const formOverflow = await form.evaluate((node) => node.scrollWidth - node.clientWidth);
+          assert.equal(await form.evaluate((node) => Array.from(node.childNodes).some((child) =>
+            child.nodeType === Node.TEXT_NODE && child.textContent.trim() === "null")), false);
+          const name = dialog.getByLabel("Item name", { exact: false });
+          await name.scrollIntoViewIfNeeded();
+          assert.equal(await name.evaluate((input) => {
+            const rect = input.getBoundingClientRect();
+            return input.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          }), true);
+          assert.ok(formOverflow <= 1, `${label} create form overflows by ${formOverflow}px`);
+          const save = dialog.getByRole("button", { name: "Add item", exact: true });
+          await save.scrollIntoViewIfNeeded();
+          assert.equal(await save.evaluate((button) => {
+            const rect = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          }), true);
+          await capture(runtime.page, "form-200", viewport);
+          await runtime.page.keyboard.press("Escape");
+          await dialog.waitFor({ state: "hidden" });
+        }
+        await runtime.page.evaluate(() => { document.documentElement.style.fontSize = ""; });
         await assertNoPrivateIdsOrRawDetails(runtime.page, label);
         await capture(runtime.page, "ready", viewport);
         if (viewport.width === 1280 && viewport.height === 720) {
@@ -585,7 +599,7 @@ try {
       await runtime.page.waitForFunction(() => {
         const active = document.activeElement;
         return active?.getAttribute("name") === "name"
-          && Boolean(active.closest('[data-store-dialog="create"][data-open="true"]'));
+          && Boolean(active.closest('.admin-store-dialog[data-open="true"]'));
       });
 
       const close = dialog.getByRole("button", { name: "Close dialog", exact: true });
@@ -609,7 +623,7 @@ try {
       await fillValidCreateForm(runtime.page, "Collaborative classroom supply crate");
 
       await runtime.page.evaluate(() => {
-        const button = document.querySelector('[data-store-dialog="create"][data-open="true"] [data-dialog-action="save"]');
+        const button = document.querySelector('.admin-store-dialog[data-open="true"] [data-dialog-action="save"]');
         button?.click();
         button?.click();
       });
@@ -634,7 +648,7 @@ try {
       await waitForReady(runtime.page);
       let row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
       await row.getByRole("button", { name: "Edit", exact: true }).click();
-      const editDialog = runtime.page.locator('[data-store-dialog="edit"][data-open="true"]');
+      const editDialog = runtime.page.getByRole("dialog", { name: "Edit Store item", exact: true });
       await editDialog.waitFor({ state: "visible" });
       await capture(runtime.page, "edit-dialog");
       const name = runtime.page.getByLabel("Item name", { exact: false });
@@ -650,10 +664,10 @@ try {
       row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
       const archiveOpener = row.getByRole("button", { name: "Archive", exact: true });
       await archiveOpener.click();
-      let archiveDialog = runtime.page.locator('[data-store-dialog="archive"][data-open="true"]');
+      let archiveDialog = runtime.page.getByRole("alertdialog", { name: "Archive Store item", exact: true });
       await archiveDialog.waitFor({ state: "visible" });
       assert.equal(
-        await archiveDialog.getByRole("button", { name: "Archive item", exact: true }).evaluate((element) => document.activeElement === element),
+        await archiveDialog.getByRole("button", { name: "Cancel", exact: true }).evaluate((element) => document.activeElement === element),
         true,
         "Archive confirmation did not receive initial focus",
       );
@@ -663,11 +677,11 @@ try {
       assert.equal(await archiveOpener.evaluate((element) => document.activeElement === element), true, "Archive dialog did not restore focus");
 
       await archiveOpener.click();
-      archiveDialog = runtime.page.locator('[data-store-dialog="archive"][data-open="true"]');
+      archiveDialog = runtime.page.getByRole("alertdialog", { name: "Archive Store item", exact: true });
       await archiveDialog.getByRole("button", { name: "Archive item", exact: true }).click();
       await archiveDialog.waitFor({ state: "hidden" });
       row = runtime.page.locator('.admin-data-table__row[data-row-key="beta-nort-sensor-board"]');
-      await row.getByText("Archived", { exact: true }).waitFor({ state: "visible", timeout: 10_000 });
+      await row.locator('[data-column="status"] [data-status="archived"]').waitFor({ state: "visible", timeout: 10_000 });
       const deletes = storeRequests(fixture, runtime.runId, "DELETE");
       assert.equal(deletes.length, 1);
       assertMutationBoundary(deletes[0], "DELETE", "Store archive");

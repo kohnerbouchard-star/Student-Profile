@@ -47,20 +47,23 @@ export function AdminDataTable({
   sort,
   onSort,
   emptyState,
+  wrapRecords = false,
 } = {}) {
-  const root = createElement("div", { className: "admin-data-table" });
+  const root = createElement("div", { className: wrapRecords ? "admin-data-table admin-data-table--wrap-records" : "admin-data-table" });
   const resultStatus = createElement("div", {
     className: "admin-data-table__result-count",
     attrs: { role: "status", "aria-live": "polite" },
   });
   const scroll = createElement("div", {
     className: "admin-data-table__scroll",
-    attrs: { tabindex: "0", role: "region", "aria-label": `${caption}, horizontally scrollable` },
+    attrs: wrapRecords ? {} : { tabindex: "0", role: "region", "aria-label": `${caption}, horizontally scrollable` },
   });
-  const table = createElement("table", { className: "admin-data-table__table" });
+  const table = createElement("table", { className: "admin-data-table__table", attrs: { role: wrapRecords ? "table" : null } });
   const captionElement = createElement("caption", { className: "admin-u-visually-hidden", text: caption });
-  const head = createElement("thead");
-  const body = createElement("tbody");
+  const rowGroupAttrs = { role: wrapRecords ? "rowgroup" : null };
+  const rowAttrs = { role: wrapRecords ? "row" : null };
+  const head = createElement("thead", { attrs: rowGroupAttrs });
+  const body = createElement("tbody", { attrs: rowGroupAttrs });
   const status = createElement("div", { className: "admin-data-table__status" });
   let sourceRows = Array.isArray(rows) ? rows : [];
   let localSort = sort || null;
@@ -88,7 +91,9 @@ export function AdminDataTable({
   }
 
   function renderHead() {
-    const row = createElement("tr");
+    const focusedKey = wrapRecords && head.contains(document.activeElement)
+      ? document.activeElement.dataset.sortKey : null;
+    const row = createElement("tr", { attrs: rowAttrs });
     const current = activeSort();
     columns.forEach((column) => {
       const sortable = canSort(column);
@@ -98,6 +103,7 @@ export function AdminDataTable({
         dataset: { align: column.align || "start" },
         attrs: {
           scope: "col",
+          role: wrapRecords ? "columnheader" : null,
           "aria-sort": sortable
             ? (direction === "asc" ? "ascending" : direction === "desc" ? "descending" : "none")
             : null,
@@ -108,6 +114,7 @@ export function AdminDataTable({
       if (sortable) {
         const button = createElement("button", {
           className: "admin-data-table__sort",
+          dataset: wrapRecords ? { sortKey: column.key } : {},
           attrs: { type: "button", "aria-label": `Sort by ${column.label}${direction === "asc" ? ", descending" : ", ascending"}` },
           children: [column.label, AdminIcon({ name: "sort", size: 15 })],
         });
@@ -131,6 +138,8 @@ export function AdminDataTable({
       row.append(cell);
     });
     head.replaceChildren(row);
+    if (focusedKey) [...head.querySelectorAll("[data-sort-key]")]
+      .find((button) => button.dataset.sortKey === focusedKey)?.focus({ preventScroll: true });
   }
 
   function renderRows() {
@@ -138,6 +147,7 @@ export function AdminDataTable({
     replaceContent(body, nextRows.map((record, rowIndex) => {
       const tableRow = createElement("tr", {
         className: "admin-data-table__row",
+        attrs: rowAttrs,
         dataset: { rowKey: rowKey(record, rowIndex) },
       });
       columns.forEach((column) => {
@@ -148,9 +158,21 @@ export function AdminDataTable({
         const cell = createElement(column.rowHeader ? "th" : "td", {
           className: "admin-data-table__cell",
           dataset: { align: column.align || "start", column: column.key },
-          attrs: column.rowHeader ? { scope: "row" } : {},
+          attrs: {
+            scope: column.rowHeader ? "row" : null,
+            role: wrapRecords ? (column.rowHeader ? "rowheader" : "cell") : null,
+          },
         });
-        appendContent(cell, normalizeCell(rendered));
+        if (wrapRecords) {
+          cell.append(createElement("span", {
+            className: "admin-data-table__record-label",
+            attrs: { "aria-hidden": "true" },
+            text: column.label,
+          }), createElement("div", {
+            className: "admin-data-table__record-value",
+            children: [normalizeCell(rendered)],
+          }));
+        } else appendContent(cell, normalizeCell(rendered));
         tableRow.append(cell);
       });
       return tableRow;

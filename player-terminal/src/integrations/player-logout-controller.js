@@ -106,10 +106,9 @@ function lockTerminal(mount, runtime) {
           <span>E</span>
           <div>
             <strong>ECONOVARIA</strong>
-            <small>SIGNING OUT · REVOKING PLAYER SESSION</small>
+            <small>Signing out…</small>
           </div>
         </div>
-        <p>Your terminal is being secured before returning to sign in.</p>
       </main>`;
     if (runtime.document) runtime.document.title = "Signing out · Econovaria";
   } catch {

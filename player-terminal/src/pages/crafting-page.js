@@ -47,7 +47,7 @@ export function renderCraftingPage(data, ui) {
   const crafting = data.crafting;
   const jobOutcome = renderCraftingJobOutcome(data, ui);
   if (!crafting) {
-    return `<section class="player-terminal-page player-terminal-crafting-page"><div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>Combine owned materials into approved workshop items.</p></div></div>${jobOutcome}${renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" })}</section>`;
+    return `<section class="player-terminal-page player-terminal-crafting-page"><div class="player-terminal-page-heading"><div><h2>Crafting</h2><p>Check back when your class has recipes.</p></div></div>${jobOutcome}${renderEmptyState({ title: "No recipes available", detail: "Recipe information isn’t available.", iconName: "factory" })}</section>`;
   }
 
   const recipes = Array.isArray(crafting.recipes) ? crafting.recipes : [];
@@ -64,7 +64,7 @@ export function renderCraftingPage(data, ui) {
   );
 
   return `<section class="player-terminal-page player-terminal-crafting-page">
-    <div class="player-terminal-page-heading"><div><small>FABRICATION WORKSHOP</small><h2>Crafting</h2><p>Combine owned materials through authoritative, deterministic recipes.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${crafting.workshopLevel} WORKSHOP`, "purple")}</div></div>
+    <div class="player-terminal-page-heading"><div><h2>Crafting</h2><p>Choose a recipe to see what materials you need.</p></div><div class="player-terminal-heading-actions">${renderStatusPill(`${crafting.workshopLevel} WORKSHOP`, "purple")}</div></div>
 
     <div class="player-terminal-crafting-summary">
       <article><span>${icon("factory")}</span><div><small>WORKSHOP LEVEL</small><strong>${escapeHtml(crafting.workshopLevel)}</strong><p>${escapeHtml(crafting.workshopNote)}</p></div></article>
@@ -75,7 +75,7 @@ export function renderCraftingPage(data, ui) {
     <div class="player-terminal-crafting-layout">
       <section class="player-terminal-panel player-terminal-recipe-list">
         <header class="player-terminal-panel-header"><div><span>RECIPES</span><strong>${escapeHtml(recipes.length)} available</strong></div></header>
-        <div>${recipes.length ? recipes.map((recipe) => `<button class="player-terminal-recipe-row${recipe.id === selected.id ? " active" : ""}" type="button" data-player-crafting-recipe="${escapeHtml(recipe.id)}"><span>${media(recipe)}</span><div><small>${escapeHtml(recipe.category)} · ${escapeHtml(recipe.duration)}</small><strong>${escapeHtml(recipe.name)}</strong><p>${escapeHtml(recipe.description)}</p></div>${renderStatusPill(recipe.unlockStatus, recipe.unlockStatus === "Unlocked" ? "green" : "amber")}</button>`).join("") : renderEmptyState({ title: "No recipes available", detail: "Recipes will appear after an approved physical-economy pack is activated.", iconName: "factory" })}</div>
+        <div>${recipes.length ? recipes.map((recipe) => `<button class="player-terminal-recipe-row${recipe.id === selected.id ? " active" : ""}" type="button" data-player-crafting-recipe="${escapeHtml(recipe.id)}" aria-pressed="${recipe.id === selected.id}"><span>${media(recipe)}</span><div><small>${escapeHtml(recipe.category)} · ${escapeHtml(recipe.duration)}</small><strong>${escapeHtml(recipe.name)}</strong><p>${escapeHtml(recipe.description)}</p></div>${renderStatusPill(recipe.unlockStatus, recipe.unlockStatus === "Unlocked" ? "green" : "amber")}</button>`).join("") : renderEmptyState({ title: "No recipes available", detail: "Your class has no recipes available right now.", iconName: "factory" })}</div>
       </section>
 
       ${selected ? `<section class="player-terminal-panel player-terminal-recipe-detail">
@@ -89,7 +89,7 @@ export function renderCraftingPage(data, ui) {
       ${jobOutcome}
       <section class="player-terminal-panel player-terminal-crafting-queue">
         <header class="player-terminal-panel-header"><div><span>PRODUCTION QUEUE</span><strong>${escapeHtml(queue.length)} jobs</strong></div></header>
-        <div>${queue.length ? queue.map(queueJob).join("") : `<p>No items are currently being fabricated.</p>`}</div>
+        <div>${queue.length ? queue.map(queueJob).join("") : `<p>No crafting jobs right now.</p>`}</div>
       </section>
 
       <section class="player-terminal-panel">

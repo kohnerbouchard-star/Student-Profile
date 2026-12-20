@@ -39,6 +39,7 @@ export function createInventoryRouteHarness() {
   function AdminDialog(options) {
     const dialog = { options, opens: [], closes: [], busy: [], destroyed: 0,
       open(opener) { this.opens.push(opener); },
+      isOpen() { return this.opens.length > this.closes.length && this.destroyed === 0; },
       close(reason) { this.closes.push(reason); options.onClose?.(); },
       setBusy(value) { this.busy.push(value); },
       destroy() { this.destroyed += 1; },

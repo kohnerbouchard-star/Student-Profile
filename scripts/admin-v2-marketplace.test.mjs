@@ -379,9 +379,7 @@ test("Marketplace source remains explicitly separate from financial Market and P
 
   assert.match(marketplaceClient, /\/marketplace/);
   assert.doesNotMatch(marketplaceClient, /\/market\/assets|\/market\/trades|include=quotes|marketplaceSecurities/);
-  assert.match(marketplaceRoute, /Marketplace is player-to-player trade/);
-  assert.match(marketplaceRoute, /Financial Market instruments/);
-  assert.match(marketplaceRoute, /does not expose an offers collection/);
+  assert.match(marketplaceRoute, /Review listings and orders between players in this class/);
   assert.match(marketplaceRoute, /function applyFilters/);
   assert.match(marketplaceRoute, /"active", "sold", "cancelled", "disputed"/);
   assert.match(navigation, /id: "market"[\s\S]*permission: "market\.manage"[\s\S]*migration: "v2"/);
@@ -390,7 +388,7 @@ test("Marketplace source remains explicitly separate from financial Market and P
   assert.match(marketClient, /\/assets\?include=quotes/);
   assert.match(playerMarketplace, /\/players\/me\/marketplace\/listings/);
   assert.match(playerMarketplace, /\/players\/me\/marketplace\/orders\/\$\{encodeURIComponent\(orderId\)\}\/disputes/);
-  assert.match(css, /@media \(max-width: 900px\)/);
+  assert.match(css, /@container marketplace-records/);
   assert.match(css, /@media \(max-width: 640px\)/);
   assert.match(css, /@media \(max-width: 420px\)/);
   assert.match(css, /overflow-wrap: anywhere/);

@@ -9,7 +9,7 @@ function metric(key, label, value, detail) {
     dataset: { newsEventsMetric: key },
     children: [
       createElement("span", { text: label }),
-      createElement("output", { text: number(value) }),
+      createElement("output", { text: value == null ? "Unavailable" : number(value) }),
       createElement("small", { text: detail }),
     ],
   });
@@ -17,15 +17,18 @@ function metric(key, label, value, detail) {
 
 function summary(model) {
   const values = model?.summary || {};
+  const eventsMissing = model.panels?.history?.status === "failed";
+  const newsMissing = model.panels?.effects?.status === "failed";
+  const scheduleMissing = model.panels?.campaign?.status === "failed";
   return createElement("section", {
     className: "admin-news-events__summary",
     attrs: { "aria-label": "News and events summary" },
     children: [
-      metric("events", "World events", values.eventCount, "Executed campaign events"),
-      metric("news", "News publications", values.newsPublicationCount, "Campaign publish-news effects"),
-      metric("active", "Publishing now", values.activeCount, "Effects being processed"),
-      metric("upcoming", "Upcoming", values.upcomingCount, "Pending publications or future checkpoint times"),
-      metric("failed", "Needs attention", values.failedCount, "Failed news publication effects"),
+      metric("events", "World events", eventsMissing ? null : values.eventCount, "Recorded campaign events"),
+      metric("news", "News publications", newsMissing ? null : values.newsPublicationCount, "Publication records"),
+      metric("active", "Publishing now", newsMissing ? null : values.activeCount, "Publications being processed"),
+      metric("upcoming", "Upcoming", newsMissing || scheduleMissing ? null : values.upcomingCount, "Pending publications or future checkpoint times"),
+      metric("failed", "Needs attention", newsMissing ? null : values.failedCount, "Failed publications"),
     ],
   });
 }
@@ -33,14 +36,14 @@ function summary(model) {
 function contractNotice() {
   return createElement("aside", {
     className: "admin-news-events__contract-note",
-    attrs: { role: "note", "aria-label": "News and events contract boundary" },
+    attrs: { role: "note", "aria-label": "Publication and delivery" },
     children: [
       AdminIcon({ name: "info", size: 18 }),
       createElement("div", {
         children: [
-          createElement("strong", { text: "Read-only publication monitor" }),
+          createElement("strong", { text: "Publication and delivery" }),
           createElement("p", {
-            text: "This page monitors campaign events, publication status, stored checkpoints, and failed-publication recovery. News authoring and arbitrary event scheduling are not available from this surface.",
+            text: "This monitor shows recorded events, campaign checkpoints and publication progress. Individual player delivery and responses aren’t shown here.",
           }),
         ],
       }),
@@ -131,9 +134,10 @@ export function resolvedContent(model, filters, onFiltersChange, onRefresh, onRe
   return createElement("div", {
     className: "admin-news-events__resolved",
     children: [
+      partialFeedWarnings(model, onRefresh),
       summary(model),
       contractNotice(),
-      partialFeedWarnings(model, onRefresh),
+      timeline(model, filters, onFiltersChange, onRecover),
       createElement("section", {
         className: "admin-news-events__schedule",
         attrs: { "aria-labelledby": "admin-news-events-schedule" },
@@ -153,7 +157,6 @@ export function resolvedContent(model, filters, onFiltersChange, onRefresh, onRe
           scheduledPanel(model),
         ],
       }),
-      timeline(model, filters, onFiltersChange, onRecover),
     ],
   });
 }

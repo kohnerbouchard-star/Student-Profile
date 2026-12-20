@@ -12,10 +12,10 @@ function resolvedContent({ model, filters, onFiltersChange, onRecover, onAdjustS
     className: "admin-crafting-route__resolved",
     children: [
       summary(model),
+      jobsPanel({ model, filters, onFiltersChange, onRecover }),
       boundaryPanel(),
       packPanel(model),
       recipesPanel(model),
-      jobsPanel({ model, filters, onFiltersChange, onRecover }),
       supplyPanel(model, onAdjustSupply),
       effectsPanel(model),
       integrityPanel(model),
@@ -105,7 +105,7 @@ export function CraftingRoute({
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
-        message: state.error?.userMessage || "Showing the last successful Crafting oversight data while the service recovers.",
+        message: ["Showing the last loaded crafting jobs and supply.", state.error?.userMessage].filter(Boolean).join(" "),
         retry: { label: "Retry", onClick: onRefresh },
         content,
       }));
@@ -114,7 +114,7 @@ export function CraftingRoute({
         route.append(createElement("div", {
           className: "admin-crafting-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Crafting data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing crafting jobs and supply…"],
         }));
       }
       route.append(content);
@@ -124,7 +124,7 @@ export function CraftingRoute({
   const pageFrame = AdminPageFrame({
     eyebrow: "Physical economy",
     title: "Crafting Operations",
-    description: "Review Crafting jobs, manage game supply overrides, inspect effects, and recover failed jobs. Recipe definitions and player-owned Inventory remain read-only here.",
+    description: "Review crafting jobs, recover failed jobs, and manage shared supply for this class.",
     actions: [supplyButton, refreshButton],
     content: route,
   });

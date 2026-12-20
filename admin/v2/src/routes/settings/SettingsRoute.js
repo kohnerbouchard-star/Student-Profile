@@ -2,7 +2,6 @@ import {
   AdminConfirmDialog,
   AdminErrorState,
   AdminField,
-  AdminIcon,
   AdminPageFrame,
   AdminSkeleton,
   AdminStaleState,
@@ -35,14 +34,15 @@ const MODIFIER_FIELDS = Object.freeze([
   "tradeMultiplier",
 ]);
 
-function section(title, description, children) {
+function section(id, title, description, children) {
   return createElement("section", {
     className: "admin-settings-section",
+    attrs: { "aria-labelledby": id },
     children: [
       createElement("div", {
         className: "admin-settings-section__header",
         children: [
-          createElement("h2", { className: "admin-settings-section__title", text: title }),
+          createElement("h2", { className: "admin-settings-section__title", attrs: { id }, text: title }),
           createElement("p", { className: "admin-settings-section__description", text: description }),
         ],
       }),
@@ -83,7 +83,16 @@ function change(label, before, after, format = String) {
   return { label, before: format(before), after: format(after) };
 }
 
-function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = false }) {
+function focusInView(element) {
+  if (!element) return;
+  element.focus();
+  const { top, bottom } = element.getBoundingClientRect();
+  if (top < 0 || bottom > globalThis.innerHeight) {
+    element.scrollIntoView({ block: "center", inline: "nearest" });
+  }
+}
+
+function settingsForm(model, { className, onValidate, onSave, canSave = true, editingLocked = false }) {
   const form = createElement("form", {
     className: "admin-settings-form",
     attrs: { novalidate: "", "aria-label": "Game settings" },
@@ -160,21 +169,9 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
   fields.set("timezone", timezone);
   fields.set("lateCutoff", lateCutoff);
 
-  const sensitiveNote = createElement("div", {
-    className: "admin-settings-security-note",
-    attrs: { role: "note" },
-    children: [
-      AdminIcon({ name: "lock", size: 18 }),
-      createElement("div", { children: [
-        createElement("strong", { text: "Protected game configuration" }),
-        createElement("span", { text: " Changes are validated, audited, and scoped to the current game before they are committed." }),
-      ] }),
-    ],
-  });
-
   const dirtyStatus = createElement("span", {
     className: "admin-settings-actions__dirty",
-    attrs: { role: "status", "aria-live": "polite" },
+    attrs: { role: "status", "aria-live": "polite", tabindex: "-1" },
     text: "No unsaved changes",
   });
   const resetButton = createElement("button", {
@@ -191,10 +188,7 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
     className: "admin-settings-actions",
     children: [
       createElement("div", { className: "admin-u-stack", children: [
-        createElement("p", {
-          className: "admin-u-muted",
-          text: model.configLastSaved ? `Last saved: ${model.configLastSaved}` : "Saved state is confirmed by the current game configuration.",
-        }),
+        model.configLastSaved ? createElement("p", { className: "admin-u-muted", text: `Last saved: ${model.configLastSaved}` }) : null,
         dirtyStatus,
       ] }),
       createElement("div", { className: "admin-u-actions", children: [resetButton, saveButton] }),
@@ -203,25 +197,20 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
 
   form.append(
     validationSummary.element,
-    section("Game difficulty and economy", "Difficulty and economy controls. Modifiers are limited to the supported 0.5–2.0 range.", [difficulty.element, ...modifierFields]),
-    section("Attendance and rewards", "Attendance reward amounts. Currency conversion remains automatic for each player country.", [
-      timezone.element,
-      lateCutoff.element,
-      presentReward.element,
-      lateReward.element,
-    ]),
-    sensitiveNote,
+    section("settings-attendance-timing", "Attendance timing", "Set how future clock-ins are classified.", [timezone.element, lateCutoff.element]),
+    section("settings-attendance-rewards", "Attendance rewards", "Rewards use each player’s country currency.", [presentReward.element, lateReward.element]),
+    section("settings-economy", "Difficulty and economy", "Economy modifiers range from 0.5 to 2.0.", [difficulty.element, ...modifierFields]),
     actionRow,
   );
 
   const saveConfirm = AdminConfirmDialog({
-    title: "Apply game settings?",
-    message: "Review the settings that will change for the current game.",
-    detail: "Only the values listed below will change.",
+    title: "Apply class settings?",
+    message: `These changes apply only to ${className || "the selected class"}. They’re recorded in the activity log.`,
     confirmLabel: "Apply settings",
     tone: "danger",
     onConfirm: () => true,
   });
+  saveConfirm.element.classList.add("admin-settings-review");
 
   function draft() {
     return {
@@ -296,9 +285,10 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
     fields.forEach((field) => field.setError(""));
     const errors = (validation?.errors || []).map(({ field, message }) => {
       fields.get(field)?.setError(message);
-      return { fieldId: FIELD_IDS[field] || FIELD_IDS.difficultyPreset, label: field, message };
+      return { fieldId: FIELD_IDS[field] || FIELD_IDS.difficultyPreset, label: fields.get(field)?.label.textContent || "Settings", message };
     });
-    validationSummary.setErrors(errors, { focus });
+    validationSummary.setErrors(errors);
+    if (focus && errors.length) focusInView(validationSummary.element);
     return errors.length === 0;
   }
 
@@ -328,16 +318,22 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
   lateCutoff.control.addEventListener("input", updateDirtyState);
   presentReward.control.addEventListener("input", updateDirtyState);
   lateReward.control.addEventListener("input", updateDirtyState);
-  resetButton.addEventListener("click", reset);
+  resetButton.addEventListener("click", () => {
+    reset();
+    focusInView(dirtyStatus);
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!canSave || refreshing || submitting || destroyed) return;
+    if (!canSave || editingLocked || submitting || destroyed) return;
     const input = draft();
     const validation = onValidate(input);
     if (!showValidation(validation)) return;
     const changes = updateDirtyState();
     if (!changes.length) return;
+    saveConfirm.setDetail(validation.settings?.difficultyPreset
+      ? "Choosing a preset applies that preset’s economy modifiers."
+      : "");
     saveConfirm.setChanges(changes.map((entry) => ({
       ...entry,
       before: String(entry.before),
@@ -354,32 +350,35 @@ function settingsForm(model, { onValidate, onSave, canSave = true, refreshing = 
     try {
       const result = await onSave(input);
       if (result?.validation) showValidation(result.validation);
-      if (result?.ok === true) dirtyStatus.textContent = "Saved; refreshing authoritative values…";
     } finally {
       submitting = false;
       if (!destroyed) {
-        fields.forEach((field) => { field.control.disabled = refreshing; });
+        fields.forEach((field) => { field.control.disabled = editingLocked; });
         saveButton.textContent = canSave ? "Review changes" : "Refresh before saving";
         updateDirtyState();
+        if (!saveButton.disabled && form.ownerDocument.activeElement === form.ownerDocument.body) {
+          focusInView(saveButton);
+        }
       }
     }
   });
 
   reset();
-  fields.forEach((field) => { field.control.disabled = refreshing; });
+  fields.forEach((field) => { field.control.disabled = editingLocked; });
   return {
     element: form,
     isDirty: () => changeSet().length > 0,
+    focusStatus() { focusInView(dirtyStatus); },
     deactivate() { saveConfirm.close("navigation"); },
     destroy() { destroyed = true; saveConfirm.destroy(); },
   };
 }
 
-function loadingView() {
+function loadingView(className) {
   return AdminPageFrame({
-    eyebrow: "System",
+    eyebrow: className || "Class settings",
     title: "Settings",
-    description: "Loading game settings…",
+    description: "Loading class settings…",
     content: createElement("div", {
       className: "admin-settings-loading",
       children: [AdminSkeleton({ label: "Loading Settings", count: 8, shape: "line" })],
@@ -387,39 +386,52 @@ function loadingView() {
   });
 }
 
-export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({ ok: true, errors: [] }), onSave = async () => ({ ok: false }) } = {}) {
+export function SettingsRoute({ className, state, saveReadback = null, onRetry = () => {}, onValidate = () => ({ ok: true, errors: [] }), onSave = async () => ({ ok: false }) } = {}) {
   if (state?.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
-    const frame = loadingView();
+    const frame = loadingView(className);
     return { element: frame.element, destroy() {} };
   }
 
   if (state?.status === ADMIN_DATA_STATES.FAILED || !state?.data) {
     const error = AdminErrorState({
       title: "Settings could not be loaded",
-      message: state?.error?.userMessage || "The current game settings are unavailable.",
+      message: state?.error?.userMessage || "The class settings are unavailable.",
       requestId: state?.error?.requestId,
       retry: { label: "Retry", onClick: () => void onRetry() },
     });
     const frame = AdminPageFrame({
-      eyebrow: "System",
+      eyebrow: className || "Class settings",
       title: "Settings",
-      description: "Manage supported game configuration without exposing private system values.",
+      description: "Change attendance, rewards, and difficulty for this class.",
       content: error,
     });
-    return { element: frame.element, destroy() {} };
+    return {
+      element: frame.element,
+      restoreFocus() { focusInView(error.querySelector("button")); },
+      destroy() {},
+    };
   }
 
+  const stale = state.status === ADMIN_DATA_STATES.STALE;
+  const refreshing = state.status === ADMIN_DATA_STATES.REFRESHING;
+  const saveConfirmed = saveReadback === "replayed" ? "Your earlier save is confirmed." : "Settings saved.";
+  const savedValues = saveReadback === "projected" ? "Showing confirmed values from your save and the last loaded settings."
+    : "Showing the last loaded settings.";
+  const readbackFailure = state.error ? "We couldn’t refresh. " : "";
   const formView = settingsForm(state.data, {
+    className,
     onValidate,
     onSave: async (draft) => onSave(draft),
-    canSave: ![ADMIN_DATA_STATES.STALE, ADMIN_DATA_STATES.REFRESHING].includes(state.status),
-    refreshing: state.status === ADMIN_DATA_STATES.REFRESHING,
+    canSave: !stale && !refreshing,
+    editingLocked: refreshing || Boolean(saveReadback && stale),
   });
 
   const form = formView.element;
-  const inner = state.status === ADMIN_DATA_STATES.STALE
+  const inner = stale
     ? AdminStaleState({
-      message: state.error?.userMessage || "Showing the last confirmed settings. Refresh before making a change.",
+      message: saveReadback
+        ? `${saveConfirmed} ${readbackFailure}${savedValues} Refresh to edit.`
+        : state.error?.userMessage || "Showing the last confirmed settings. Refresh before making a change.",
       retry: { label: "Refresh", onClick: () => void onRetry() },
       content: form,
     })
@@ -433,15 +445,26 @@ export function SettingsRoute({ state, onRetry = () => {}, onValidate = () => ({
   refreshButton.addEventListener("click", () => void onRetry());
 
   const frame = AdminPageFrame({
-    eyebrow: "System",
+    eyebrow: className || "Class settings",
     title: "Settings",
-    description: "Manage the current game’s difficulty, economy, and attendance reward settings.",
+    description: "Change attendance, rewards, and difficulty for this class.",
     actions: refreshButton,
-    content: inner,
+    content: saveReadback && refreshing
+      ? [createElement("p", { attrs: { role: "status" }, className: "admin-settings-readback", text: `${saveConfirmed} Updating what’s shown…` }), inner]
+      : inner,
   });
   return {
     element: frame.element,
     isDirty: formView.isDirty,
+    restoreFocus(action) {
+      if (state.status === ADMIN_DATA_STATES.STALE) {
+        focusInView(inner.querySelector(".admin-stale-state__banner button"));
+      } else if (action === "save") {
+        formView.focusStatus();
+      } else {
+        focusInView(refreshButton);
+      }
+    },
     deactivate: formView.deactivate,
     destroy() { formView.destroy(); },
   };

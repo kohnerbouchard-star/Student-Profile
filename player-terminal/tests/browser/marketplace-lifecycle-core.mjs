@@ -140,7 +140,7 @@ function dashboard() {
   };
 }
 
-function marketplace() {
+function marketplace(seller = "Nova Trader") {
   return {
     ok: true,
     marketplace: {
@@ -164,7 +164,7 @@ function marketplace() {
         image: null,
         country: "lumenor",
         condition: "Like New",
-        seller: "Nova Trader",
+        seller,
         sellerReference: "PLAYER-77",
         unitPrice: 15,
         currencyCode: "LUM",
@@ -359,7 +359,7 @@ function response(route, body, status = 200) {
   });
 }
 
-async function installRoutes(page, readInventory = (route) => response(route, inventory())) {
+async function installRoutes(page, readInventory = (route) => response(route, inventory()), { seller } = {}) {
   let quotePosts = 0;
   let settlementPosts = 0;
   let draftPosts = 0;
@@ -413,7 +413,7 @@ async function installRoutes(page, readInventory = (route) => response(route, in
           },
         }, 503);
       }
-      return response(route, marketplace());
+      return response(route, marketplace(seller));
     }
     if (
       path === `/players/me/marketplace/listings/${LISTING_ID}/quotes` &&
@@ -533,7 +533,7 @@ test("Marketplace purchase reviews exact funding before atomic settlement", asyn
     '[data-player-marketplace-funding-form="settlement"]',
   );
   await expect(settlementForm).toBeVisible();
-  await expect(marketplacePage.getByText("IMMUTABLE FUNDING QUOTE")).toBeVisible();
+  await expect(marketplacePage.getByRole("heading", { name: "Review your total" })).toBeVisible();
   await expect(marketplacePage.getByText(/LUM 15\.53 total/u)).toBeVisible();
 
   await settlementForm.getByRole("button", { name: /Confirm quoted purchase/i }).click();
@@ -595,3 +595,60 @@ test("Marketplace preserves existing listings and requires verified available st
   await expect(form.locator("[data-player-form-error]")).toContainText("Only 2 units are available");
   expect(harness.draftPosts()).toBe(0);
 });
+
+const longSeller = "Nova" + "TradingGroup".repeat(8);
+
+for (const width of [360, 390, 768, 1440]) {
+  for (const zoom of [100, 200]) {
+    test("Marketplace browsing and review reflow at " + width + "px / " + zoom + "%", async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height: 900 });
+      await installSession(page);
+      const harness = await installRoutes(page, undefined, { seller: longSeller });
+      await page.goto("/?api=1#marketplace");
+      const market = page.locator(".player-terminal-marketplace-page");
+      const listing = market.locator("[data-player-marketplace-select]").first();
+      const detail = market.locator(".player-terminal-marketplace-detail");
+      const form = market.locator('[data-player-marketplace-funding-form="quote"]');
+      await expect(market.getByText("Buy from other players or list an item for sale.")).toBeVisible();
+      await expect(listing).toContainText(longSeller);
+      if (zoom === 200) await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+      const fits = (area) => area.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const scroll = document.documentElement;
+        return box.left >= -1 && box.right <= scroll.clientWidth + 1 &&
+          element.scrollWidth <= element.clientWidth + 1 && scroll.scrollWidth <= scroll.clientWidth + 1;
+      });
+      const evidence = process.env.MARKETPLACE_SCREENSHOTS;
+      const capture = evidence && testInfo.project.name === "chromium-desktop" && zoom === 100 && [360, 1440].includes(width);
+      if (capture) await page.screenshot({ path: evidence + "/" + width + "-browse.png" });
+      await expect(listing).toHaveAttribute("aria-pressed", "true");
+      expect(await fits(listing)).toBe(true);
+      expect(await fits(form)).toBe(true);
+      await listing.focus();
+      await listing.press("Enter");
+      await expect(detail).toContainText(longSeller);
+      const review = form.getByRole("button", { name: "Review exact funding quote" });
+      await review.focus();
+      await review.press("Enter");
+      const quote = market.locator("[data-player-marketplace-funding-quote]");
+      const confirm = quote.getByRole("button", { name: "Confirm quoted purchase" });
+      await expect(confirm).toBeFocused();
+      if (capture) {
+        await quote.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: evidence + "/" + width + "-review.png" });
+        await confirm.evaluate((button) => button.scrollIntoView({ block: "center" }));
+        await page.screenshot({ path: evidence + "/" + width + "-confirm.png" });
+      }
+      await expect(quote.getByRole("heading", { name: "Review your total" })).toBeVisible();
+      await expect(quote.getByText("LUM 15.53 total")).toBeVisible();
+      for (const label of ["Item subtotal", "Marketplace fee", "Tax", "Seller proceeds", "From Checking", "Applied to purchase", "Reference rate", "Customer rate", "Effective rate"]) {
+        await expect(quote.getByText(label, { exact: true })).toBeVisible();
+      }
+      await expect(quote.getByText(/^Expires /)).toBeVisible();
+      expect(await fits(quote)).toBe(true);
+      expect(await fits(confirm)).toBe(true);
+      expect(harness.quotePosts()).toBe(1);
+      expect(harness.settlementPosts()).toBe(0);
+    });
+  }
+}

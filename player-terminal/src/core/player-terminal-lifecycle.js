@@ -114,7 +114,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       });
       settlePublished(result);
     } catch (error) {
-      // The later hash listener can invalidate this route in the same dispatch.
+      // A resource invalidation can supersede the current route read.
       if (error?.code === "REQUEST_SUPERSEDED" && retrySuperseded && current(lifecycle)
         && terminalLoadVersion === loadVersion && routeRequestVersions.get(route) === version && store.getState().route === route) {
         return loadRouteData(route, { force, retrySuperseded: false });
@@ -167,7 +167,6 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
       const data = { ...createEmptyReadModels(), ...shellData };
       const requestedRoute = store.getState().route;
       const route = isRouteEnabled(data.capabilities, requestedRoute) ? requestedRoute : "dashboard";
-      if (route !== requestedRoute) navigate(route);
       store.setState((state) => ({ ...state, status: "ready", route, data, error: null }));
       if (!settlePublished(shellData, shellData)) return;
       await loadRouteData(route);
@@ -326,6 +325,10 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
         return null;
       }
       restoreButton();
+      if (endpointKey === "loanRepay" && api.retainedWriteState(endpointKey, normalizedPayload, params) === "retryable") {
+        showToast("We couldn’t confirm this payment. Check your payment history before making another payment.", "amber");
+        return null;
+      }
       const retryDetail = Number(error?.status) === 429 && Number(error?.retryAfterMs) > 0
         ? ` Try again in ${Math.max(1, Math.ceil(error.retryAfterMs / 1000))} seconds.`
         : "";
@@ -348,6 +351,7 @@ export function createPlayerTerminalLifecycle({ api, store, config, freshness, m
     connectSession,
     refreshResources,
     executeEndpoint,
+    handleInvalidSession,
     get destroyed() { return destroyed; },
     prepareForLogout() {
       if (freshness) { terminalLoadVersion++; retireEffects(); }

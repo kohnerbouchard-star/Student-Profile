@@ -187,6 +187,53 @@ test("Settings validation enforces authoritative modifier and attendance boundar
   ]));
 });
 
+test("Settings re-arms its first load and ignores the retired response", async () => {
+  const retired = Promise.withResolvers();
+  const requests = [];
+  const api = createSettingsApi({
+    fetchImpl: (_url, { signal }) => {
+      requests.push(signal);
+      return requests.length === 1 ? retired.promise : jsonResponse(readPayload({ priceMultiplier: 1.2 }));
+    },
+  });
+  const controller = createSettingsController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "settings.manage",
+  });
+
+  const firstLoad = controller.load();
+  controller.deactivate();
+  assert.ok(requests[0].aborted);
+  const returnEntry = controller.getState();
+  const reopened = returnEntry.requestVersion === 0 ? await controller.load() : null;
+  retired.resolve(jsonResponse(readPayload({ priceMultiplier: 1.5 })));
+  await firstLoad;
+  assert.equal(returnEntry.requestVersion, 0);
+  assert.equal(requests.length, 2);
+  assert.equal(reopened.status, "ready");
+  assert.equal(controller.getState(), reopened);
+  controller.destroy();
+});
+
+test("Settings keeps the last confirmed view when a canceled refresh rejects", async () => {
+  const retired = Promise.withResolvers();
+  let requests = 0;
+  const api = createSettingsApi({
+    fetchImpl: () => ++requests === 1 ? jsonResponse(readPayload()) : retired.promise,
+  });
+  const controller = createSettingsController({
+    api, selectedGameId: GAME_ID, hasPermission: (permission) => permission === "settings.manage",
+  });
+  const confirmed = await controller.load();
+  const refresh = controller.load();
+  controller.deactivate();
+  retired.resolve(jsonResponse({}, { status: 503 }));
+  await refresh;
+  assert.equal(controller.getState().status, "ready");
+  assert.equal(controller.getState().data, confirmed.data);
+  assert.equal(controller.getState().updatedAt, confirmed.updatedAt);
+  controller.destroy();
+});
+
 test("Settings controller fails closed on permission and retains idempotency across retryable failure", async () => {
   let allowed = false;
   let readCount = 0;
@@ -263,6 +310,109 @@ test("Settings controller preserves last confirmed values as stale when refresh 
   assert.equal(blocked.ok, false);
   assert.equal(blocked.error.code, "CONFLICT");
   controller.destroy();
+});
+
+test("Settings retains verified save values across failed readback and retires them on a valid class read", async () => {
+  for (const replayed of [false, true]) {
+    const readback = Promise.withResolvers();
+    const failed = Promise.withResolvers();
+    const before = readPayload({
+      attendanceWindow: { timezone: "Asia/Seoul", presentRewardAmount: replayed ? 12 : 5, lateRewardAmount: 3, lateCutoff: "09:15" },
+      configLastSaved: replayed ? "2026-08-07T07:36:00.000Z" : "2026-08-07T07:30:00.123456Z",
+    });
+    const receivedAt = "2026-08-07T16:30:00.123457+09:00";
+    const receipt = {
+      ok: true, replayed,
+      settings: {
+        difficultyPreset: "moderate", updatedAt: receivedAt,
+        attendanceWindow: { presentRewardAmount: 8, lateCutoff: "", lateRewardAmount: null, ownerSessionId: PRIVATE_ID },
+      },
+      difficultyPolicy: { difficulty_preset: "custom", price_modifier: "1.35", income_modifier: "", updated_at: "2026-08-07T07:30:00.123456Z" },
+    };
+    const notifications = [];
+    const requests = [];
+    const api = createSettingsApi({ fetchImpl: async (_url, { method }) => {
+      requests.push(method);
+      if (method === "PATCH") return jsonResponse(receipt);
+      if (requests.length === 1) return jsonResponse(before);
+      if (requests.length === 3) return readback.promise;
+      if (requests.length === 4) return jsonResponse({ data: {} });
+      return jsonResponse(readPayload({
+        attendanceWindow: { timezone: "UTC", presentRewardAmount: 9, lateRewardAmount: 4 },
+        configLastSaved: "2026-08-07T07:30:00.123456Z",
+      }));
+    } });
+    const controller = createSettingsController({
+      api, selectedGameId: GAME_ID, hasPermission: () => true,
+      notify: (notice) => notifications.push(notice.title),
+      onChange: (state) => { if (state.status === "stale") failed.resolve(); },
+    });
+    try {
+      await controller.load();
+      const draft = validDraft();
+      draft.attendanceWindow.presentRewardAmount = 8;
+      assert.equal((await controller.save(draft)).ok, true);
+      assert.equal(controller.getState().status, "refreshing");
+      assert.equal((await controller.save(draft)).error.code, "CONFLICT");
+      readback.resolve(jsonResponse({ error: { code: "UPSTREAM_UNAVAILABLE" } }, { status: 503 }));
+      await failed.promise;
+      const stale = controller.getState();
+      assert.equal(stale.status, "stale");
+      assert.equal(stale.data.attendanceWindow.presentRewardAmount, replayed ? 12 : 8);
+      assert.equal(stale.data.attendanceWindow.lateRewardAmount, 3);
+      assert.equal(stale.data.attendanceWindow.lateCutoff, replayed ? "09:15" : "");
+      assert.equal(stale.data.priceMultiplier, replayed ? 1 : 1.35);
+      assert.equal(stale.data.incomeMultiplier, 1.1);
+      assert.equal(stale.data.difficultyPreset, replayed ? "moderate" : "custom");
+      assert.equal(stale.data.configLastSaved, replayed ? before.data.configLastSaved : receivedAt);
+      assert.equal(JSON.stringify(stale.data).includes(PRIVATE_ID), false);
+      assert.deepEqual(notifications, [replayed ? "Earlier settings save confirmed" : "Settings saved"]);
+      const malformed = await controller.load();
+      assert.equal(malformed.status, "stale");
+      assert.equal(malformed.data, stale.data);
+      assert.equal((await controller.save(draft)).error.code, "CONFLICT");
+      const renewed = await controller.load();
+      assert.equal(renewed.status, "ready");
+      assert.equal(renewed.data.attendanceWindow.presentRewardAmount, 9);
+      assert.equal(renewed.data.configLastSaved, replayed ? before.data.configLastSaved : receivedAt);
+      assert.deepEqual(requests, ["GET", "PATCH", "GET", "GET", "GET"]);
+    } finally {
+      controller.destroy();
+    }
+  }
+});
+
+test("A held Settings readback cannot retire the acknowledged class values after navigation", async () => {
+  const held = Promise.withResolvers();
+  let reads = 0;
+  const api = createSettingsApi({ fetchImpl: async (_url, { method }) => {
+    if (method === "PATCH") return jsonResponse({
+      ok: true, replayed: false,
+      settings: { attendanceWindow: { presentRewardAmount: 8 }, updatedAt: "2026-08-07T07:35:00.123456Z" },
+    });
+    reads += 1;
+    if (reads === 1) return jsonResponse(readPayload());
+    if (reads === 2) return held.promise;
+    return jsonResponse(readPayload({ attendanceWindow: { presentRewardAmount: 9 } }));
+  } });
+  const controller = createSettingsController({ api, selectedGameId: GAME_ID, hasPermission: () => true });
+  try {
+    await controller.load();
+    assert.equal((await controller.save(validDraft())).ok, true);
+    assert.equal(controller.getState().status, "refreshing");
+    controller.deactivate();
+    assert.equal(controller.getState().status, "stale");
+    assert.equal(controller.getState().data.attendanceWindow.presentRewardAmount, 8);
+    await controller.load();
+    assert.equal(controller.getState().data.attendanceWindow.presentRewardAmount, 9);
+    held.resolve(jsonResponse(readPayload({ attendanceWindow: { presentRewardAmount: 5 } })));
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(controller.getState().status, "ready");
+    assert.equal(controller.getState().data.attendanceWindow.presentRewardAmount, 9);
+  } finally {
+    held.resolve(jsonResponse(readPayload()));
+    controller.destroy();
+  }
 });
 
 

@@ -91,7 +91,7 @@ export function createBankingReadOwner({ mount, terminal, config }) {
     return accepted;
   }
 
-  function publish(operation, patch, focusSelector = "") {
+  function publish(operation, patch, focusSelector = "", { revealFocus = false } = {}) {
     if (!current(operation)) return false;
     const accepted = commit(patch);
     if (!accepted) return false;
@@ -101,7 +101,17 @@ export function createBankingReadOwner({ mount, terminal, config }) {
     if (focusSelector) {
       const id = requestAnimationFrame(() => {
         frames.delete(id);
-        if (current(operation)) mount.querySelector(focusSelector)?.focus?.({ preventScroll: true });
+        if (!current(operation)) return;
+        const target = mount.querySelector(focusSelector);
+        if (!target) return;
+        target.focus({ preventScroll: true });
+        if (!revealFocus) return;
+        const bounds = target.getBoundingClientRect();
+        const navigation = mount.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+        const visibleBottom = navigation?.height ? navigation.top : globalThis.innerHeight;
+        if (bounds.top < 0 || bounds.bottom > visibleBottom) {
+          target.scrollIntoView({ block: "center", inline: "nearest" });
+        }
       });
       frames.add(id);
     }

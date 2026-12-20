@@ -70,7 +70,7 @@ export function newsEventsModel() {
     checkpoints: [{ status: "active", temporalStatus: "upcoming", phase: "shortage", scheduledAt: "2026-11-11T01:00:00Z", eventSequence: 14 }],
     events: [{ rowKey: "event-1", eventKey: "logistics_disruption", reason: "가상 물류 소식", fromPhase: "rivalry", toPhase: "shortage", lifecycle: "past", occurredAt: "2026-11-10T01:00:00Z", sequence: 14, actorType: "system", triggerKey: "synthetic.trigger" }],
     news: [
-      { rowKey: "news-1", newsDefinitionId: "news.failed", audience: "all_players", lifecycle: "failed", createdAt: "2026-11-10T04:00:00Z", lastErrorCode: "delivery_failed", attemptCount: 3 },
+      { rowKey: "news-1", newsDefinitionId: "news.failed", audience: "all_players", lifecycle: "failed", recoveryAvailable: true, createdAt: "2026-11-10T04:00:00Z", lastErrorCode: "delivery_failed", attemptCount: 3 },
       { rowKey: "news-2", newsDefinitionId: "news.completed", audience: "all_players", lifecycle: "past", createdAt: "2026-11-10T02:00:00Z", completedAt: "2026-11-10T03:00:00Z", attemptCount: 1 },
       { rowKey: "news-3", newsDefinitionId: "news.processing", audience: "affected_locations", lifecycle: "active", createdAt: "2026-11-10T01:00:00Z", claimedAt: "2026-11-10T02:30:00Z", attemptCount: 1 },
     ],

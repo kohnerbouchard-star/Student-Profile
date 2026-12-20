@@ -538,14 +538,14 @@ test("World Management and its neighboring V2 routes keep separate ownership", a
   assert.equal(apiSource.includes("/manual-trigger"), false);
   assert.equal(apiSource.includes("publish_news"), false);
   assert.equal(routeSource.includes("manualTrigger"), false);
-  assert.match(routeSource, /News & Events remains a separate monitor/);
+  assert.doesNotMatch(routeSource, /NewsEventsController|NewsEventsApi/);
   assert.match(appSource, /createWorldManagementController/);
   assert.match(appSource, /createNewsEventsController/);
   assert.match(appSource, /createMarketplaceController/);
   assert.match(appSource, /createOverviewController/);
   assert.match(appSource, /createStoreController/);
   assert.match(appSource, /createMarketController/);
-  assert.match(cssSource, /@media \(max-width: 900px\)/);
-  assert.match(cssSource, /@media \(max-width: 640px\)/);
+  assert.match(cssSource, /@container admin-world \(max-width: 60rem\)/);
+  assert.match(cssSource, /@container admin-world \(max-width: 32rem\)/);
   assert.match(cssSource, /admin-data-table__row/);
 });

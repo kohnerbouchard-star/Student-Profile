@@ -181,7 +181,7 @@ test("current FX quote uses store subscribers and becomes unavailable when its i
   f.quote(); await hold.started.promise; hold.resolve(quoteResult()); await tick();
   assert.equal(f.store.getState().data.bankingFx.currentQuote.quoteKey, quoteResult().quote.quoteKey);
   assert.equal(before.data.bankingFx.currentQuote, null); assert.equal(f.updates(), 1);
-  assert.deepEqual(f.toasts, [["Exact FX quote ready for review.", "cyan"]]);
+  assert.deepEqual(f.toasts, [["Exchange quote ready to review.", "cyan"]]);
   assert.ok(f.calls[0].idempotencyKey); f.change();
   assert.equal(f.store.getState().data.bankingFx.currentQuote, null); assert.equal(f.updates(), 2);
   for (const callback of frames.values()) callback(); frames.clear();

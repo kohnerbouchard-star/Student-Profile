@@ -120,6 +120,60 @@ Deno.test("player messaging search filters private results and rejects unsafe or
   }
 });
 
+Deno.test("Messaging search keeps every scoped microsecond boundary and public-key tie through continuation", async () => {
+  const timestamp = (fraction: string) => `2026-07-20T04:00:00.${fraction}Z`;
+  const threadFixture = {
+    type: "player",
+    title: "Market conversation",
+    status: "active",
+    allowPlayerReplies: true,
+    participantCount: 2,
+    unreadCount: 0,
+    retentionUntil: "2027-07-20T04:00:00.000Z",
+    messages: [],
+  };
+  const threads = [
+    { ...threadFixture, id: `thr_${"c".repeat(32)}`, updatedAt: timestamp("123456") },
+    { ...threadFixture, id: `thr_${"b".repeat(32)}`, updatedAt: timestamp("123456") },
+    { ...threadFixture, id: THREAD, updatedAt: timestamp("123455") },
+    { ...threadFixture, id: `thr_${"d".repeat(32)}`, updatedAt: timestamp("122999") },
+  ];
+  const source = dependencies({});
+  const persistence = {
+    rpc(name: string, args: Record<string, unknown>) {
+      assertEquals(name, "read_player_messages_v2");
+      assertEquals([args.p_game_session_id, args.p_player_id, args.p_query], [GAME, PLAYER, "Market"]);
+      const before = args.p_before_updated_at as string | null;
+      const key = args.p_before_thread_public_id as string | null;
+      const matches = threads.filter(({ updatedAt, id }) =>
+        before === null || updatedAt < before || (updatedAt === before && key !== null && id < key)
+      );
+      const row = matches[0];
+      return Promise.resolve({ error: null, data: {
+        unreadCount: 0,
+        pageUnreadCount: 0,
+        threads: row ? [row] : [],
+        nextCursor: row && matches.length > 1 ? `${row.updatedAt}|${row.id}` : null,
+      } });
+    },
+  };
+  const seen: string[] = [];
+  let cursor = "";
+  for (let index = 0; index < threads.length; index++) {
+    const query = new URLSearchParams({ q: "Market", threadLimit: "1", ...(cursor ? { cursor } : {}) });
+    const response = await handlePlayerMessagingRequest(request(`/players/me/messages/search?${query}`), { kind: "search" }, {
+      ...source, createServiceClient: () => persistence as never,
+    });
+    assertEquals(response.status, 200);
+    const { data } = await response.json();
+    assertEquals(data.threads.length, 1);
+    seen.push(data.threads[0].id);
+    cursor = data.nextCursor;
+    assertEquals(cursor, index < threads.length - 1 ? `${threads[index].updatedAt}|${threads[index].id}` : "");
+  }
+  assertEquals(seen, threads.map(({ id }) => id));
+});
+
 Deno.test("player messaging handler reads an exact participant thread outside inbox pagination", async () => {
   const response = await handlePlayerMessagingRequest(
     request(`/players/me/messages/threads/${THREAD}?messageLimit=25`),

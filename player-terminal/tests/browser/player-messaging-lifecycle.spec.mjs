@@ -49,9 +49,9 @@ async function mountMessagingFixture(page, allowPlayerReplies = true) {
 test("Messages page selects accepted friends without exposing attachments", async ({ page }) => {
   const fixture = await mountMessagingFixture(page);
   await expect(fixture.getByRole("heading", { name: "Messages" })).toBeVisible();
-  const disclosure = fixture.locator("details").filter({ hasText: "Start a Player thread" });
+  const disclosure = fixture.locator("details").filter({ hasText: "Message a friend" });
   await expect(disclosure).not.toHaveAttribute("open", "");
-  await disclosure.locator("summary").click();
+  await disclosure.locator("summary").press("Enter");
   await expect(disclosure).toHaveAttribute("open", "");
   const createForm = disclosure.locator('[data-endpoint="messageThreadCreate"]');
   await expect(createForm).toBeVisible();
@@ -75,7 +75,8 @@ test("Messages page selects accepted friends without exposing attachments", asyn
     const mount = document.getElementById("playerMessagingBrowserFixture");
     createMessageFriendControls({ mount, api: { async execute(endpoint, payload) {
       if (endpoint !== "messageFriends" || payload.operation !== "list") throw new Error("Unexpected lookup");
-      return { result: { canRequest: true, people: [
+      if (globalThis.messagingFixtureRateLimited) throw Object.assign(new Error("Rate limited"), { status: 429, retryAfterMs: 62_000 });
+      return { result: { canRequest: globalThis.messagingFixtureCanRequest !== false, people: [
         { name: "Player Two", playerId: "PLAYER-002", relationship: "friend", revision: 2 },
         { name: "Player Three", playerId: "PLAYER-003", relationship: "outgoing", revision: 1 },
       ] } };
@@ -87,6 +88,23 @@ test("Messages page selects accepted friends without exposing attachments", asyn
   await recipient.selectOption("PLAYER-002");
   await recipient.focus();
   await expect(recipient).toBeFocused();
+  const policyStatus = createForm.getByText("New conversations aren’t available right now. You can still read your conversations.");
+  await expect(policyStatus).toBeHidden();
+  await page.evaluate(() => { globalThis.messagingFixtureCanRequest = false; });
+  await createForm.getByRole("button", { name: "Load friends" }).click();
+  await expect(policyStatus).toBeVisible();
+  await expect(recipient).toBeDisabled();
+  await expect(recipient).toHaveValue("PLAYER-002");
+  await expect(createForm.getByRole("button", { name: "Send message" })).toBeDisabled();
+  await expect(fixture.locator(".player-terminal-message-log")).toBeVisible();
+  await page.evaluate(() => { globalThis.messagingFixtureCanRequest = true; });
+  await createForm.getByRole("button", { name: "Load friends" }).click();
+  await expect(policyStatus).toBeHidden();
+  await expect(recipient).toBeEnabled();
+  await page.evaluate(() => { globalThis.messagingFixtureRateLimited = true; });
+  await createForm.getByRole("button", { name: "Load friends" }).press("Enter");
+  await expect(fixture.getByText("Too many requests for Friends. Try again in 62 seconds.")).toBeVisible();
+  await expect(recipient).toHaveValue("PLAYER-002");
   const overflow = await page.evaluate(() => Math.max(
     document.documentElement.scrollWidth - document.documentElement.clientWidth,
     document.body.scrollWidth - document.body.clientWidth,
@@ -203,7 +221,7 @@ test("accepting adds a recipient and removal clears it without hiding conversati
 test("a historical Player thread with denied replies retains history and removes the composer", async ({ page }) => {
   const fixture = await mountMessagingFixture(page, false);
   await expect(fixture.locator(".player-terminal-message-log")).toContainText("<img src=x onerror=alert(1)>");
-  await expect(fixture.getByText("This conversation does not accept Player replies.")).toBeVisible();
+  await expect(fixture.getByText("You can read this conversation, but you can’t reply.")).toBeVisible();
   await expect(fixture.locator('form[data-endpoint="messageSend"]')).toHaveCount(0);
 });
 

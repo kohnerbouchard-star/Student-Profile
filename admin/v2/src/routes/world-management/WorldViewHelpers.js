@@ -100,7 +100,7 @@ export function sectionCard({ id = "", eyebrow, title, description = "", actions
             className: "admin-world-route__section-copy",
             children: [
               createElement("small", { text: eyebrow }),
-              createElement("h2", { text: title }),
+              createElement("h2", { text: title, attrs: id ? { tabindex: "-1" } : {} }),
               description ? createElement("p", { text: description }) : null,
             ],
           }),

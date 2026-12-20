@@ -1,3 +1,6 @@
+import { ContractMaterialLinks } from "./ContractMaterialLinks.js";
+import { ContractItemRewardFields } from "./ContractItemRewardFields.js";
+import { ContractQuizFields } from "./ContractQuizFields.js";
 import {
   AdminField,
   AdminValidationSummary,
@@ -38,6 +41,7 @@ export function ContractForm({
   mode = "create",
   contract = null,
   timeZone = null,
+  loadRewardItems = null,
   onCancel = () => {},
   onSubmit = async () => ({ ok: false }),
 } = {}) {
@@ -57,6 +61,9 @@ export function ContractForm({
   const advancedTargeting = editing && contract?.targetingEditable === false;
   const initialStatus = editing && ["draft", "scheduled"].includes(contract?.status) ? contract.status : "draft";
   const initialVisibility = contract?.visibility || "public";
+  const storedInteraction = contract?.metadata?.interactionType;
+  const linkEditable = !editing || (initialStatus === "draft" &&
+    (!storedInteraction || storedInteraction === "written" || storedInteraction === "evidence"));
   const fields = {
     title: field({ name: "title", label: "Title", required: true, placeholder: "e.g. Market Evidence Review", value: contract?.title || "" }),
     description: field({ name: "description", label: "Objective", type: "textarea", rows: 4, required: true, hint: "What the player is expected to accomplish.", value: contract?.description || "" }),
@@ -116,6 +123,12 @@ export function ContractForm({
     }),
     deadlineAt: field({ name: "deadlineAt", label: "Due time", type: "datetime-local", value: localDate(contract?.deadlineAt) }),
     expiresAt: field({ name: "expiresAt", label: "Expiration time", type: "datetime-local", value: localDate(contract?.expiresAt), hint: "Optional hard expiration after the due time." }),
+    evidenceLink: field({
+      name: "evidenceLink", label: "Evidence link", type: "select",
+      value: storedInteraction === "evidence" ? "required" : "optional",
+      hint: "Require a web link when students submit their work.",
+      options: [{ value: "optional", label: "Optional" }, { value: "required", label: "Required" }],
+    }),
     requirementsText: field({ name: "requirementsText", label: "Evidence / submission requirements", type: "textarea", rows: 4, required: true, hint: "What evidence the player must submit or satisfy.", value: contract?.requirementsText || "" }),
     rewardAmount: field({ name: "rewardAmount", label: "Cash reward", type: "number", min: 0, step: 0.01, value: contract?.reward?.cashAmount ?? "", placeholder: "0" }),
     difficulty: field({
@@ -133,6 +146,14 @@ export function ContractForm({
     reviewNote: field({ name: "reviewNote", label: "Reviewer note", type: "textarea", rows: 3, hint: "Staff-facing guidance stored with the contract.", value: contract?.metadata?.reviewNote || "" }),
   };
 
+  const itemReward = loadRewardItems && (!editing || (initialStatus === "draft" &&
+      (!contract?.reward?.hasItems || contract.reward.itemReward)))
+    ? ContractItemRewardFields({ loadItems: loadRewardItems, storedItem: contract?.reward?.itemReward }) : null;
+  const storedQuiz = contract?.metadata?.quizQuestions;
+  const materialsEditable = !editing || (initialStatus === "draft" &&
+    (!contract?.metadata?.materials || contract.metadata.materialsEditable));
+  const quiz = materialsEditable ? ContractQuizFields(storedQuiz) : null;
+  const referenceLinks = materialsEditable ? ContractMaterialLinks(contract?.metadata?.linkMaterials) : null;
   const validation = AdminValidationSummary({ title: "Review the contract fields", errors: [] });
   validation.element.hidden = true;
 
@@ -161,10 +182,25 @@ export function ContractForm({
     const rewardText = fields.rewardAmount.getValue().trim();
     const rewardAmount = rewardText === "" ? 0 : Number(rewardText);
 
-    const addError = (fieldName, label, message) => {
-      fields[fieldName].setError(message);
-      errors.push({ field: fieldName, fieldId: fields[fieldName].control.id, label, message });
+    const addFieldError = (entry, label, message) => {
+      entry.setError(message);
+      errors.push({ field: entry.control.name, fieldId: entry.control.id, label, message });
     };
+    const addError = (fieldName, label, message) => addFieldError(fields[fieldName], label, message);
+    const questions = quiz?.read(addFieldError) || [];
+    const materials = referenceLinks?.read(addFieldError) || [];
+    if (questions.length) materials.push({ type: "quiz", gradingMode: "ungraded", questions });
+    const rewardItems = itemReward?.read(addFieldError);
+    const requiresLink = linkEditable ? fields.evidenceLink.getValue() === "required" : storedInteraction === "evidence";
+    if (linkEditable && requiresLink && (questions?.length || (!quiz && storedQuiz))) {
+      addError("evidenceLink", "Evidence link", "Choose Optional if the contract includes quiz questions.");
+    }
+    if (requiresLink && fields.completionMode.getValue() !== "manual_review") {
+      addError("completionMode", "Completion mode", "Choose Manual review for link submissions.");
+    }
+    if ((questions?.length || (!quiz && storedQuiz)) && fields.completionMode.getValue() !== "manual_review") {
+      addError("completionMode", "Completion mode", "Choose Manual review for this quiz.");
+    }
     const needsZone = hasStoredDates || status === "scheduled" || ["scheduledAt", "deadlineAt", "expiresAt"].some((key) => fields[key].getValue());
     if (!gameTimeZone && needsZone) addError("title", "Game timezone", timeZoneNotice);
     const dateError = (result, invalidMessage) => result.problem === "ambiguous"
@@ -208,9 +244,12 @@ export function ContractForm({
       rewardPayload: {
         cash: rewardAmount > 0 ? { amount: Math.round(rewardAmount * 100) / 100 } : null,
       },
+      ...(materialsEditable && (materials.length || contract?.metadata?.materials) ? { materials } : {}),
       metadata: {
         difficulty: difficulty || null,
         reviewNote: reviewNote || null,
+        ...(linkEditable && (requiresLink || storedInteraction === "evidence")
+          ? { interactionType: requiresLink ? "evidence" : "written" } : {}),
       },
       ...(scheduledAt ? { scheduledAt } : {}),
       ...(deadlineAt ? { deadlineAt } : {}),
@@ -228,6 +267,7 @@ export function ContractForm({
         });
       }
     }
+    if (rewardItems !== undefined) payload.rewardPayload.items = rewardItems;
     return payload;
   }
 
@@ -253,7 +293,7 @@ export function ContractForm({
   const groups = [
     ["Core", fields.title, fields.description, fields.instructions, fields.category],
     ["Lifecycle", fields.status, fields.scheduledAt, fields.visibility, fields.countryCodes, fields.completionMode, fields.deadlineAt, fields.expiresAt],
-    ["Requirements & reward", fields.requirementsText, fields.rewardAmount],
+    ["Requirements & reward", fields.requirementsText, ...(linkEditable ? [fields.evidenceLink] : []), fields.rewardAmount],
     ["Metadata", fields.difficulty, fields.reviewNote],
   ].map(([legend, ...entries]) => createElement("fieldset", {
     className: "admin-contract-form__group",
@@ -266,7 +306,7 @@ export function ContractForm({
   const element = createElement("form", {
     className: "admin-contract-form",
     attrs: { novalidate: true },
-    children: [validation.element, createElement("p", { attrs: { role: "status" }, text: timeZoneNotice }), ...groups],
+    children: [validation.element, createElement("p", { attrs: { role: "status" }, text: timeZoneNotice }), ...groups, referenceLinks?.element, quiz?.element, itemReward?.element],
   });
 
   const cancel = button("Cancel", { quiet: true, onClick: onCancel, action: "cancel" });
@@ -298,5 +338,5 @@ export function ContractForm({
 
   const footer = createElement("div", { className: "admin-contract-form__footer", children: [cancel, submit] });
   syncConditionalFields();
-  return { element, footer, fields, validate, focus: () => fields.title.focus() };
+  return { element, footer, fields, validate, focus: () => fields.title.focus(), destroy: () => itemReward?.destroy() };
 }

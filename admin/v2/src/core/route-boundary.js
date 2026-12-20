@@ -6,13 +6,17 @@ import {
 
 const GAME_SELECTION_PATTERN = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|[a-z0-9][a-z0-9._~-]{15,127})$/i;
 
-function routeIdFromHash(hash = "") {
-  const candidate = String(hash || "")
+function routeCandidate(hash = "") {
+  return String(hash || "")
     .replace(/^#\/?/, "")
     .split(/[?&]/, 1)[0]
     .trim()
     .toLowerCase();
-  return getAdminNavigationRoute(candidate)?.id || ADMIN_DEFAULT_ROUTE_ID;
+}
+
+export function isUnknownAdminRoute(locationLike = globalThis.location) {
+  const candidate = routeCandidate(locationLike?.hash);
+  return Boolean(candidate && !getAdminNavigationRoute(candidate));
 }
 
 function selectedGameFromLocation(locationLike = {}) {
@@ -27,7 +31,7 @@ function selectedGameFromLocation(locationLike = {}) {
 
 /** Reads only the v2-owned hash route. Unknown or malformed routes fail closed to Overview. */
 export function readCurrentAdminV2Route(locationLike = globalThis.location) {
-  return routeIdFromHash(locationLike?.hash);
+  return getAdminNavigationRoute(routeCandidate(locationLike?.hash))?.id || ADMIN_DEFAULT_ROUTE_ID;
 }
 
 /**

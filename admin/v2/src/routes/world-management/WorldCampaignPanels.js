@@ -3,8 +3,10 @@ import { createElement } from "../../components/dom.js";
 import { WORLD_ARRIVAL_CLASS_IDS } from "./WorldManagementApi.js";
 import { actionButton, displayNumber, displayTime, factGrid, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
-export function campaignSection(model, { mutationsDisabled, onReviewedAction }) {
-  const campaign = model.campaign.current;
+export function campaignSection(model, { mutationsDisabled, onReviewedAction, className }) {
+  const unavailable = model.panels?.campaign?.status === "failed";
+  const historyUnavailable = model.panels?.history?.status === "failed";
+  const campaign = unavailable ? null : model.campaign.current;
   const actions = [];
   if (campaign) {
     if (campaign.status === "active") {
@@ -18,7 +20,7 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
             opener: event.currentTarget,
             title: "Pause World campaign",
             message: `Pause the campaign in ${titleCase(campaign.currentPhase)}?`,
-            detail: "This changes the authoritative campaign lifecycle and is revision-checked by the Admin API.",
+            detail: `Automatic campaign progression pauses for ${className}. You can resume it later.`,
             action: () => onReviewedAction.handlers.onCampaignAction("pause"),
           });
         },
@@ -35,7 +37,7 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
             opener: event.currentTarget,
             title: "Resume World campaign",
             message: `Resume the campaign from ${titleCase(campaign.currentPhase)}?`,
-            detail: "The authoritative scheduler can continue only if the campaign revision still matches.",
+            detail: `Automatic campaign progression resumes for ${className}.`,
             action: () => onReviewedAction.handlers.onCampaignAction("resume"),
           });
         },
@@ -51,8 +53,8 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
           onReviewedAction({
             opener: event.currentTarget,
             title: "Emergency disable campaign",
-            message: "Emergency disable the authoritative World campaign?",
-            detail: "This is a high-impact lifecycle control. It does not create News or Events and requires the current campaign revision.",
+            message: "Disable this class’s campaign?",
+            detail: `This stops the campaign from advancing automatically for ${className}. Choose Pause if you want to resume it later.`,
             action: () => onReviewedAction.handlers.onCampaignAction("emergency_disable"),
           });
         },
@@ -62,7 +64,7 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
 
   const historyTable = AdminDataTable({
     caption: "World campaign history",
-    rows: model.campaign.history,
+    rows: historyUnavailable ? [] : model.campaign.history,
     rowKey: (row) => row.rowKey,
     columns: [
       {
@@ -89,8 +91,8 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No campaign history",
-      message: "No committed World campaign transitions were returned.",
+      title: historyUnavailable ? "Campaign history unavailable" : "No campaign history",
+      message: historyUnavailable ? "Refresh World Management to try again." : "No campaign events have been recorded.",
       compact: true,
     }),
   });
@@ -98,13 +100,12 @@ export function campaignSection(model, { mutationsDisabled, onReviewedAction }) 
   return sectionCard({
     id: "world-campaign",
     eyebrow: "Simulation lifecycle",
-    title: campaign
-      ? `${titleCase(campaign.currentPhase)} · ${titleCase(campaign.status)}`
-      : "No campaign initialized",
-    description: "Only existing pause, resume, and emergency-disable controls are exposed. Manual event/news generation is intentionally excluded.",
+    title: unavailable ? "Current campaign unavailable"
+      : campaign ? `${titleCase(campaign.currentPhase)} · ${titleCase(campaign.status)}` : "No campaign set up",
+    description: unavailable ? "Refresh World Management to check the campaign status and schedule." : "",
     actions,
     children: [
-      factGrid([
+      unavailable ? null : factGrid([
         ["Campaign revision", campaign ? displayNumber(campaign.revision) : "—"],
         ["Scheduled", campaign ? displayTime(campaign.scheduledAt) : "—"],
         ["Scheduler due", displayNumber(model.campaign.scheduler.due)],

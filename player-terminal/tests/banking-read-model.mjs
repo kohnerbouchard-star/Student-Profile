@@ -91,15 +91,15 @@ assert.ok(!html.includes("Cash ·"));
 assert.ok(html.includes("STALE DATA"), "Expired freshness metadata must be visible.");
 assert.ok(html.includes("NOT CONFIGURED"));
 assert.ok(html.includes("CREDIT NOT CONFIGURED"));
-assert.ok(html.includes("BACKEND INTEGRATION PENDING"));
-assert.ok(html.includes("The current backend has not provisioned a savings account"));
+assert.ok(html.includes("TRANSFER UNAVAILABLE"));
+assert.ok(html.includes("Your savings account hasn’t been set up."));
 assert.ok(html.includes("Credit and transfer limits are not yet available"));
 assert.ok(!html.includes("ECO 0</h3>"), "An absent savings or credit system must not be rendered as a real zero-value account.");
 assert.ok(!html.includes('max="null"') && !html.includes('max="NaN"'));
 assert.ok(html.includes('name="recipientPlayerIdentifier"'));
 assert.ok(!html.includes('name="recipientPlayerUuid"'));
 assert.ok(!html.includes('pattern="[A-Za-z]{2}-[0-9]{4}-[0-9]{3}"'));
-assert.ok(html.includes("resolved to the recipient UUID by the backend"));
+assert.ok(html.includes("Use the recipient’s current Player ID."));
 assertSubmitDisabled(html, "bankTransfer", "Player transfers must remain visible but disabled without the authenticated bankTransfer grant.");
 assertSubmitDisabled(html, "savingsTransfer", "Internal transfers must remain visible but disabled when savings is not configured.");
 assert.ok(html.includes("+ECO 25"));
@@ -329,3 +329,14 @@ for (const missingKind of ["checking", "savings", "both"]) {
   assert.equal(missing.banking.balances.length, balances.length, "Foreign balances remain available for display and FX.");
 }
 console.log("Banking local-currency summaries preserve posted/held/available amounts and fail closed when local accounts are missing.");
+
+const attendanceActivity = mergeTerminalRead(localRead, "banking", {
+  currentBalances,
+  ledgerEntries: ["staff_scan_reward", "player_clock_in_reward", "staff_reward_adjustment"].map((sourceAction, index) => ({
+    entryKey: `ledger_${index + 1}`, sourceDomain: "attendance", sourceAction, entryType: "credit",
+    amount: 2.75, currencyCode: "NRC", accountType: "checking", createdAt: "2026-12-16T04:00:00Z"
+  }))
+});
+assert.deepEqual(attendanceActivity.banking.transactions.map(({ description }) => description),
+  ["Attendance reward", "Attendance reward", "Staff Reward Adjustment"]);
+assert.match(renderBankingPage(attendanceActivity), /\+NRC 2\.75/);

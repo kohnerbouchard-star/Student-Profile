@@ -65,11 +65,16 @@ Deno.test(
       { accountType: "checking", balance: 125.5, currencyCode: "SYN" },
       { accountType: "savings", balance: 25, currencyCode: "SYN" },
     ]);
+    assertEquals(body.attendance, {
+      status: "not_configured",
+      today: { state: "unavailable" },
+    });
     assertEquals(fake.tables, [
       "player_sessions",
       "game_sessions",
       "players",
       "account_balances",
+      "game_settings",
       "player_country_assignments",
       "country_profiles",
     ]);

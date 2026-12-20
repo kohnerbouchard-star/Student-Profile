@@ -116,7 +116,7 @@ for (const recipes of [[], undefined, null]) {
   assert.doesNotMatch(emptyRecipes, /playerUuid|playerId|gameSessionId|ownerPlayerId|recipientPlayerUuid/);
 }
 const idleMarkup = renderCraftingPage({ crafting: { ...data.crafting, recipes: [], queue: [], equipment: [] } }, {});
-assert.match(idleMarkup, /No items are currently being fabricated/);
+assert.match(idleMarkup, /No crafting jobs right now/);
 assert.match(idleMarkup, /No crafted equipment is available/);
 assert.doesNotMatch(idleMarkup, /data-endpoint=/);
 const restoredMarkup = renderCraftingPage(data, { craftingRecipeId: "removed.recipe" });

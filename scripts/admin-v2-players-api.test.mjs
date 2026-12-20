@@ -246,3 +246,53 @@ test("Players controller reaches empty, ready, refreshing, stale, and safe faile
   assert.doesNotMatch(controller.getState().error.userMessage, /SELECT \* FROM/i);
   controller.destroy();
 });
+
+for (const [status, code] of [[401, "SESSION_REQUIRED"], [403, "PERMISSION_DENIED"], [404, "NOT_FOUND"]]) {
+  test(`Players clears cached roster on ${status} and discards a late read`, async () => {
+    let resolveLate;
+    const late = new Promise((resolve) => { resolveLate = resolve; });
+    const mutation = Promise.withResolvers();
+    const notices = [];
+    const reads = [
+      () => roster([playerRow()]),
+      () => { throw { status: 503 }; },
+      () => late,
+      () => { throw { status }; },
+    ];
+    const controller = createPlayersController({
+      api: {
+        readPlayers: async () => reads.shift()(),
+        cancelPlayersRequest: () => false,
+        createPlayer: async () => mutation.promise,
+        updatePlayerSettings: async () => ({ ok: true }),
+        updatePlayerCredentials: async () => ({ ok: true }),
+      },
+      selectedGameId: GAME_ID,
+      hasPermission: () => true,
+      notify: (notice) => notices.push(notice),
+    });
+    try {
+      await controller.load();
+      const cached = controller.getState().data;
+      await controller.load();
+      assert.equal(controller.getState().status, "stale");
+      assert.equal(controller.getState().data, cached);
+      const saving = controller.createPlayer({ displayName: "Synthetic draft" });
+      const pending = controller.load();
+      await controller.load();
+      const denied = controller.getState();
+      assert.equal(denied.status, "failed");
+      assert.equal(denied.error.code, code);
+      assert.equal(denied.data, null);
+      assert.equal(denied.hasResolved, false);
+      resolveLate(roster([playerRow({ displayName: "Late roster result" })]));
+      await pending;
+      assert.equal(controller.getState(), denied);
+      mutation.resolve({ ok: true });
+      assert.equal((await saving).ok, false);
+      assert.deepEqual(notices, []);
+    } finally {
+      controller.destroy();
+    }
+  });
+}

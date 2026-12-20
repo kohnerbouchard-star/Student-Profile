@@ -18,10 +18,10 @@ export function summary(model) {
     className: "admin-world-route__summary",
     attrs: { "aria-label": "World summary" },
     children: [
-      metric("Countries", model.summary.countryCount, "Observed in authoritative World state"),
-      metric("Currencies", model.summary.currencyCount, "Observed in residency and travel"),
-      metric("Locations", model.summary.locationCount, "Initialized geography locations"),
-      metric("Routes", model.summary.routeCount, "Authoritative geography routes"),
+      metric("Countries", model.summary.countryCount, "Reported by loaded panels"),
+      metric("Currencies", model.summary.currencyCount, "Reported in residency and travel"),
+      metric("Locations", model.panels?.geography?.status === "failed" ? undefined : model.summary.locationCount, "World geography"),
+      metric("Routes", model.panels?.geography?.status === "failed" ? undefined : model.summary.routeCount, "Travel connections"),
     ],
   });
 }
@@ -39,7 +39,7 @@ export function failedPanelNotice(model) {
         children: [
           createElement("strong", { text: "Some World data is unavailable" }),
           createElement("p", {
-            text: `${failed.map(([key]) => titleCase(key)).join(", ")} could not be loaded. Available authoritative panels remain visible.`,
+            text: `${failed.map(([key]) => titleCase(key)).join(", ")} could not be loaded. You can still use the sections that loaded.`,
           }),
         ],
       }),
@@ -49,11 +49,11 @@ export function failedPanelNotice(model) {
 
 export function worldConfiguration(model) {
   const runtime = model.runtime;
+  const unavailable = model.panels?.geography?.status === "failed";
   return sectionCard({
     id: "world-configuration",
     eyebrow: "World configuration",
-    title: runtime ? "Authoritative runtime" : "Runtime metadata unavailable",
-    description: "Runtime pack identity and revision are read directly from the current game-scoped World contract.",
+    title: runtime ? "Current world settings" : unavailable ? "World settings unavailable" : "No world settings saved",
     children: runtime
       ? [factGrid([
         ["Pack", runtime.packId || "—"],
@@ -63,8 +63,8 @@ export function worldConfiguration(model) {
         ["Last updated", displayTime(runtime.updatedAt)],
       ])]
       : [AdminEmptyState({
-        title: "World runtime is not initialized",
-        message: "No authoritative World runtime metadata was returned for the selected game.",
+        title: unavailable ? "World geography could not be loaded" : "No configuration recorded",
+        message: unavailable ? "Refresh World Management to try again." : "This class has no saved World configuration yet.",
         compact: true,
       })],
   });
@@ -92,7 +92,7 @@ export function countrySection(model) {
       },
       {
         key: "currencies",
-        label: "Authoritative currencies",
+        label: "Currencies",
         render: (value) => Array.isArray(value) && value.length ? value.join(", ") : "—",
       },
     ],
@@ -106,7 +106,7 @@ export function countrySection(model) {
   return sectionCard({
     eyebrow: "Countries & regions",
     title: `${displayNumber(model.countries.length)} countries observed`,
-    description: "Country membership is derived only from initialized geography, Arrival Class, and residency state.",
+    description: "Country counts use the geography, Arrival Class, and residency records shown here.",
     children: [createElement("div", {
       className: "admin-world-route__table admin-world-route__table--countries",
       children: table.element,
@@ -139,7 +139,7 @@ export function currencySection(model) {
       },
       {
         key: "journeyCostMinor",
-        label: "Observed travel cost",
+        label: "Travel cost (minor units)",
         align: "end",
         render: displayMinor,
       },
@@ -153,8 +153,8 @@ export function currencySection(model) {
 
   return sectionCard({
     eyebrow: "Currency supervision",
-    title: `${displayNumber(model.currencies.length)} authoritative currencies`,
-    description: "Currency codes are read-only here because the current World Admin contract exposes no currency or FX mutation endpoint.",
+    title: `${displayNumber(model.currencies.length)} currencies reported`,
+    description: "These currencies appear in the travel and residency records you can view here.",
     children: [createElement("div", {
       className: "admin-world-route__table admin-world-route__table--currencies",
       children: table.element,

@@ -9,6 +9,10 @@ async function mount(page) {
     const { createPlayerTerminal } = await import("/src/app.js");
     const { buildPlayerTerminalConfig } = await import("/src/config/player-terminal.config.js");
     const { previewData } = await import("/src/data/preview-data.js");
+    const { createStudentProfileFetchRequest } = await import("/src/integrations/student-profile-api-call.js");
+    const loseFetchResponse = createStudentProfileFetchRequest({
+      fetchImpl: async () => { throw new TypeError("Failed to fetch"); },
+    });
     const models = structuredClone(previewData); models.loans = loans;
     models.banking.checking.available = 0;
     const calls = [], repayments = [];
@@ -17,7 +21,11 @@ async function mount(page) {
       apiCall: async (context) => {
         calls.push(context.endpointKey);
         if (context.endpointKey === "loanRepay") {
-          repayments.push(structuredClone({ params: context.params, payload: context.payload }));
+          repayments.push(structuredClone({ params: context.params, payload: context.payload, idempotencyKey: context.idempotencyKey }));
+          if (globalThis.loansTest.loseRepaymentReply) {
+            globalThis.loansTest.loseRepaymentReply = false;
+            return loseFetchResponse(context);
+          }
           if (globalThis.loansTest.rejectRepayment) throw { status: 409, code: "INSUFFICIENT_FUNDS" };
         }
         return context.method === "GET" ? structuredClone(models[context.endpointKey]) : { ok: true };
@@ -30,7 +38,7 @@ async function mount(page) {
 test.beforeEach(async ({ page }) => { page.loanErrors = []; page.on("pageerror", (error) => page.loanErrors.push(error.message)); await mount(page); });
 test.afterEach(async ({ page }) => { expect(page.loanErrors).toEqual([]); });
 test("default history and exact partial-installment forecast are usable and fit the viewport", async ({ page }) => {
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toBeVisible();
+  await expect(page.getByText("You still owe the balance on this loan", { exact: false })).toBeVisible();
   const disclosure = page.locator(".player-terminal-loan-schedule details");
   await disclosure.locator("summary").focus(); await page.keyboard.press("Enter");
   await expect(disclosure).toHaveAttribute("open", ""); await expect(disclosure.getByText("NRC 2.01", { exact: true })).toBeVisible();
@@ -46,10 +54,10 @@ test("route departure, return, refresh and optional history failure do not keep 
   await page.evaluate(() => loansTest.terminal.navigate("loans")); await expect(page.locator(".player-terminal-loans-page")).toBeVisible();
   await page.evaluate(async () => { loansTest.models.loans.lifecycle = { version: 1, state: "unavailable" }; loansTest.models.loans.repaymentForecast = null; await loansTest.terminal.refreshResources(["loans"]); });
   await expect(page.getByText("Loan history unavailable", { exact: true })).toBeVisible();
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toHaveCount(0);
+  await expect(page.getByText("You still owe the balance on this loan", { exact: false })).toHaveCount(0);
   await expect(page.locator('[data-endpoint="loanRepay"]')).toHaveCount(1);
   await page.evaluate(async (loans) => { loansTest.models.loans = loans; await loansTest.terminal.refreshResources(["loans"]); }, loansFixture());
-  await expect(page.getByText("Default does not erase this debt", { exact: false })).toBeVisible();
+  await expect(page.getByText("You still owe the balance on this loan", { exact: false })).toBeVisible();
   expect(await page.evaluate(() => loansTest.calls.filter((key) => key === "loanRepay"))).toEqual([]);
 });
 
@@ -79,13 +87,31 @@ test("bound-account rejection remains an error and does not fabricate repaid deb
   await expect(form.locator('button[type="submit"]')).toBeEnabled();
 });
 
+test("an unconfirmed payment keeps its terms and distinguishes recovery from refusal", async ({ page }) => {
+  await page.evaluate(() => { loansTest.loseRepaymentReply = true; });
+  const form = page.locator('[data-endpoint="loanRepay"]');
+  const amount = form.locator('input[name="amount"]');
+  const pay = form.getByRole("button", { name: "Make payment" });
+  await form.locator('..').locator('summary').press("Enter");
+  await amount.fill("1.23");
+  await pay.press("Enter");
+  await expect(page.getByText("We couldn’t confirm this payment. Check your payment history before making another payment.", { exact: true }).first()).toBeVisible();
+  await expect(amount).toHaveValue("1.23");
+  await expect(pay).toBeEnabled();
+  await pay.press("Enter");
+  await expect.poll(() => page.evaluate(() => loansTest.repayments.length)).toBe(2);
+  const [first, retry] = await page.evaluate(() => loansTest.repayments);
+  expect(first.idempotencyKey).toBeTruthy();
+  expect(retry).toEqual(first);
+});
+
 test("facility-bound repayment account updates on refresh without sending a payment", async ({ page }) => {
   const disclosure = page.locator('[data-player-loan-repayment-account]');
   await page.locator('[data-endpoint="loanRepay"]').locator('..').locator('summary').click();
   await expect(disclosure).toContainText("Repayment account unavailable");
   for (const [account, label] of [["savings", "Savings account"], ["business", "Business operating account"], ["checking", "Checking account"]]) {
     await page.evaluate(async (value) => { loansTest.models.loans.activeLoans[0].repaymentAccountType = value; await loansTest.terminal.refreshResources(["loans"]); }, account);
-    await expect(disclosure).toContainText(`facility-bound ${label} in NRC`);
+    await expect(disclosure).toContainText(`Payments come from your ${label} in NRC`);
   }
   await page.evaluate(async () => { delete loansTest.models.loans.activeLoans[0].repaymentAccountType; await loansTest.terminal.refreshResources(["loans"]); });
   await expect(disclosure).toContainText("Repayment account unavailable");
@@ -124,7 +150,62 @@ test('active facility opens its own recorded repayment plan by keyboard without 
   const plan = page.locator(`[data-loan-forecast="${id}"]`);
   await expect(plan).toHaveAttribute('open', '');
   await expect(plan.locator('summary')).toBeFocused();
-  await expect(plan.locator('summary')).toContainText(`Working capital · ${id}`);
+  await expect(plan.locator('summary')).toContainText("Working capital · Opened");
+  await expect(plan.locator("summary")).not.toContainText(id);
   await expect(amount).toHaveValue('1.23');
   expect(await page.evaluate(() => loansTest.repayments)).toEqual([]);
+});
+
+test("loan offer terms and repayment controls fit at enlarged text", async ({ page }, testInfo) => {
+  await page.evaluate(async () => {
+    const product = {
+      id: "lop_" + "a".repeat(32), name: "Classroom equipment",
+      borrowerType: "player", icon: "wallet", currencyCode: "NRC", purpose: "Equipment investment",
+      limit: 123456789.12, minimumAmount: 25, apr: 9.75, fee: 1.25, termCycles: 12, risk: "Low",
+      description: "Compare the total cost before applying.",
+      disclosure: "교실 장비 구매 · Review the InternationalClassroomProcurementAndRepaymentTerms before submitting.",
+    };
+    loansTest.models.loans.offers = [product, { ...product, id: "lop_" + "b".repeat(32), name: "Working capital" }];
+    await loansTest.terminal.refreshResources(["loans"]);
+  });
+  const offers = page.locator("[data-player-loan-offer]");
+  await offers.nth(1).press("Enter");
+  await expect(offers.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(offers.nth(1)).toBeFocused();
+  await offers.first().press("Enter");
+  await expect(offers.first()).toHaveAttribute("aria-pressed", "true");
+  const review = page.locator(".player-terminal-loan-review");
+  await expect(review).toContainText("1.25%");
+  await expect(review).toContainText("NRC 123,456,789.12");
+  const application = page.locator(".player-terminal-loan-application");
+  await application.locator("summary").press("Enter");
+  const apply = application.getByRole("button", { name: "Submit application" });
+  const repayment = page.locator("[data-endpoint=loanRepay]");
+  await repayment.locator("..").locator("summary").press("Enter");
+  const pay = repayment.getByRole("button", { name: "Make payment", exact: true });
+
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+      const overflow = await page.locator(".player-terminal-loans-page").evaluate((root) => {
+        const elements = [document.documentElement, ...root.querySelectorAll(".player-terminal-loans-layout > section, .player-terminal-loan-offer, .player-terminal-loan-review, form")];
+        return elements.filter((node) => node.scrollWidth > node.clientWidth + 1)
+          .map((node) => `${node.className || node.tagName} +${node.scrollWidth - node.clientWidth}`);
+      });
+      expect(overflow, `Loans at ${width}px and ${size}% text`).toEqual([]);
+      for (const action of [apply, pay]) {
+        await action.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+        expect(await action.evaluate((button) => {
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        })).toBe(true);
+      }
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await page.setViewportSize({ width: testInfo.project.name.includes("mobile") ? 390 : 1440, height: 844 });
+  await apply.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.screenshot({ path: testInfo.outputPath("loans-application.png"), scale: "css" });
+  expect(await page.evaluate(() => loansTest.calls.filter((key) => ["loanApply", "loanRepay"].includes(key)))).toEqual([]);
 });

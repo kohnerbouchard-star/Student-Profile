@@ -1,4 +1,4 @@
-import { formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
+import { formatMoneyToTwoDecimals, formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketValueLabel } from "../features/market/market-values.js";
@@ -10,7 +10,7 @@ import { renderMarketRangeComparison } from "../features/market/market-range-com
 import { nextMarketPage } from "../features/market/market-directory-model.js";
 import { renderBusinessShareFacts } from "../features/market/business-share-view.js";
 import { renderBusinessIpoPanel } from "../features/business-ipo/business-ipo-panel.js";
-import { escapeHtml, formatCompact, formatCurrency, formatNumber, formatPercent, toneFromChange } from "../core/format.js";
+import { escapeHtml, formatCompact, formatNumber, formatPercent, toneFromChange } from "../core/format.js";
 import { renderPlayerButton } from "../components/controls.js";
 import { icon } from "../components/icons.js";
 import { renderChange, renderEmptyState, renderStatusPill } from "../components/ui.js";
@@ -32,10 +32,10 @@ function renderMarketHistory(asset, canRefresh, selection) {
       : loading ? "Loading price history…"
         : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
   const empty = confirmedEmpty
-    ? { title: "No prices recorded", detail: "No price observations were returned for this asset." }
-    : { title: "History unavailable", detail: "No recorded price history is loaded for this asset.", unavailable: true };
+    ? { title: "No prices recorded", detail: "This asset has no recorded prices yet." }
+    : { title: "History unavailable", detail: "Price history hasn’t loaded for this asset.", unavailable: true };
   return `<div class="player-terminal-chart-toolbar">
-      <span>PRICE HISTORY</span>
+      <h4>Price history</h4>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
         ${renderPlayerButton({ label: "All observations", variant: "choice", pressed: !recent, data: { "player-local-action": "chart-range", range: "all" } })}
         ${renderPlayerButton({ label: `Last ${RECENT_MARKET_OBSERVATIONS} observations`, variant: "choice", pressed: recent, data: { "player-local-action": "chart-range", range: "recent" } })}
@@ -75,12 +75,12 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
   const listingCurrency = listingCurrencyForAsset(asset, countries, defaultCurrency);
   const selected = asset.id === selectedId;
   return `<button class="player-terminal-asset-row${selected ? " is-selected" : ""}" type="button" aria-pressed="${selected}" data-player-market-select="${escapeHtml(asset.id)}">
-    <span class="player-terminal-asset-symbol" aria-hidden="true">${escapeHtml(asset.symbol.slice(0, 2))}</span>
     <span class="player-terminal-asset-identity">
       <strong class="player-terminal-asset-name">${escapeHtml(asset.name)}</strong>
       <small>${escapeHtml(asset.symbol)} · ${escapeHtml(asset.type)} · ${escapeHtml(asset.sector)}</small>
     </span>
     <span class="player-terminal-asset-quote">
+      <small class="player-terminal-asset-price-label">Price</small>
       <strong>${escapeHtml(marketValueLabel(asset.currentPriceDecimal, asset.price, listingCurrency, asset.listingCurrencyCode || ""))}</strong>
       ${renderChange(asset.change)}
       ${selected ? '<small class="player-terminal-asset-selection">Selected</small>' : ""}
@@ -89,7 +89,16 @@ function renderAssetRow(asset, selectedId, countries, defaultCurrency) {
 }
 
 function checkingAccountOptions(accounts, selectedKey = "") {
-  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(formatBankingCurrency(account.availableAmount, account.currencyCode))}</option>`).join("");
+  return accounts.map((account) => `<option value="${escapeHtml(account.accountKey)}"${account.accountKey === selectedKey ? " selected" : ""}>${escapeHtml(formatMoneyToTwoDecimals(account.availableAmount, account.currencyCode))}</option>`).join("");
+}
+
+function checkingAccountField({ name, label, emptyLabel, accounts, selectedKey = "", required = false }) {
+  const account = accounts.find((entry) => entry.accountKey === selectedKey);
+  const balance = account ? formatMoneyToTwoDecimals(account.availableAmount, account.currencyCode) : "";
+  return `<label><span id="market-${name}-label">${escapeHtml(label)}</span><select class="player-terminal-control-field" name="${name}" aria-labelledby="market-${name}-label" aria-describedby="market-${name}-balance"${required ? " required" : ""}>
+    <option value="">${escapeHtml(emptyLabel)}</option>${checkingAccountOptions(accounts, selectedKey)}</select>
+    <small id="market-${name}-balance" class="player-terminal-market-account-value" data-player-market-account-value${balance ? "" : " hidden"}>${balance ? `Available: ${escapeHtml(balance)}` : ""}</small>
+  </label>`;
 }
 
 export function renderMarketPage(data, ui, config) {
@@ -101,9 +110,9 @@ export function renderMarketPage(data, ui, config) {
     const unavailable = isResourceUnavailable(data, "market");
     const directoryStatus = unavailable
       ? { title: "Asset directory unavailable", detail: "Refresh market data to try loading the directory again." }
-      : { title: "No assets are listed", detail: "The exchange directory will populate when tradable instruments become available." };
+      : { title: "No assets are listed", detail: "Listed assets will appear here." };
     const retry = unavailable ? renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } }) : "";
-    return `<section class="player-terminal-page player-terminal-market-page" data-page="market"><header class="player-terminal-page-heading"><div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets and prepare market orders.</p></div><div class="player-terminal-heading-actions">${statusPill}${retry}</div></header>${renderEmptyState({ ...directoryStatus, iconName: "market", unavailable })}${renderBusinessIpoPanel(data)}</section>`;
+    return `<section class="player-terminal-page player-terminal-market-page" data-page="market"><header class="player-terminal-page-heading"><div><h2>Market</h2></div><div class="player-terminal-heading-actions">${statusPill}${retry}</div></header>${renderEmptyState({ ...directoryStatus, iconName: "market", unavailable })}${renderBusinessIpoPanel(data)}</section>`;
   }
   const selected = selectedMarketInstrument(data, ui);
   const sector = ui.marketSector || "All";
@@ -139,19 +148,17 @@ export function renderMarketPage(data, ui, config) {
   const listingCurrencyCheckingAccounts = checkingAccounts
     .filter((account) => String(account.currencyCode || "").toUpperCase() === listingCurrencyCode);
   const primaryFundingKey = listingCurrencyCheckingAccounts[0]?.accountKey || checkingAccounts[0]?.accountKey || "";
-  const buyAccountOptions = checkingAccountOptions(checkingAccounts, primaryFundingKey);
   const sellDestinationKey = listingCurrencyCheckingAccounts[0]?.accountKey || "";
-  const sellAccountOptions = checkingAccountOptions(listingCurrencyCheckingAccounts, sellDestinationKey);
   const defaultTargetAmount = Math.round(Number(selected.price || 0) * 10_000) / 10_000;
   const accountSummary = checkingAccounts.length
-    ? checkingAccounts.map((account) => formatBankingCurrency(account.availableAmount, account.currencyCode)).join(" · ")
+    ? checkingAccounts.map((account) => formatMoneyToTwoDecimals(account.availableAmount, account.currencyCode)).join(" · ")
     : "Unavailable";
   const buyDisabled = !checkingAccounts.length || sessionStatus !== "OPEN";
   const sellDisabled = !listingCurrencyCheckingAccounts.length || sessionStatus !== "OPEN" || position.owned <= 0;
 
   return `<section class="player-terminal-page player-terminal-market-page" data-page="market">
     <header class="player-terminal-page-heading">
-      <div><small>CELESTIAL EXCHANGE</small><h2>Market Terminal</h2><p>Research assets and review a purchase or sale before you trade.</p></div>
+      <div><h2>Market</h2></div>
       <div class="player-terminal-heading-actions">
         ${renderPlayerButton({ label: "Find asset", iconName: "search", controls: "playerMarketSearchPanel", data: { "player-local-action": "market-find-asset" } })}
         ${renderPlayerButton({ label: "Portfolio", iconName: "portfolio", data: { route: "portfolio" } })}${statusPill}${renderPlayerButton({ label: "Refresh market data", variant: "icon", iconName: "refresh", data: { "player-action": "refresh-data" } })}
@@ -161,58 +168,45 @@ export function renderMarketPage(data, ui, config) {
     <p class="player-terminal-inline-empty" data-player-market-quote-status role="status"${isResourceUnavailable(data, "market") ? "" : " hidden"}>Showing the last loaded quotes. Refresh market data to try again.</p>
 
     <div class="player-terminal-market-summary">
-      <article><small>COMPOSITE INDEX</small><strong>${escapeHtml(compositePrice)}</strong><span class="${compositeChange === null ? "" : toneFromChange(compositeChange)}">${escapeHtml(compositeChange === null ? "Change unavailable" : formatPercent(compositeChange))}</span></article>
-      <article><small>YOUR POSITIONS</small><strong>${escapeHtml(String(Array.isArray(data.portfolio?.holdings) ? data.portfolio.holdings.filter(h => h.quantity > 0).length : market.assets.filter(a => a.owned > 0).length))}</strong><span>Values by currency in Portfolio</span></article>
-      <article><small>CHECKING FUNDING</small><strong>${escapeHtml(checkingAccounts.length ? `${checkingAccounts.length} account${checkingAccounts.length === 1 ? "" : "s"}` : "Unavailable")}</strong><span>${escapeHtml(accountSummary)}</span></article>
-      <article><small>LOADED VOLUME</small><strong>${escapeHtml(formatCompact(marketVolume))}</strong><span>Across loaded instruments</span></article>
+      <article><small>Composite index</small><strong>${escapeHtml(compositePrice)}</strong><span class="${compositeChange === null ? "" : toneFromChange(compositeChange)}">${escapeHtml(compositeChange === null ? "Change unavailable" : formatPercent(compositeChange))}</span></article>
+      <article><small>Your holdings</small><strong>${escapeHtml(String(Array.isArray(data.portfolio?.holdings) ? data.portfolio.holdings.filter(h => h.quantity > 0).length : market.assets.filter(a => a.owned > 0).length))}</strong><span>Values by currency in Portfolio</span></article>
+      <article><small>Checking accounts</small><strong>${escapeHtml(checkingAccounts.length ? `${checkingAccounts.length} account${checkingAccounts.length === 1 ? "" : "s"}` : "Unavailable")}</strong><span>${escapeHtml(accountSummary)}</span></article>
+      <article><small>Loaded volume</small><strong>${escapeHtml(formatCompact(marketVolume))}</strong><span>Across loaded instruments</span></article>
     </div>
 
     <div class="player-terminal-market-layout">
       <section class="player-terminal-panel player-terminal-asset-browser" aria-label="Asset directory">
-        <header class="player-terminal-panel-header"><div><span>ASSET DIRECTORY</span><strong>${escapeHtml(assets.length)} instruments</strong></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
-        <p class="player-terminal-market-change-meaning">Percentage moves use each listing’s reference price.</p>
+        <header class="player-terminal-panel-header"><div><h3>Browse assets</h3><span>${escapeHtml(assets.length)} instruments</span></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
+        <p class="player-terminal-market-change-meaning">Changes are measured against each asset’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
-          <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Search loaded instruments"></label>
+          <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Company or ticker"></label>
           <small data-player-market-search-status role="status">${escapeHtml(assets.length)} listed instruments</small>
         </div>
         <div class="player-terminal-filter-row player-terminal-control-group" role="group" aria-label="Filter by sector">
           ${market.sectors.map((item) => renderPlayerButton({ label: item, variant: "choice", pressed: item === sector, data: { "player-market-sector": item } })).join("")}
         </div>
-        <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No listed assets match this search.</p></div>
-        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(market.assets.length)} instruments loaded${nextMarketPage(market) ? ". More instruments are available." : "."} Search and sector filters apply to loaded instruments.</p>
+        <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No assets match your search.</p></div>
+        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(market.assets.length)} instruments loaded${nextMarketPage(market) ? ". More instruments are available." : "."}</p>
         ${nextMarketPage(market) ? renderPlayerButton({ label: "Load more instruments", controls: "playerMarketAssetList", data: { "player-market-load-more": null } }) : ""}
       </section>
 
       <section class="player-terminal-panel player-terminal-chart-panel" aria-labelledby="playerMarketSelectedAsset">
         <header class="player-terminal-selected-asset-head">
-          <div class="player-terminal-selected-symbol">${escapeHtml(selected.symbol.slice(0, 2))}</div>
+          <div class="player-terminal-selected-symbol" aria-hidden="true">${escapeHtml(selected.symbol.slice(0, 2))}</div>
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3 id="playerMarketSelectedAsset" data-player-market-selected-asset="${escapeHtml(selected.id)}" tabindex="-1">${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
         ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
-        <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
-          <span><small>LISTING OPEN</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
-          <span><small>LISTING HIGH</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>
-          <span><small>LISTING LOW</small><strong>${escapeHtml(selectedValue("dayLowDecimal", "dayLow"))}</strong></span>
-          <span><small>VOLUME</small><strong>${escapeHtml(formatCompact(selected.volume))}</strong></span>
-          <span class="player-terminal-market-capitalization"><small>MARKET CAP</small><strong>${escapeHtml(selectedValue("marketCapDecimal", "marketCap"))}</strong></span>
-          ${referencePrice !== "Unavailable" ? `<span><small>REFERENCE PRICE</small><strong>${escapeHtml(referencePrice)}</strong></span>` : ""}
-          <span><small>P/E RATIO</small><strong>${selected.pe ? escapeHtml(selected.pe.toFixed(1)) : "—"}</strong></span>
-          <span><small>DIVIDEND</small><strong>${selected.yield ? `${escapeHtml(selected.yield.toFixed(1))}%` : "—"}</strong></span>
-          <span><small>RISK / OUTLOOK</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>
-        </div>
-        ${renderBusinessShareFacts(selected)}
-        <div class="player-terminal-position-strip">
-          <div><small>YOUR POSITION</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></div>
-          <div><small>AVERAGE COST</small><strong>${position.owned ? escapeHtml(formatCurrency(position.averageCost, listingCurrencyCode)) : "—"}</strong></div>
-          <div><small>POSITION VALUE</small><strong>${escapeHtml(formatCurrency(positionValue, listingCurrencyCode))}</strong></div>
-          <div><small>UNREALIZED GAIN</small><strong class="${toneFromChange(gain)}">${escapeHtml(formatCurrency(gain, listingCurrencyCode))}</strong></div>
-        </div>
-        <div class="player-terminal-market-news-strip"><header><small>RELATED INTELLIGENCE</small><button type="button" data-route="news">Open news ${icon("chevronRight")}</button></header><div>${newsUnavailable ? "<p>Related intelligence is unavailable.</p>" : relatedNews.map((item) => `<button type="button" data-player-news-link="${escapeHtml(item.id)}"><span class="is-${escapeHtml(item.tone)}">${icon("news")}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.time)} · ${escapeHtml(item.severity)} impact</small></div></button>`).join("") || "<p>No active stories for this asset.</p>"}</div></div>
       </section>
 
-      <section class="player-terminal-panel player-terminal-order-ticket">
-        <header class="player-terminal-panel-header"><div><span>Trade shares</span><strong>${escapeHtml(selected.symbol)} · ${escapeHtml(listingCurrencyCode)}</strong></div>${renderStatusPill("REVIEW REQUIRED", "cyan")}</header>
+      <section class="player-terminal-panel player-terminal-order-ticket" aria-labelledby="playerMarketTradeHeading">
+        <header class="player-terminal-panel-header"><div><h3 id="playerMarketTradeHeading">Trade shares</h3><span>${escapeHtml(selected.symbol)} · ${escapeHtml(listingCurrencyCode)}</span></div></header>
+        <div class="player-terminal-position-strip">
+          <div><small>Your position</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></div>
+          <div><small>Average cost</small><strong>${position.owned ? escapeHtml(formatMoneyToTwoDecimals(position.averageCost, listingCurrencyCode)) : "—"}</strong></div>
+          <div><small>Position value</small><strong>${escapeHtml(formatMoneyToTwoDecimals(positionValue, listingCurrencyCode))}</strong></div>
+          <div><small>Unrealized gain</small><strong class="${toneFromChange(gain)}">${escapeHtml(formatMoneyToTwoDecimals(gain, listingCurrencyCode))}</strong></div>
+        </div>
         ${sessionStatus !== "OPEN" ? `<p class="player-terminal-inline-empty">${sessionStatus === "CLOSED" ? "The market is closed." : "We couldn’t check if the market is open. Refresh Market data before trading."}</p>` : ""}
         ${checkingStatus ? `<p class="player-terminal-inline-empty" role="status">${escapeHtml(checkingStatus)}</p>` : ""}
         <details class="player-terminal-disclosure player-terminal-market-funding-help"><summary><span>${icon("wallet")}</span><strong>How to pay for shares</strong>${icon("chevronRight")}</summary><p>Choose up to three checking accounts. Each shows the amount available to spend. Enter what each account should cover in the share’s listing currency. We’ll show any exchange rate in the quote.</p></details>
@@ -222,20 +216,21 @@ export function renderMarketPage(data, ui, config) {
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
           <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />
           <input type="hidden" name="expectedTickIndex" value="${escapeHtml(String(market.tickIndex || 0))}" />
-          <label>BUY QUANTITY<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" value="1" required /></label>
+          <h4>Buy shares</h4>
+          <label>Shares to buy<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" value="1" required /></label>
           <fieldset>
-            <legend>FUNDING SPLIT · TARGET ${escapeHtml(listingCurrencyCode)}</legend>
-            <label>CHECKING ACCOUNT 1<select class="player-terminal-control-field" name="sourceAccountKey1" required><option value="">Select Checking account</option>${buyAccountOptions}</select></label>
-            <label>TARGET AMOUNT 1<input class="player-terminal-control-field" name="targetAmount1" type="number" inputmode="decimal" min="0.0001" step="0.0001" value="${escapeHtml(String(defaultTargetAmount))}" required /></label>
-            <label>CHECKING ACCOUNT 2<select class="player-terminal-control-field" name="sourceAccountKey2"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
-            <label>TARGET AMOUNT 2<input class="player-terminal-control-field" name="targetAmount2" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
-            <label>CHECKING ACCOUNT 3<select class="player-terminal-control-field" name="sourceAccountKey3"><option value="">Optional</option>${checkingAccountOptions(checkingAccounts)}</select></label>
-            <label>TARGET AMOUNT 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
+            <legend>Pay in ${escapeHtml(listingCurrencyCode)}</legend>
+            ${checkingAccountField({ name: "sourceAccountKey1", label: "Checking account 1", emptyLabel: "Select Checking account", accounts: checkingAccounts, selectedKey: primaryFundingKey, required: true })}
+            <label>Amount 1<input class="player-terminal-control-field" name="targetAmount1" type="number" inputmode="decimal" min="0.0001" step="0.0001" value="${escapeHtml(String(defaultTargetAmount))}" required /></label>
+            ${checkingAccountField({ name: "sourceAccountKey2", label: "Checking account 2", emptyLabel: "Optional", accounts: checkingAccounts })}
+            <label>Amount 2<input class="player-terminal-control-field" name="targetAmount2" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
+            ${checkingAccountField({ name: "sourceAccountKey3", label: "Checking account 3", emptyLabel: "Optional", accounts: checkingAccounts })}
+            <label>Amount 3<input class="player-terminal-control-field" name="targetAmount3" type="number" inputmode="decimal" min="0.0001" step="0.0001" placeholder="Optional" /></label>
           </fieldset>
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED GROSS</small><strong data-player-market-estimated-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>FUNDED</small><strong data-player-market-funded-total>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>REMAINING</small><strong data-player-market-remaining-total>${escapeHtml(formatBankingCurrency(0, listingCurrencyCode))}</strong></span>
+            <span><small>Estimated cost</small><strong data-player-market-estimated-total>${escapeHtml(formatMoneyToTwoDecimals(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>Covered</small><strong data-player-market-funded-total>${escapeHtml(formatMoneyToTwoDecimals(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>Remaining</small><strong data-player-market-remaining-total>${escapeHtml(formatMoneyToTwoDecimals(0, listingCurrencyCode))}</strong></span>
           </div>
           <div class="player-terminal-order-estimate"><span>Review a buy quote first</span><small>The quote shows the price, what each account will pay, and when the quote expires.</small></div>
           ${renderPlayerButton({ label: "Get a buy quote", variant: "primary", iconName: "send", submit: true, disabled: buyDisabled })}
@@ -246,19 +241,37 @@ export function renderMarketPage(data, ui, config) {
           <input type="hidden" name="ticker" value="${escapeHtml(selected.symbol)}" />
           <input type="hidden" name="expectedPrice" value="${escapeHtml(String(selected.price))}" />
           <input type="hidden" name="expectedTickIndex" value="${escapeHtml(String(market.tickIndex || 0))}" />
-          <label>SELL QUANTITY<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" max="${escapeHtml(String(position.owned || 0))}" value="${position.owned > 0 ? "1" : "0"}" required /></label>
-          <label>PROCEEDS DESTINATION · ${escapeHtml(listingCurrencyCode)}<select class="player-terminal-control-field" name="destinationAccountKey" required><option value="">Select ${escapeHtml(listingCurrencyCode)} Checking account</option>${sellAccountOptions}</select></label>
+          <h4>Sell shares</h4>
+          <label>Shares to sell<input class="player-terminal-control-field" name="quantity" type="number" inputmode="${selected.commonEquity ? "numeric" : "decimal"}" min="${selected.commonEquity ? "1" : "0.0001"}" step="${selected.commonEquity ? "1" : "0.0001"}" max="${escapeHtml(String(position.owned || 0))}" value="${position.owned > 0 ? "1" : "0"}" required /></label>
+          ${checkingAccountField({ name: "destinationAccountKey", label: `Deposit into · ${listingCurrencyCode}`, emptyLabel: `Select ${listingCurrencyCode} Checking account`, accounts: listingCurrencyCheckingAccounts, selectedKey: sellDestinationKey, required: true })}
           <div class="player-terminal-order-review">
-            <span><small>ESTIMATED PROCEEDS</small><strong data-player-market-sell-proceeds>${escapeHtml(formatBankingCurrency(defaultTargetAmount, listingCurrencyCode))}</strong></span>
-            <span><small>OWNED</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></span>
-            <span><small>PROCEEDS CURRENCY</small><strong>${escapeHtml(listingCurrencyCode)}</strong></span>
+            <span><small>Estimated proceeds</small><strong data-player-market-sell-proceeds>${escapeHtml(formatMoneyToTwoDecimals(defaultTargetAmount, listingCurrencyCode))}</strong></span>
+            <span><small>Shares owned</small><strong>${escapeHtml(formatNumber(position.owned))} shares</strong></span>
+            <span><small>Currency</small><strong>${escapeHtml(listingCurrencyCode)}</strong></span>
           </div>
           <div class="player-terminal-order-estimate"><span>Where the money goes</span><small>Your sale pays into a ${escapeHtml(listingCurrencyCode)} checking account. The proceeds stay in that currency.</small></div>
           ${!bankingFxUnavailable && checkingAccounts.length && !listingCurrencyCheckingAccounts.length ? `<p class="player-terminal-inline-empty" role="status">You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares.</p>` : ""}
           ${renderPlayerButton({ label: "Review sale", iconName: "send", submit: true, disabled: sellDisabled })}
         </form>
-
       </section>
+
+      <section class="player-terminal-panel player-terminal-market-context" aria-labelledby="playerMarketDetailsHeading">
+        <h3 id="playerMarketDetailsHeading">Listing details</h3>
+        <div class="player-terminal-asset-facts player-terminal-asset-facts-expanded">
+          <span><small>Open</small><strong>${escapeHtml(selectedValue("dayOpenDecimal", "open"))}</strong></span>
+          <span><small>High</small><strong>${escapeHtml(selectedValue("dayHighDecimal", "dayHigh"))}</strong></span>
+          <span><small>Low</small><strong>${escapeHtml(selectedValue("dayLowDecimal", "dayLow"))}</strong></span>
+          <span><small>Volume</small><strong>${escapeHtml(formatCompact(selected.volume))}</strong></span>
+          <span class="player-terminal-market-capitalization"><small>Market cap</small><strong>${escapeHtml(selectedValue("marketCapDecimal", "marketCap"))}</strong></span>
+          ${referencePrice !== "Unavailable" ? `<span><small>Reference price</small><strong>${escapeHtml(referencePrice)}</strong></span>` : ""}
+          <span><small>P/E ratio</small><strong>${selected.pe ? escapeHtml(selected.pe.toFixed(1)) : "—"}</strong></span>
+          <span><small>Dividend</small><strong>${selected.yield ? `${escapeHtml(selected.yield.toFixed(1))}%` : "—"}</strong></span>
+          <span><small>Risk and outlook</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>
+        </div>
+        ${renderBusinessShareFacts(selected)}
+        <div class="player-terminal-market-news-strip"><header><small>Related news</small><button type="button" data-route="news">Open news ${icon("chevronRight")}</button></header><div>${newsUnavailable ? "<p>We couldn’t load related news.</p>" : relatedNews.map((item) => `<button type="button" data-player-news-link="${escapeHtml(item.id)}"><span class="is-${escapeHtml(item.tone)}">${icon("news")}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.time)} · ${escapeHtml(item.severity)} impact</small></div></button>`).join("") || "<p>No recent stories for this asset.</p>"}</div></div>
+      </section>
+
     </div>
     ${renderBusinessIpoPanel(data)}
   </section>`;

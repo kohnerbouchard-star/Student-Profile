@@ -110,6 +110,7 @@ export const PLAYER_ENDPOINTS = Object.freeze({
     path: "/contracts/:contractId/submissions",
   },
   inventory: { method: "GET", path: "/inventory" },
+  inventoryRedemptions: { method: "GET", path: "/inventory/redemptions" },
   inventoryUse: {
     method: "POST",
     path: "/inventory/:inventoryItemId/redemptions",

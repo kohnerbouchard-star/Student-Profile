@@ -278,11 +278,8 @@ async function navigateAdminSection(page, name) {
 }
 
 async function openShareModal(page) {
-  const share = page.locator([
-    "[data-econovaria-share-game]:visible",
-    'button[title="Share game code"]:visible',
-    "[data-admin-terminal-share-button]:visible",
-  ].join(", ")).first();
+  const share = page.locator("[data-econovaria-game-session-card]")
+    .getByRole("button", { name: /^Share (?:game code|access)/u });
   await share.waitFor({ state: "visible", timeout: 30_000 });
   await share.click();
   const modal = page.locator('[data-modal-id="share-game-access"]:visible').last();

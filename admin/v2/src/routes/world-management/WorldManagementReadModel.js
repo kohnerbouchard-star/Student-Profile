@@ -406,10 +406,13 @@ export function normalizeWorldManagementReadModel(batch) {
   };
   model.isEmpty = !runtime
     && campaigns.length === 0
+    && history.length === 0
+    && Object.values(model.panels).every((entry) => entry.status === "ready")
     && effects.length === 0
     && arrivals.length === 0
     && locations.length === 0
     && routes.length === 0
+    && travelStates.length === 0
     && journeys.length === 0
     && residency.length === 0;
 

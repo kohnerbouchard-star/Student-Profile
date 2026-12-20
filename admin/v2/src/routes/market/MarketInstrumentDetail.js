@@ -123,13 +123,13 @@ function priceMetrics(instrument) {
     className: "admin-market-detail__metrics",
     attrs: { "aria-label": "Instrument price and market metrics" },
     children: [
-      metric("Current price", formatNumber(instrument?.currentPrice), "Currency not exposed"),
+      metric("Current price", formatNumber(instrument?.currentPrice), "Currency unavailable"),
       metric("Daily movement", dailyMovement.label),
-      metric("Previous close", formatNumber(instrument?.previousClose), "Currency not exposed"),
-      metric("Open", formatNumber(instrument?.open), "Currency not exposed"),
-      metric("Day high", formatNumber(instrument?.high), "Currency not exposed"),
-      metric("Day low", formatNumber(instrument?.low), "Currency not exposed"),
-      metric("Market cap", formatNumber(instrument?.marketCap), "Currency not exposed"),
+      metric("Previous close", formatNumber(instrument?.previousClose), "Currency unavailable"),
+      metric("Open", formatNumber(instrument?.open), "Currency unavailable"),
+      metric("Day high", formatNumber(instrument?.high), "Currency unavailable"),
+      metric("Day low", formatNumber(instrument?.low), "Currency unavailable"),
+      metric("Market cap", formatNumber(instrument?.marketCap), "Currency unavailable"),
       metric("Beta", formatNumber(instrument?.beta)),
       metric("Volatility", formatNumber(instrument?.volatility)),
     ],
@@ -166,6 +166,7 @@ function panelFailure(panel, title, onRetry) {
 
 function fundamentalsPanel(values = {}, panel, onRetry) {
   const hasValue = FUNDAMENTALS.some(({ key }) => finiteNumber(values?.[key]) !== null);
+  const failure = panelFailure(panel, "Financial details could not be loaded", onRetry);
   return createElement("section", {
     className: "admin-market-detail__section",
     attrs: { "aria-labelledby": "admin-market-detail-fundamentals" },
@@ -174,38 +175,46 @@ function fundamentalsPanel(values = {}, panel, onRetry) {
         attrs: { id: "admin-market-detail-fundamentals" },
         text: "Financial and exposure signals",
       }),
-      panelFailure(panel, "Financial signals are unavailable", onRetry),
+      failure,
       hasValue
         ? createElement("dl", {
           className: "admin-market-detail__fundamentals",
           children: FUNDAMENTALS.map(({ key, label }) => metric(label, formatNumber(values?.[key]))),
         })
-        : AdminEmptyState({
-          title: "Optional financial signals unavailable",
-          message: "The current authoritative response did not provide fundamentals or exposure values.",
+        : !failure && AdminEmptyState({
+          title: "Financial details unavailable",
+          message: "Financial details aren’t available for this asset.",
           compact: true,
         }),
     ],
   });
 }
 
-function chartPanel(history, panel, instrument, onRetry) {
+export function MarketHistoryPanel({ detailState, instrument, onRetry }) {
+  const history = detailState.data?.chart ?? instrument.history;
+  const panel = detailState.data?.panels.chart;
+  const waiting = panel?.error?.retryAfterSeconds > 0;
   return createElement("section", {
     className: "admin-market-detail__section admin-market-detail__chart-section",
-    attrs: { "aria-label": "Instrument price history" },
+    attrs: { "aria-label": "Instrument price history", "data-market-history-panel": "" },
     children: [
-      panelFailure(panel, "Price history could not be loaded", onRetry)
+      panel?.status === "stale" ? createElement("p", {
+        className: "admin-market-detail__contract-note",
+        attrs: { role: "status" },
+        text: waiting
+          ? "Showing the last loaded prices. The chart will refresh after the service’s retry window."
+          : "Couldn’t refresh price history. Showing the last loaded prices.",
+      }) : null,
+      panelFailure(panel, "Price history could not be loaded", waiting ? null : onRetry)
         || MarketChart({ history, instrument }),
     ],
   });
 }
 
-function resolvedContent(data, fallbackInstrument, onRetry) {
+function resolvedContent(detailState, fallbackInstrument, onRetry) {
+  const data = detailState.data;
   const instrument = data?.profile || fallbackInstrument || {};
   const panels = data?.panels || {};
-  const history = Array.isArray(data?.chart) && data.chart.length
-    ? data.chart
-    : instrument.history;
   const description = safeText(instrument.description, "", 2_000);
   return createElement("div", {
     className: "admin-market-detail__resolved",
@@ -214,8 +223,9 @@ function resolvedContent(data, fallbackInstrument, onRetry) {
       panelFailure(panels.profile, "Instrument profile is partially unavailable", onRetry),
       createElement("p", {
         className: "admin-market-detail__contract-note",
-        text: "Asset currency and exchange-session state are not included in this Admin view, so values are shown without an assumed currency or open/closed label.",
+        text: "Currency and exchange status are unavailable here.",
       }),
+      MarketHistoryPanel({ detailState, instrument, onRetry }),
       priceMetrics(instrument),
       description
         ? createElement("section", {
@@ -226,7 +236,6 @@ function resolvedContent(data, fallbackInstrument, onRetry) {
           ],
         })
         : null,
-      chartPanel(history, panels.chart, instrument, onRetry),
       fundamentalsPanel(data?.fundamentals || instrument.fundamentals, panels.financials, onRetry),
     ],
   });
@@ -283,12 +292,12 @@ export function MarketInstrumentDetail({
     return root;
   }
 
-  const content = resolvedContent(detailState.data, instrument, onRetry);
+  const content = resolvedContent(detailState, instrument, onRetry);
   if (status === ADMIN_DATA_STATES.STALE) {
     root.append(AdminStaleState({
       message: safeText(
         detailState.error?.userMessage,
-        "Showing the last authoritative instrument detail while the service recovers.",
+        "Showing the last loaded details.",
         360,
       ),
       retry: typeof onRetry === "function" ? { label: "Retry", onClick: onRetry } : null,

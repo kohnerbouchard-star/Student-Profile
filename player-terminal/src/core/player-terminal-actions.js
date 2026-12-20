@@ -1,3 +1,4 @@
+import { readInventoryInspection } from "../features/inventory/inventory-inspection.js";
 import { isRouteEnabled } from "../api/capabilities.js";
 import { dispatchHostEvent } from "../api/session-handoff.js";
 import { navigate } from "./router.js";
@@ -10,7 +11,7 @@ function storeBoolean(key, value) {
 // Focus state and listener lifetime remain owned by the terminal shell.
 export function createPlayerTerminalActions({
   store, mount, config, lifecycle, showToast, updateUi, rememberFocus,
-  restoreFocus, focusElement, prepareRouteFocus
+  restoreFocus, focusElement, prepareRouteFocus, openModal
 }) {
   const { loadData, loadRouteData, executeEndpoint } = lifecycle;
 
@@ -166,13 +167,18 @@ export function createPlayerTerminalActions({
 
     const newsCategory = event.target.closest("[data-player-news-category]");
     if (newsCategory) {
-      updateUi({ newsCategory: newsCategory.dataset.playerNewsCategory, newsId: "" });
+      updateUi({ newsCategory: newsCategory.dataset.playerNewsCategory, newsId: "" }, newsCategory);
       return;
     }
 
     const newsSelect = event.target.closest("[data-player-news-select]");
     if (newsSelect) {
-      updateUi({ newsId: newsSelect.dataset.playerNewsSelect });
+      updateUi({ newsId: newsSelect.dataset.playerNewsSelect }, mount.querySelector("#player-news-story-heading"));
+      return;
+    }
+
+    if (event.target.closest("[data-player-news-return]")) {
+      mount.querySelector('[data-player-news-select][aria-current="true"]')?.focus();
       return;
     }
 
@@ -210,19 +216,29 @@ export function createPlayerTerminalActions({
 
     const contractTab = event.target.closest("[data-player-contract-tab]");
     if (contractTab) {
-      updateUi({ contractTab: contractTab.dataset.playerContractTab, contractId: "" });
+      updateUi({ contractTab: contractTab.dataset.playerContractTab, contractId: "" }, contractTab);
       return;
     }
 
     const contractSelect = event.target.closest("[data-player-contract-select]");
     if (contractSelect) {
-      updateUi({ contractId: contractSelect.dataset.playerContractSelect });
+      updateUi({ contractId: contractSelect.dataset.playerContractSelect }, contractSelect);
+      return;
+    }
+
+    const inspectionButton = event.target.closest("[data-player-inventory-inspect]");
+    if (inspectionButton) {
+      const itemId = inspectionButton.dataset.playerInventoryInspect;
+      if (!stateAtClick.modal && !stateAtClick.ui.mobileMenuOpen && !stateAtClick.ui.notificationsOpen
+        && readInventoryInspection(stateAtClick, itemId).status === "ready") {
+        openModal({ type: "inventoryInspection", itemId }, inspectionButton);
+      }
       return;
     }
 
     const inventoryCategory = event.target.closest("[data-player-inventory-category]");
     if (inventoryCategory) {
-      updateUi({ inventoryCategory: inventoryCategory.dataset.playerInventoryCategory });
+      updateUi({ inventoryCategory: inventoryCategory.dataset.playerInventoryCategory }, inventoryCategory);
       return;
     }
 
@@ -253,7 +269,7 @@ export function createPlayerTerminalActions({
 
     const loanOffer = event.target.closest("[data-player-loan-offer]");
     if (loanOffer) {
-      updateUi({ loanOfferId: loanOffer.dataset.playerLoanOffer });
+      updateUi({ loanOfferId: loanOffer.dataset.playerLoanOffer }, loanOffer);
       return;
     }
 
@@ -265,21 +281,32 @@ export function createPlayerTerminalActions({
 
     const progressionTab = event.target.closest("[data-player-progression-tab]");
     if (progressionTab) {
-      updateUi({ progressionTab: progressionTab.dataset.playerProgressionTab });
+      updateUi({ progressionTab: progressionTab.dataset.playerProgressionTab }, progressionTab);
       return;
     }
 
-    const skillUnlock = event.target.closest("[data-player-skill-unlock]");
-    if (skillUnlock) {
-      const skillId = skillUnlock.dataset.playerSkillUnlock;
-      await executeEndpoint("progressionUnlock", { gameSessionId: store.getState().data.session.gameSessionId }, { skillId }, skillUnlock);
-      return;
-    }
-
-    const rewardClaim = event.target.closest("[data-player-reward-claim]");
-    if (rewardClaim) {
-      const rewardId = rewardClaim.dataset.playerRewardClaim;
-      await executeEndpoint("progressionClaim", { gameSessionId: store.getState().data.session.gameSessionId }, { rewardId }, rewardClaim);
+    const progressionCommand = event.target.closest("[data-player-skill-unlock]") || event.target.closest("[data-player-reward-claim]");
+    if (progressionCommand) {
+      if (progressionCommand.disabled) return;
+      const { playerSkillUnlock, playerRewardClaim } = progressionCommand.dataset;
+      const command = playerSkillUnlock ? "progressionUnlock" : "progressionClaim";
+      const params = playerSkillUnlock ? { skillId: playerSkillUnlock } : { rewardId: playerRewardClaim };
+      const record = progressionCommand.closest("[data-player-progression-record]");
+      const title = record?.querySelector("h3");
+      const { ownerDocument: document } = mount;
+      const restore = title && document.activeElement === progressionCommand;
+      const ticket = lifecycle.capture();
+      const operation = executeEndpoint(command, { gameSessionId: stateAtClick.data.session.gameSessionId }, params, progressionCommand);
+      if (restore && progressionCommand.disabled) title.focus({ preventScroll: true });
+      await operation;
+      const state = store.getState();
+      if (restore && lifecycle.current(ticket) && state.route === "progression" &&
+          stateAtClick.ui.progressionTab === state.ui.progressionTab && !state.modal && !state.ui.mobileMenuOpen &&
+          !state.ui.notificationsOpen && [title, document.body].includes(document.activeElement)) {
+        const next = mount.querySelector(`[data-player-progression-record="${CSS.escape(record.dataset.playerProgressionRecord)}"]`);
+        const target = next?.querySelector("button:enabled") || next?.querySelector("h3");
+        target?.focus({ preventScroll: true });
+      }
       return;
     }
 
@@ -314,11 +341,23 @@ export function createPlayerTerminalActions({
     const actionButton = event.target.closest("[data-player-action]");
     if (actionButton) {
       const action = actionButton.dataset.playerAction;
-      if (action === "refresh-data") {
-        if (store.getState().status === "ready") await loadRouteData(store.getState().route, { force: true });
-        else await loadData();
+      if (action === "refresh-data" || action === "retry-route") {
+        const state = store.getState();
+        if (state.route === "profile" && state.status === "ready") {
+          const ticket = lifecycle.capture();
+          const document = mount.ownerDocument;
+          const ownedFocus = document.activeElement === actionButton;
+          await loadRouteData("profile", { force: true });
+          const current = store.getState();
+          if (ownedFocus && lifecycle.current(ticket) && current.route === "profile" &&
+              current.status === "ready" && !current.modal && !current.ui.mobileMenuOpen &&
+              !current.ui.notificationsOpen && document.activeElement === document.body) {
+            mount.querySelector('[data-player-action="retry-route"], [data-page="profile"] [data-player-action="refresh-data"]')?.focus({ preventScroll: true });
+          }
+        } else if (action === "retry-route" || state.status === "ready") {
+          await loadRouteData(state.route, { force: true });
+        } else await loadData();
       }
-      if (action === "retry-route") await loadRouteData(store.getState().route, { force: true });
       if (action === "logout") {
         lifecycle.prepareForLogout();
         const detail = {

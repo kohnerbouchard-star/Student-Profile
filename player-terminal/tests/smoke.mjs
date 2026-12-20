@@ -108,7 +108,7 @@ const emptyCases = [];
 {
   const data = clone(previewData);
   data.news.items = [];
-  emptyCases.push(["news", renderNewsPage(data, ui), "No active intelligence"]);
+  emptyCases.push(["news", renderNewsPage(data, ui), "No stories yet"]);
 }
 {
   const data = clone(previewData);
@@ -122,6 +122,7 @@ const emptyCases = [];
 }
 {
   const data = clone(previewData);
+  data.portfolio.holdings = [];
   data.portfolio.history = [];
   data.portfolio.allocation = [];
   data.portfolio.countryExposure = [];
@@ -136,7 +137,7 @@ const emptyCases = [];
 {
   const data = clone(previewData);
   data.inventory.items = [];
-  emptyCases.push(["inventory", renderInventoryPage(data, ui), "No items in this category"]);
+  emptyCases.push(["inventory", renderInventoryPage(data, ui), "Your Inventory is empty"]);
 }
 {
   const data = clone(previewData);
