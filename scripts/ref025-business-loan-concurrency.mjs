@@ -58,9 +58,13 @@ export async function closeClient(session, remaining) {
   session.close();
   try { await exited; } finally { clearTimeout(timer); }
 }
+export function assertRef025Job(env) {
+  assert(env.GITHUB_ACTIONS === 'true' && env.GITHUB_WORKFLOW === 'Domain validation' &&
+    env.GITHUB_JOB === 'banking-fx-clearing-v1__database-acceptance', 'REF025_JOB');
+}
 function attest() {
   const env = process.env;
-  assert(env.GITHUB_ACTIONS === 'true' && env.GITHUB_WORKFLOW === 'banking-fx-clearing-v1' && env.GITHUB_JOB === 'database-acceptance', 'REF025_JOB');
+  assertRef025Job(env);
   assert(!env.DOCKER_HOST && !env.DOCKER_CONTEXT && !env.PGSERVICE && !env.PGOPTIONS, 'REF025_OVERRIDE');
   assert.equal(realpathSync('.'), realpathSync(env.GITHUB_WORKSPACE), 'REF025_WORKSPACE');
   const run = (command, args) => execFileSync(command, args, { encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'] }).trim();

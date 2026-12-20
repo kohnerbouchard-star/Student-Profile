@@ -838,7 +838,8 @@
   border: 1px solid var(--market-border);
   border-radius: .65rem;
 }
-[data-page="market"] .player-terminal-chart-frame > svg { height: clamp(11rem, 21vw, 17rem); }
+[data-page="market"] .player-terminal-chart-frame > svg,
+[data-page="market"] .player-terminal-chart-frame.player-terminal-skeleton-chart { height: clamp(11rem, 21vw, 17rem); }
 [data-page="market"] .player-terminal-chart-line {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;

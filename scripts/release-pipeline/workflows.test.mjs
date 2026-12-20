@@ -120,7 +120,22 @@ test('source CI never receives hosted secrets and cannot convert skipped replay 
 test('staging builds exactly the immutable main event and consumes its own artifact ID under the environment lock', () => {
   const source = read('deploy-staging.yml');
   const jobs = assertCommonSafety(source);
-  assert.deepEqual(describeWorkflow(source).triggers, ['push', 'workflow_dispatch']);
+  assert.deepEqual(describeWorkflow(source).triggers, ['workflow_dispatch', 'workflow_run']);
+  assert.equal(describeWorkflow(read('release-pipeline-ci.yml')).name, 'Release Pipeline CI');
+  assert.ok(source.includes("workflow_run:\n    workflows: ['Release Pipeline CI']\n    types: [completed]\n    branches: [main]"));
+  const guard = jobs.candidate.match(/^    if: (.+)$/m)[1];
+  for (const condition of ["github.event_name == 'workflow_dispatch'", "github.event_name == 'workflow_run'",
+    "github.event.workflow_run.event == 'push'", "github.event.workflow_run.conclusion == 'success'",
+    "github.event.workflow_run.head_branch == 'main'", 'github.event.workflow_run.head_repository.full_name == github.repository',
+    'github.event.workflow_run.head_sha == github.sha', "github.event.workflow_run.path == '.github/workflows/release-pipeline-ci.yml'"])
+    assert.ok(guard.includes(condition), 'Missing staging source guard: ' + condition);
+  assert.ok(jobs.candidate.includes('ref: ${{ github.sha }}'));
+  assert.ok(jobs.candidate.includes('RELEASE_TRIGGER_CI_ID: ${{ github.event.workflow_run.id }}'));
+  assert.ok(jobs.candidate.includes('RELEASE_TRIGGER_CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}'));
+  assert.ok(jobs.candidate.includes('cli.mjs qualify-staging --output'));
+  assert.ok(jobs.candidate.indexOf('cli.mjs qualify-staging') < jobs.candidate.indexOf('cli.mjs candidate'));
+  assert.ok(jobs.candidate.includes('ci_binding: ${{ steps.qualification.outputs.ci_binding }}'));
+  assert.ok(jobs.staging.includes('RELEASE_CI_BINDING: ${{ needs.candidate.outputs.ci_binding }}'));
   assert.match(jobs.candidate, /if: github.ref == 'refs\/heads\/main'/);
   assert.match(jobs.candidate, /RELEASE_SOURCE: \$\{\{ github.sha \}\}/);
   assert.match(jobs.candidate, /cli\.mjs candidate --source "\$RELEASE_SOURCE"/);

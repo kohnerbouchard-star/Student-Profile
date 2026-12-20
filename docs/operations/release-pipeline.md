@@ -1,5 +1,9 @@
 # Econovaria release operations
 
+## Actions consolidation · 20 December 2026
+
+Automatic Deploy Staging follows successful Release Pipeline CI for the current main push. Before approval the candidate verifies the run, attempt and native artifact. The protected operation rechecks that identity and main SHA. Manual dispatch requires completed CI. An unfinished or superseded candidate fails immediately. Use the [validation guide](ci-validation.md) for check names and dispatch. The enrollment-only route remains manual. Check the last interrupted operation and its persisted receipt before any further staging action.
+
 ## Temporary first enrollment
 
 On current qualified main only, dispatch Deploy Staging with first_enrollment enabled and both continuation fields empty. Require protected staging review. Confirm the existing publication, SSO on every deployment, v35 bootstrap and absence of ECONOVARIA_STAGING_ENROLLMENT. A successful setup-only receipt cannot qualify for promotion. Use its binding.origin with authorized Vercel access for signup or resend within one hour. Keep ordinary deployment held until both enrolled personas and caller controls are ready.
@@ -56,7 +60,7 @@ The only live entry points are:
 
 | Action | Inputs | Result |
 | --- | --- | --- |
-| **Deploy Staging** | Main push or manual run on main; optional paired failed run/attempt for continuation | Immutable source candidate and a staging release receipt. |
+| **Deploy Staging** | Successful matching main push CI or qualified manual run on main with optional paired continuation | Immutable source candidate and a staging release receipt. |
 | **Promote Production** | Successful staging run ID; optional paired failed production run/attempt for continuation | The staging candidate applied and published under the protected production environment. |
 | **Verify Release** | Environment and release run ID | Read-only database/runtime inspection plus authenticated fixture sessions; no SQL application or publication. |
 | **Database Backup** | Select `staging` or `production` on `main`, or explicitly opt in to that environment's schedule | A fresh encrypted database archive and a sanitized, verified custody receipt. No release or restore. |

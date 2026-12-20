@@ -23,7 +23,7 @@ const paths = Object.freeze({
   compatibilityRoutes: "backend/src/domains/business-banking/api/playerBusinessBankingRoutePaths.ts",
   classroomRuntime: "backend/supabase/functions/classroom-api/index.ts",
   playerRuntime: "backend/supabase/functions/player-api/runtime.ts",
-  workflow: ".github/workflows/business-economy-v2.yml",
+  workflow: "config/ci/suites/business-economy-v2.yml",
 });
 
 const sourceEntries = await Promise.all(

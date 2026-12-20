@@ -37,7 +37,7 @@ test("fixture rejects malformed identifiers before generating SQL", () => {
 });
 
 test("hosted database proof is required before the unchanged connected journeys", () => {
-  const workflow = readFileSync(new URL("../.github/workflows/player-multiplayer-load-e2e.yml", import.meta.url), "utf8");
+  const workflow = readFileSync(new URL("../config/ci/suites/player-multiplayer-load-e2e.yml", import.meta.url), "utf8");
   const proof = workflow.indexOf("      - name: Prove Marketplace fixture reservation isolation");
   const next = workflow.indexOf("      - name:", proof + 10);
   const step = workflow.slice(proof, next);

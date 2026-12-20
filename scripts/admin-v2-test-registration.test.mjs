@@ -23,7 +23,7 @@ const workflowPaths = [
   "package-lock.json",
 ];
 const manifest = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-const workflow = await readFile(new URL("../.github/workflows/admin-shell-smoke.yml", import.meta.url), "utf8");
+const workflow = await readFile(new URL("../config/ci/suites/admin-shell-smoke.yml", import.meta.url), "utf8");
 
 test("retained Admin tests remain registered in the focused CI suite", () => {
   const command = manifest.scripts["test:admin-v2"];

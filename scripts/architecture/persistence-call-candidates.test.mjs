@@ -59,7 +59,7 @@ test("all recorded predecessor candidates remain detected", () => {
 
 for (const workflow of ["ref-009-contract-reward-qualification.yml", "ref-018-attendance-qualification.yml"]) {
   test(`${workflow} retains history for immutable persistence regressions`, () => {
-    const source = readFileSync(new URL(`../../.github/workflows/${workflow}`, import.meta.url), "utf8");
+    const source = readFileSync(new URL(`../../config/ci/suites/${workflow}`, import.meta.url), "utf8");
     const checkout = source.match(/^      - name: Check out exact qualification head\n(?:(?!      - ).*\n)*/mu)?.[0];
     assert.ok(checkout, "named qualification checkout is present");
     assert.match(checkout, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/u);

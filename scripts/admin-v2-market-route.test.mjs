@@ -273,7 +273,7 @@ test("Market browser gate uses the accepted source heading and native Marketplac
 });
 
 test("Market workflow adds exact-head contract and retained browser qualification without write access", () => {
-  const workflow = readFileSync(".github/workflows/admin-v2-market.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/admin-v2-market.yml", "utf8");
   assert.match(workflow, /ref: \$\{\{ github.event.pull_request.head.sha \|\| github.sha \}\}/);
   assert.match(workflow, /contents: read/);
   assert.match(workflow, /persist-credentials: false/);

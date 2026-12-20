@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 
 const workflow = readFileSync(
-  new URL("../.github/workflows/beta-security-contract.yml", import.meta.url),
+  new URL("../config/ci/suites/beta-security-contract.yml", import.meta.url),
   "utf8",
 );
 

@@ -207,7 +207,7 @@ test("both retained effective configs reject compiler or resolution drift", () =
 });
 
 test("Cutover retains all strict roots then Admin, original configs, lock and frozen guards", () => {
-  const workflow = readFileSync(join(root, "../.github/workflows/business-player-store-cutover-v2.yml"), "utf8");
+  const workflow = readFileSync(join(root, "../config/ci/suites/business-player-store-cutover-v2.yml"), "utf8");
   const block = workflow.split("      - name: Verify backend TypeScript and every Edge root\n")[1].split("\n  verify-database-settlement:")[0];
   const expected = [
     "        working-directory: backend", "        shell: bash", "        run: |",
