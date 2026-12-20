@@ -66,7 +66,7 @@ for (const requiredFragment of [
   "test \"$GITHUB_BASE_REF\" = \"$EXPECTED_BASE_REF\"",
   "test \"$EXPECTED_DRAFT\" = \"true\"",
   "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
-  "actions/setup-node@820762786026740c76f36085b0efc47a31fe5020",
+  "actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce",
   "denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed",
   "node-version: \"22.23.1\"",
   "deno-version: v2.9.3",
