@@ -50,15 +50,15 @@ export function clickFocusSelector(element) {
 }
 
 export function shellFocusSelector(mount, focused, previous, state) {
-  if (state.modal || state.ui.mobileMenuOpen || state.ui.notificationsOpen || !focused || !mount.contains(focused)) return null;
+  if (state.modal || state.ui.mobileMenuOpen || state.ui.notificationsOpen || !focused) return null;
   for (const selector of ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']) {
-    if (focused.matches?.(selector)) return selector;
+    if (focused.matches?.(selector) && mount.contains(focused)) return selector;
   }
   // Explicit redraws reuse the current snapshot without a store transition.
   previous ??= state;
   if (state.route !== "progression" || previous?.route !== state.route ||
       previous.ui.progressionTab !== state.ui.progressionTab || previous.data?.session !== state.data.session ||
-      !focused.matches?.("h3")) return null;
+      !focused.matches?.("h3") || !mount.contains(focused)) return null;
 
   const record = focused.closest("[data-player-progression-record]");
   // A pending command owns the choice between its retry button and heading.
