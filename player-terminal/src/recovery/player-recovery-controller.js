@@ -66,7 +66,8 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
   function restoreOfflineControls() {
     mount.querySelectorAll("[data-player-recovery-disabled]").forEach((control) => {
       const wasDisabled = control.dataset.playerRecoveryWasDisabled === "true";
-      if (!wasDisabled && "disabled" in control) control.disabled = false;
+      const quoteExpired = control.dataset.playerMarketQuoteExpired === "true";
+      if (!wasDisabled && !quoteExpired && "disabled" in control) control.disabled = false;
       if (control.dataset.playerRecoveryAddedAria === "true") control.removeAttribute("aria-disabled");
       if (control.dataset.playerRecoveryPreviousTitle) control.setAttribute("title", control.dataset.playerRecoveryPreviousTitle);
       else if (control.dataset.playerRecoveryAddedTitle === "true") control.removeAttribute("title");

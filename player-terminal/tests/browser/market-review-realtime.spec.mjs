@@ -377,7 +377,7 @@ for (const side of ["buy-quote", "sell-review"]) {
     const review = page.locator("[data-player-market-order-dialog]");
     const details = review.locator("[data-player-market-order-details]");
     const confirm = review.locator("[data-player-market-order-confirm]");
-    const connection = review.getByRole("status");
+    const connection = review.locator("[data-player-market-connection-status]");
     await confirm.focus();
     await expect(confirm).toBeFocused();
     const terms = await details.innerText();
@@ -421,4 +421,26 @@ test("An open Market buy quote expires in place without submitting a trade", asy
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
   await page.evaluate(() => { marketRefreshProbe.controller.destroy(); marketRefreshProbe.flow.destroy(); });
+});
+
+test("Reconnecting does not reopen a Market quote that expired offline", async ({ page, context }) => {
+  await page.clock.install();
+  await mountReviewFixture(page, { styled: true, quoteLifetimeMs: 30_000 });
+  await page.evaluate(async () => {
+    const { installPlayerRecoveryController } = await import("/src/recovery/player-recovery-controller.js");
+    installPlayerRecoveryController({ mount: document.getElementById("playerTerminal"), terminal: marketRefreshProbe.terminal });
+  });
+  await page.locator('form[data-player-market-order-form="buy-quote"] button[type=submit]').click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Confirm purchase" });
+  const quoteStatus = dialog.getByRole("status", { name: "Buy quote status" });
+  await expect(confirm).toBeEnabled();
+  await context.setOffline(true);
+  await expect(confirm).toBeDisabled();
+  await page.clock.fastForward(31_000);
+  await expect(quoteStatus).toContainText("Quote expired");
+  await context.setOffline(false);
+  await expect(dialog.locator("[data-player-market-connection-status]")).toHaveText("Connection restored.");
+  await expect(confirm).toBeDisabled();
+  expect(await page.evaluate(() => marketRefreshProbe.actions)).toEqual(["create_buy_quote"]);
 });

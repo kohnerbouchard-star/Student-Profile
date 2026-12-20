@@ -222,7 +222,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       }
       const confirm = modal.querySelector("[data-player-market-order-confirm]");
       if (confirm === document.activeElement) modal.querySelector("[data-player-market-order-close]")?.focus({ preventScroll: true });
-      if (confirm) confirm.disabled = true;
+      if (confirm) {
+        confirm.dataset.playerMarketQuoteExpired = "true";
+        confirm.disabled = true;
+      }
       if (transaction.confirmation) return;
       const status = modal.querySelector("[data-player-market-quote-status]");
       if (status) status.innerHTML = renderStatusPill("Quote expired", "amber")
