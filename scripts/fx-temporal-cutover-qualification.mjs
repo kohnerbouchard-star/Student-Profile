@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const authority = JSON.parse(readFileSync('docs/operations/evidence/fx-temporal-cutover/qualification-authority.json', 'utf8'));
-const workflow = readFileSync('.github/workflows/fx-temporal-cutover-qualification.yml', 'utf8');
+const workflow = readFileSync('config/ci/suites/fx-temporal-cutover-qualification.yml', 'utf8');
 function validateEvent(eventName, event, checkedOutSha, files) {
   const pr = event.pull_request;
   assert.equal(eventName, 'pull_request');

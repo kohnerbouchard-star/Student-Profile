@@ -21,7 +21,7 @@ function source(path) {
 const controllerSource = source("admin/data-state-contracts.js");
 const cssSource = source("admin/css/data-state-contracts.css");
 const indexSource = source("admin/index.html");
-const workflowSource = source(".github/workflows/admin-shell-smoke.yml");
+const workflowSource = source("config/ci/suites/admin-shell-smoke.yml");
 
 for (const state of STATES) {
   assert(controllerSource.includes(`"${state}"`), `Admin data-state controller is missing ${state}.`);

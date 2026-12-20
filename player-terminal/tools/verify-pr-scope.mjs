@@ -18,7 +18,7 @@ const playerImpactPaths = new Set([
   "scripts/environment-neutral-browser-integration.test.mjs",
   "scripts/local-staging-gateway.py",
   "scripts/local-staging-gateway-contract.test.mjs",
-  ".github/workflows/vercel-deployment-contract.yml",
+  "config/ci/suites/vercel-deployment-contract.yml",
   "scripts/build-vercel-runtime-config.mjs",
   "scripts/runtime-trusted-types-contract.test.mjs",
   "scripts/vercel-deployment-contract.test.mjs",
@@ -29,26 +29,29 @@ const hasPlayerChanges = changedFiles.some(
 );
 
 const exactAllowed = new Set([
-  ".github/workflows/player-terminal-verify.yml",
-  ".github/workflows/player-response-privacy.yml",
-  ".github/workflows/player-button-click-safety.yml",
-  ".github/workflows/player-multiplayer-load-e2e.yml",
-  ".github/workflows/button-action-coverage.yml",
-  ".github/workflows/admin-browser-e2e.yml",
-  ".github/workflows/marketplace-preconvergence.yml",
+  "config/ci/suites/player-terminal-verify.yml",
+  "config/ci/suites/player-runtime-cutover-verify.yml",
+  "config/ci/suites/repository-quality.yml",
+  ".github/workflows/database-replay.yml",
+  "config/ci/suites/player-response-privacy.yml",
+  "config/ci/suites/player-button-click-safety.yml",
+  "config/ci/suites/player-multiplayer-load-e2e.yml",
+  "config/ci/suites/button-action-coverage.yml",
+  "config/ci/suites/admin-browser-e2e.yml",
+  "config/ci/suites/marketplace-preconvergence.yml",
   ".github/workflows/messaging-isolated-staging.yml",
   ".github/workflows/messaging-final-connected-acceptance.yml",
-  ".github/workflows/progression-runtime-v1.yml",
+  "config/ci/suites/progression-runtime-v1.yml",
   ".github/workflows/progression-isolated-staging.yml",
-  ".github/workflows/environment-neutral-browser.yml",
-  ".github/workflows/admin-shell-smoke.yml",
-  ".github/workflows/admin-game-lifecycle-controls-v1.yml",
-  ".github/workflows/world-runtime.yml",
-  ".github/workflows/business-banking-runtime.yml",
-  ".github/workflows/crafting-item-runtime.yml",
-  ".github/workflows/runtime-interaction-wiring.yml",
-  ".github/workflows/beta-security-contract.yml",
-  ".github/workflows/vercel-deployment-contract.yml",
+  "config/ci/suites/environment-neutral-browser.yml",
+  "config/ci/suites/admin-shell-smoke.yml",
+  "config/ci/suites/admin-game-lifecycle-controls-v1.yml",
+  "config/ci/suites/world-runtime.yml",
+  "config/ci/suites/business-banking-runtime.yml",
+  "config/ci/suites/crafting-item-runtime.yml",
+  "config/ci/suites/runtime-interaction-wiring.yml",
+  "config/ci/suites/beta-security-contract.yml",
+  "config/ci/suites/vercel-deployment-contract.yml",
   "README.md",
   "admin/admin-bootstrap.js",
   "admin/keyboard-navigation.js",
@@ -152,7 +155,6 @@ const exactAllowed = new Set([
 
 const allowedPatterns = [
   /^player-terminal\//,
-  /^\.github\/workflows\/(database-replay|player-runtime-cutover-verify|repository-quality)\.yml$/,
   /^admin\/(admin-auth|auth-session-manager|classroom-write-fallback|player-access-code-bridge)\.js$/,
   /^admin\/crafting-oversight-[A-Za-z0-9.-]+\.js$/,
   /^admin\/messaging-(moderation|policy)-(client|loader|surface)\.js$/,
@@ -209,7 +211,7 @@ const allowedPatterns = [
 ];
 
 function isAllowed(path) {
-  if (!hasPlayerChanges) return /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path);
+  if (!hasPlayerChanges) return /^(?:\.github\/workflows|config\/ci\/suites)\/[^/]+\.ya?ml$/.test(path);
   return exactAllowed.has(path) || allowedPatterns.some((pattern) => pattern.test(path));
 }
 

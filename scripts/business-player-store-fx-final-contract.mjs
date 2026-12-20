@@ -63,8 +63,12 @@ const files = Object.freeze({
   workflow: ".github/workflows/business-player-store-fx-final-v2.yml",
 });
 
+// The historical PR allowlist still identifies the original path.
+const suiteInput = path => path === files.workflow
+  ? "config/ci/suites/business-player-store-fx-final-v2.yml" : path;
+
 for (const path of Object.values(files)) {
-  assert.ok(existsSync(path), `10A.4D certification input is missing: ${path}`);
+  assert.ok(existsSync(suiteInput(path)), `10A.4D certification input is missing: ${path}`);
 }
 assert.ok(
   existsSync(retainedC1QuoteMigration),
@@ -72,7 +76,7 @@ assert.ok(
 );
 
 const source = Object.fromEntries(
-  Object.entries(files).map(([key, path]) => [key, readFileSync(path, "utf8")]),
+  Object.entries(files).map(([key, path]) => [key, readFileSync(suiteInput(path), "utf8")]),
 );
 const fundingFormPath = "player-terminal/src/features/store/store-funding-form.js";
 const fundingForm = readFileSync(fundingFormPath, "utf8");

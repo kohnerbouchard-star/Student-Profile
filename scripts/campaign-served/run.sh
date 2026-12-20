@@ -11,7 +11,9 @@ test "$(node -p 'require("./package.json").devDependencies.supabase')" = 2.109.1
 test "$(./node_modules/.bin/supabase --version)" = 2.109.1
 test "${DOCKER_HOST:-unix:///var/run/docker.sock}" = unix:///var/run/docker.sock
 test "$(docker context inspect --format '{{.Endpoints.docker.Host}}')" = unix:///var/run/docker.sock
-test -z "$(git diff a963ded3b0e78e1b53e6089a81fcd1ad3cd8dbb0 -- backend/src backend/supabase/functions backend/supabase/config.toml)"
+STAGE=immutable-backend
+node scripts/campaign-served/verify-source.mjs
+STAGE=disposable-ownership
 test -z "$(docker ps -aq --filter label=com.supabase.cli.project=econovaria)"
 WORK="$(mktemp -d "$RUNNER_TEMP/campaign-served.XXXXXXXX")"
 export WORK

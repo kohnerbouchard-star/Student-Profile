@@ -7,7 +7,7 @@ import { COMMIT, HASH, demand, digest, hash, loadJson, run, writeJson } from './
 import { assertMutationContext, loadConfiguration } from './configuration.mjs';
 import { assertSource, buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
-import { createGitHub } from './github.mjs';
+import { createGitHub, qualificationBinding, qualifyStagingCandidate } from './github.mjs';
 import { runEnrollment, rollbackBundle } from './enrollment.mjs';
 import { createAdapters, databaseEnvironment } from './adapters.mjs';
 import { restoreOffline, rehearseSynthetic } from './restore.mjs';
@@ -27,7 +27,7 @@ import { auditWorkflowInventory } from './workflow-inventory.mjs';
 import { validateContinuationEvidence } from './continuation.mjs';
 
 const COMMANDS = Object.freeze({
-  'backup-health': ['output'],
+  'backup-health': ['output'], 'qualify-staging': ['output'],
   'rehearse-ingress': ['output'],
   'restore-offline': ['receipt', 'archive', 'output'], 'rehearse-synthetic': ['output'],
   controls: ['environment', 'output'], custody: ['environment', 'output'], validate: ['output'], candidate: ['source', 'output'],
@@ -418,8 +418,12 @@ export async function resolveReleaseHistory({ github, configuration, environment
     continuation: continuation?.lineage ?? null } };
 }
 
-async function nativeReference(github, manifest, directory) {
+async function nativeReference(github, manifest, directory, stagingEnv) {
   const qualification = await github.qualification(manifest.source.commit);
+  if (stagingEnv) {
+    demand(stagingEnv.GITHUB_SHA === manifest.source.commit && stagingEnv.RELEASE_CI_BINDING === qualificationBinding(qualification),
+      'QUALIFICATION_CHANGED', 'The staging source or native CI evidence changed after candidate validation.');
+  }
   await github.download(qualification, directory);
   const reference = { schema: await loadJson(path.join(directory, 'schema.json')),
     catalog: await loadJson(path.join(directory, 'catalog.json')), source: await loadJson(path.join(directory, 'source.json')) };
@@ -462,8 +466,14 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     await writeJson(path.join(output, 'manifest.json'), manifest);
     return { status: 'validated', releaseId: manifest.id, hostedReleaseVerified: false };
   }
-  const github = createGitHub({ configuration, token: env.GH_TOKEN,
-    onProgress: value => console.log(JSON.stringify(value)) });
+  const github = createGitHub({ configuration, token: env.GH_TOKEN });
+  if (command === 'qualify-staging') {
+    const evidence = await qualifyStagingCandidate(github, configuration, env);
+    const binding = qualificationBinding(evidence);
+    await writeJson(path.join(output, 'qualification.json'), evidence.artifact);
+    if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `ci_binding=${binding}\n`);
+    return { status: 'verified', sourceCommit: evidence.run.head_sha, runId: evidence.run.id, runAttempt: evidence.run.run_attempt };
+  }
   // Upstream archives are working inputs, never nested into the next release
   // artifact. This prevents recursive receipt growth and accidental republishing.
   const inputs = await mkdtemp(path.join(env.RUNNER_TEMP || os.tmpdir(), 'econovaria-release-inputs-'));
@@ -533,7 +543,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (pending) await savePending();
   try {
     if (command !== 'recover') await verifyManifestSource({ root, manifest });
-    const qualified = await nativeReference(github, manifest, path.join(inputs, 'database-reference'));
+    const qualified = await nativeReference(github, manifest, path.join(inputs, 'database-reference'), command === 'staging' ? env : undefined);
     let adapters;
     adapters = createAdapters({ root, env, configuration: { ...configuration, evidenceDirectory: output },
       verifyAcceptance: async previous => {

@@ -226,7 +226,7 @@ test("Banking delayed close cleanup cannot destroy a newer correction dialog", a
 });
 
 test("Banking browser qualification stays exact-head, pinned, read-only and mandatory", () => {
-  const workflow = readFileSync(".github/workflows/admin-v2-banking.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/admin-v2-banking.yml", "utf8");
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
   assert.match(workflow, /persist-credentials: false/);

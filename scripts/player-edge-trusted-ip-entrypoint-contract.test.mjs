@@ -136,7 +136,7 @@ test("connected functional journeys and load handoff use stable isolated Edge ru
 });
 
 test("multiplayer workflow warms its disposable runtime before strict startup probes", async () => {
-  const workflow = await readFile(".github/workflows/player-multiplayer-load-e2e.yml", "utf8");
+  const workflow = await readFile("config/ci/suites/player-multiplayer-load-e2e.yml", "utf8");
   const start = workflow.indexOf("- name: Start same-origin Player gateway");
   const journey = workflow.indexOf("- name: Execute connected two-browser Player journey", start);
   assert.ok(start >= 0 && journey > start);

@@ -49,12 +49,9 @@ export function validateConfiguration(configuration) {
   demand(configuration.qualification?.workflow === 'release-pipeline-ci.yml' &&
     configuration.qualification.referenceArtifact === 'econovaria-release-database-reference',
   'CONFIG_QUALIFICATION', 'Qualification authority changed.');
-  for (const name of ['timeoutMs', 'pollIntervalMs', 'receiptMaxAgeMs']) {
-    demand(Number.isSafeInteger(configuration.qualification[name]) && configuration.qualification[name] > 0,
-      'CONFIG_TIMEOUT', 'Qualification limits must be positive bounded integers.');
-  }
-  demand(configuration.qualification.timeoutMs <= 3600000 && configuration.qualification.pollIntervalMs <= 30000 &&
-    configuration.qualification.receiptMaxAgeMs <= 7 * 86400000, 'CONFIG_TIMEOUT', 'Qualification limits exceed supported bounds.');
+  const { receiptMaxAgeMs } = configuration.qualification;
+  demand(Number.isSafeInteger(receiptMaxAgeMs) && receiptMaxAgeMs > 0 && receiptMaxAgeMs <= 7 * 86400000,
+    'CONFIG_TIMEOUT', 'Qualification receipt age exceeds supported bounds.');
   return configuration;
 }
 export async function loadConfiguration(root) {

@@ -104,7 +104,7 @@ test('source manifest pins only seven runtime files and creates the exact paired
 });
 
 test('workflow is bounded, read-only, exact-head and aggregate-artifact-only', async () => {
-  const workflow = await read('../../.github/workflows/roster-connected-e2e.yml');
+  const workflow = await read('../../config/ci/suites/roster-connected-e2e.yml');
   assert.match(workflow,/runs-on: ubuntu-24\.04/);
   assert.match(workflow,/contents: read/);
   for(const line of workflow.split('\n').filter(line => /uses: actions\//.test(line))) assert.match(line,/@[a-f0-9]{40} # v/);
@@ -173,8 +173,24 @@ test('canonical provisioning adapter changes only exact SQL transport and reject
 });
 
 
+// The suite moved. Reverse precisely that one literal to keep the historical
+// byte comparisons independent of the current harness and its source pins.
+function beforeSuiteMove(name, source) {
+  const suite = {
+    'runtime-equivalence.mjs': 'roster-connected-e2e.yml',
+    'runtime-inputs.mjs': 'roster-connected-e2e.yml',
+    'mode-fixtures.mjs': 'admin-v2-players.yml',
+  }[name];
+  if (!suite) return source;
+  const current = `'config/ci/suites/${suite}'`;
+  const former = `'.github/workflows/${suite}'`;
+  assert.equal(source.split(current).length, 2);
+  assert.ok(!source.includes(former));
+  return source.replace(current, former);
+}
+
 test('installation diagnostics run only on locked-tools failure without changing any prior workflow byte', async () => {
-  const workflow = await read('../../.github/workflows/roster-connected-e2e.yml');
+  const workflow = await read('../../config/ci/suites/roster-connected-e2e.yml');
   const baseline = execFileSync('git',['-C',root,'show','978b178ac9f21aebf16bd4b3d1ecd2a13b01a966:.github/workflows/roster-connected-e2e.yml'],{encoding:'utf8'});
   const id = '        id: install_locked_tools\n';
   const step = `      - name: Summarize failed installation without changing it
@@ -241,12 +257,12 @@ function withoutStudentFailureDiagnostic(name, source) {
 
 test('diagnostic classification adds exactly two harness files and leaves the guard algorithm unchanged', async () => {
   const baseline = path => execFileSync('git',['-C',root,'show',`978b178ac9f21aebf16bd4b3d1ecd2a13b01a966:${path}`],{encoding:'utf8'});
-  const policy = (await read('./runtime-inputs.mjs')).replace(",'checkpoints.mjs','checkpoints.test.mjs'",'');
+  const policy = (beforeSuiteMove('runtime-inputs.mjs', await read('./runtime-inputs.mjs'))).replace(",'checkpoints.mjs','checkpoints.test.mjs'",'');
   const addition = ",'install-diagnostics.mjs','install-diagnostics.test.mjs'";
   assert.equal(policy.split(addition).length,2);
   assert.equal(policy.replace(addition,''),baseline('scripts/roster-connected/runtime-inputs.mjs'));
   for(const name of ['runtime-equivalence.mjs','prepare.mjs','run.mjs','browser.mjs','student-access.mjs','database.mjs','evidence.mjs','auth-fixture.mjs','provisioning.mjs']) {
-    const source = withoutCheckpoints(withoutStudentFailureDiagnostic(name, await read(`./${name}`)));
+    const source = withoutCheckpoints(withoutStudentFailureDiagnostic(name, beforeSuiteMove(name, await read(`./${name}`))));
     assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source,
       withAttendanceTodayContract(name, baseline(`scripts/roster-connected/${name}`)));
   }
@@ -301,10 +317,10 @@ function withoutCheckpoints(source) {
 test('checkpoint inverse preserves all original flow bytes and exact runtime guard scope', async()=>{
   const baseline=path=>execFileSync('git',['-C',root,'show',`ecbc05c375fe8c52af911f4142f229e6ca5db255:${path}`],{encoding:'utf8'});
   for(const name of ['browser.mjs','student-access.mjs','run.mjs']) {
-    assert.equal(withoutCheckpoints(withoutStudentFailureDiagnostic(name, await read(`./${name}`))),withAttendanceTodayContract(name, baseline(`scripts/roster-connected/${name}`)));
+    assert.equal(withoutCheckpoints(withoutStudentFailureDiagnostic(name, beforeSuiteMove(name, await read(`./${name}`)))),withAttendanceTodayContract(name, baseline(`scripts/roster-connected/${name}`)));
   }
   const addition=",'checkpoints.mjs','checkpoints.test.mjs'";
-  const policy=await read('./runtime-inputs.mjs');assert.equal(policy.split(addition).length,2);
+  const policy=beforeSuiteMove('runtime-inputs.mjs', await read('./runtime-inputs.mjs'));assert.equal(policy.split(addition).length,2);
   assert.equal(policy.replace(addition,''),baseline('scripts/roster-connected/runtime-inputs.mjs'));
   // sources.json is intentionally replaced by complete-mode fixtures. Its strict
   // schema, explicit relation, pin trees and runtime projection are verified by
@@ -349,10 +365,10 @@ test('checkpoint inverse preserves all original flow bytes and exact runtime gua
       backend=commit(directory);
     }`);
     }
-    const source = await read(`./${name}`);
+    const source = beforeSuiteMove(name, await read(`./${name}`));
     assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source, expected);
   }
-  assert.equal(await read('../../.github/workflows/roster-connected-e2e.yml'),baseline('.github/workflows/roster-connected-e2e.yml'));
+  assert.equal(await read('../../config/ci/suites/roster-connected-e2e.yml'),baseline('.github/workflows/roster-connected-e2e.yml'));
 });
 
 test('each literal checkpoint is bound to the intended source channel and serialized only once',async()=>{
@@ -381,7 +397,7 @@ test('eight service/phase labels preserve the complete public browser/orchestrat
   }
   for(const name of ['student-access.mjs','evidence.mjs','runtime-inputs.mjs','runtime-equivalence.mjs']) {
     const baseline=execFileSync('git',['-C',root,'show',`5f69fbb36ab9de78293c8ab3d4384b441b096f57:scripts/roster-connected/${name}`],{encoding:'utf8'});
-    assert.equal(withoutStudentFailureDiagnostic(name, await read(`./${name}`)),withAttendanceTodayContract(name, baseline));
+    assert.equal(withoutStudentFailureDiagnostic(name, beforeSuiteMove(name, await read(`./${name}`))),withAttendanceTodayContract(name, baseline));
   }
 });
 test('service checkpoints bind both existing privacy passes and mark only after unchanged cumulative retrieval',async()=>{

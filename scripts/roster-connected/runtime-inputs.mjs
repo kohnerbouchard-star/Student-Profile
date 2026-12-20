@@ -9,7 +9,7 @@ export const METADATA_PATHS = Object.freeze([
   'docs/operations/evidence/classroom-roster-csv-review-v1/scope.md',
 ]);
 export const HARNESS_PATHS = Object.freeze([
-  '.github/workflows/roster-connected-e2e.yml',
+  'config/ci/suites/roster-connected-e2e.yml',
   ...['README.md','auth-fixture.mjs','auth-fixture.test.mjs','browser.mjs',
     'database.mjs','evidence.mjs','gate.test.mjs','prepare.mjs','provisioning.mjs',
     'run.mjs','sources.json','runtime-inputs.mjs','runtime-equivalence.mjs',

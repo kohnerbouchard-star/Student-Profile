@@ -13,8 +13,6 @@
   "qualification": {
     "workflow": "release-pipeline-ci.yml",
     "referenceArtifact": "econovaria-release-database-reference",
-    "timeoutMs": 3600000,
-    "pollIntervalMs": 15000,
     "receiptMaxAgeMs": 86400000
   },
   "recovery": {

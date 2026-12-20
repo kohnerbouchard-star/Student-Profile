@@ -8,7 +8,7 @@ import { attestLoanDatabase, captureLoanResetBoundary, verifyLoanResetTransition
 const sha = "a".repeat(40);
 const env = {
   GITHUB_ACTIONS: "true", GITHUB_EVENT_NAME: "pull_request",
-  GITHUB_WORKFLOW: "Loan Review Transition Qualification", GITHUB_JOB: "loan-review",
+  GITHUB_WORKFLOW: "Domain validation", GITHUB_JOB: "loan-review-transition-qualification__loan-review",
   GITHUB_WORKSPACE: process.cwd(), LOAN_REVIEW_SOURCE_SHA: sha, LOAN_REVIEW_FULL_SCHEMA: "1",
 };
 const container = {
@@ -27,6 +27,16 @@ function runner(metadata = container, actualSha = sha, host = "unix:///var/run/d
 
 test("attestation binds exact PR checkout to a fresh pinned local Supabase container", () => {
   assert.deepEqual(attestLoanDatabase(env, runner()), { containerId: container.Id, image: container.Config.Image });
+});
+test("only the consolidated domain caller and exact database job can attest", () => {
+  assert(readFileSync(".github/workflows/domain-validation.yml", "utf8").includes(`\nname: ${env.GITHUB_WORKFLOW}\n`));
+  assert(readFileSync(".github/workflows/database-checks.yml", "utf8").includes(`\n  ${env.GITHUB_JOB}:\n`));
+  for (const patch of [
+    { GITHUB_WORKFLOW: "Database checks" },
+    { GITHUB_WORKFLOW: "Loan Review Transition Qualification" },
+    { GITHUB_JOB: "loan-review" },
+    { GITHUB_JOB: "database" },
+  ]) assert.throws(() => attestLoanDatabase({ ...env, ...patch }, runner()));
 });
 for (const event of ["push", "workflow_dispatch", "pull_request_target"]) {
   test(`full-schema runner rejects ${event}`, () => assert.throws(() => attestLoanDatabase({ ...env, GITHUB_EVENT_NAME: event }, runner())));
@@ -54,7 +64,7 @@ test("wrong source, Docker endpoint, project, image, stopped server, stale serve
   }
 });
 test("qualification workflow is PR-only, secret-free and runs focused/full-schema tests", () => {
-  const workflow = readFileSync(".github/workflows/loan-review-transition-qualification.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/loan-review-transition-qualification.yml", "utf8");
   assert.match(workflow, /on:\n  pull_request:\n    branches: \[main\]/);
   assert.doesNotMatch(workflow, /secrets\.|workflow_dispatch:|pull_request_target:|^  push:|^  schedule:|environment:|continue-on-error:|--linked|--project-ref|functions deploy|db push|docker (?:system|volume|image) prune/m);
   assert.match(workflow, /contents: read/);
@@ -193,7 +203,7 @@ test("both recorded Loan Review sources converge to the same checking-account bo
 test("the Loan Review authority is bound to its exact pull request and individual qualification jobs", () => {
   const manifestPath = authorityPathForPullRequest(1075);
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const workflow = readFileSync(".github/workflows/loan-review-transition-qualification.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/loan-review-transition-qualification.yml", "utf8");
   assert.ok(workflow.includes(`      - '${manifestPath}'`));
   assert.deepEqual(manifest.allowedPaths, manifest.requiredFiles);
   const parameters = { manifest, manifestPath, changedPaths: manifest.requiredFiles, pullRequestNumber: 1075, baseRef: "main" };

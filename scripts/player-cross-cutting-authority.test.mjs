@@ -64,7 +64,7 @@ test("PR 1161 permits only the staging BFF target correction and its verificatio
     "Certify Banking FX clearing source",
     "Beta Security Contract",
   ]) assert.ok(manifest.criticalJobChecks.includes(check), `Missing critical check: ${check}`);
-  const loanWorkflow = await readFile(".github/workflows/loan-review-transition-qualification.yml", "utf8");
+  const loanWorkflow = await readFile("config/ci/suites/loan-review-transition-qualification.yml", "utf8");
   const pullRequestPaths = loanWorkflow.match(/^  pull_request:\n    branches: \[main\]\n    paths:\n((?:      - .+\n)+)/mu)?.[1];
   assert.ok(pullRequestPaths?.split("\n").includes(`      - '${manifestPath}'`),
     "PR 1161 must trigger its declared Loan Review Transition Qualification check");
@@ -534,5 +534,18 @@ test("Dashboard optional panels PR 1083 binds exact source and denies live/migra
   assert.throws(() => verifyAuthority({ ...input, changedPaths: [...manifest.allowedPaths, "backend/supabase/migrations/20261203000000_unreviewed.sql"] }), /does not allow/u);
   for (const field of ["productionDeploymentAllowed", "productionMutationAllowed", "secretValuesAllowed"]) {
     assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, [field]: true } }), /deny/u);
+  }
+});
+
+test("PR 1164 locks workflow consolidation and retains the Player boundary", async () => {
+  const manifestPath = authorityPathForPullRequest(1164);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1164, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, manifest.allowedPaths.length);
+  for (const check of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(check));
+  }
+  for (const path of [".github/workflows/promote-production.yml", "backend/supabase/migrations/unreviewed.sql"]) {
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
   }
 });

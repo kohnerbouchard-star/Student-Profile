@@ -91,12 +91,14 @@ test("Dashboard Arrival guidance opens World without forcing navigation or block
   const nextActions = page.locator(".player-terminal-next-actions");
   await expect(nextActions.locator("button").first()).toHaveAttribute("data-route", "world");
   await expect(nextActions).toContainText("Complete Arrival Class");
+  await expect(nextActions.locator('[data-route="world"]')).toContainText("No class permanently blocks economic activity");
   await expect(nextActions.locator('[data-route="contracts"]')).toBeEnabled();
   await expect(nextActions.locator('[data-route="news"], [data-player-news-link]')).toBeEnabled();
   await expect(page).toHaveURL(/#dashboard$/);
   await nextActions.locator("button").first().click();
   await expect(page.locator("#world-arrival-title")).toHaveText("Choose how you begin");
-  await expect(page.locator(".player-world-page")).toContainText("No class permanently blocks economic activity");
+  await expect(page.locator(".player-world-page")).toContainText("Submit your answers to see your Arrival Class and how it was chosen.");
+  await expect(page.getByRole("button", { name: "Submit answers", exact: true })).toBeEnabled();
   await page.goBack();
   await expect(page.locator(".player-terminal-dashboard-page")).toBeVisible();
   await expect(page).toHaveURL(/#dashboard$/);

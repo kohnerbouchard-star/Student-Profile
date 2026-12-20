@@ -453,7 +453,11 @@ async function completeTravel(page, destination, journeyId) {
         model?.travel?.state?.currentLocationId !== locationId ||
         model.travel.activeJourney) return false;
     const location = model.world?.locations?.find((entry) => entry.publicLocationId === locationId);
-    return location?.name || location?.displayName || false;
+    // The public World projection can omit both names. Match the World view's
+    // title fallback only after the exact, persisted location is in the catalog.
+    if (!location || !/^loc_[a-z0-9_]+$/.test(locationId)) return false;
+    return location.name || location.displayName ||
+      locationId.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
   }, destination, { timeout: 30_000 });
   const expectedName = await destinationName.jsonValue();
   await destinationName.dispose();
