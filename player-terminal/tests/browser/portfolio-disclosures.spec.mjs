@@ -27,8 +27,12 @@ test('unavailable empty positions never claim there are no active holdings', asy
   await expect(page.getByText('Positions unavailable', { exact: true })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('could not be refreshed');
   await expect(page.getByText('No active positions', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Holdings unavailable', { exact: true })).toBeVisible();
+  await expect(page.getByText('0 last loaded holdings', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status')).not.toContainText('These are the last loaded amounts.');
   await render(page, []);
   await expect(page.getByText('No active positions', { exact: true })).toBeVisible();
+  await expect(page.getByText('0 holdings', { exact: true })).toBeVisible();
 });
 
 test.use({ locale: 'en-US' });

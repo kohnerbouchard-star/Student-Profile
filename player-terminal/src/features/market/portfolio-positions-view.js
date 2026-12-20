@@ -35,12 +35,12 @@ export function renderPortfolioPositions(data) {
   const status = rows.length && stale ? "LAST LOADED POSITIONS"
     : unavailable ? "POSITIONS UNAVAILABLE" : "CURRENT POSITIONS";
   const holdingLabel = rows.length === 1 ? "holding" : "holdings";
-  const holdingCount = holdings === null ? "Holdings unavailable" : `${rows.length} ${stale ? "last loaded " : ""}${holdingLabel}`;
+  const holdingCount = unavailable && !rows.length ? "Holdings unavailable" : `${rows.length} ${stale ? "last loaded " : ""}${holdingLabel}`;
   const banking = isRouteEnabled(data.capabilities, "banking");
   return `<section class="player-terminal-page player-terminal-portfolio-page player-terminal-portfolio-positions" data-page="portfolio">
     <header class="player-terminal-page-heading"><div><h2>Portfolio</h2><p>See what your investments are worth and how they’ve changed in value.</p></div>
       <div class="player-terminal-heading-actions">${renderStatusPill(status, unavailable ? "amber" : "purple")}<button class="player-terminal-primary-button" type="button" data-route="market">${icon("market")} Open market</button></div></header>
-    ${stale ? `<p class="player-terminal-form-error" role="status">Positions could not be refreshed.${holdings !== null ? " These are the last loaded amounts." : ""}</p>` : ""}
+    ${stale ? `<p class="player-terminal-form-error" role="status">Positions could not be refreshed.${rows.length ? " These are the last loaded amounts." : ""}</p>` : ""}
     ${metrics ? `<div class="player-terminal-portfolio-metrics">${metrics}</div>` : ""}
     <section class="player-terminal-panel player-terminal-holdings-panel"><header class="player-terminal-panel-header"><div><span>Your holdings</span><strong>${escapeHtml(holdingCount)}</strong></div><button class="player-terminal-icon-button" type="button" data-player-action="refresh-data" aria-label="Refresh portfolio">${icon("refresh")}</button></header>
       <div class="player-terminal-portfolio-cash"><p class="player-terminal-inline-empty">Market values cover the positions shown, by listing currency. ${banking ? "See Banking for available cash." : "Available cash is shown in Banking when connected."}</p>${banking ? '<button class="player-terminal-secondary-button" type="button" data-route="banking">Open Banking</button>' : ""}</div>
