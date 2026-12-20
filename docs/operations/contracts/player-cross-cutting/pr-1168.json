@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.player-focus-readiness-pr-1168.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1168,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1168.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "player-terminal/src/app.js",
+    "player-terminal/src/core/dom.js",
+    "player-terminal/src/features/world/arrival-flow.js",
+    "player-terminal/src/features/world/world-runtime-flow.js",
+    "player-terminal/tests/browser/player-inventory-inspection.spec.mjs",
+    "player-terminal/tests/browser/player-progression-compact.spec.mjs",
+    "player-terminal/tests/browser/world-arrival-feedback.spec.mjs",
+    "player-terminal/tests/browser/world-country-map.spec.mjs",
+    "player-terminal/tests/world-reviewed-quote.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1168.json",
+    "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
+    "player-terminal/src/app.js",
+    "player-terminal/src/core/dom.js",
+    "player-terminal/src/features/world/arrival-flow.js",
+    "player-terminal/src/features/world/world-runtime-flow.js",
+    "player-terminal/tests/browser/player-inventory-inspection.spec.mjs",
+    "player-terminal/tests/browser/player-progression-compact.spec.mjs",
+    "player-terminal/tests/browser/world-arrival-feedback.spec.mjs",
+    "player-terminal/tests/browser/world-country-map.spec.mjs",
+    "player-terminal/tests/world-reviewed-quote.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate"
+  ]
+}

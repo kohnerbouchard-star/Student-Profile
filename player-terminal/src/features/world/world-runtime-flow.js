@@ -426,8 +426,14 @@ export function installWorldRuntimeFlow({ mount, terminal, config }) {
     scheduleRender();
   }
 
+  let previousData = terminal.getState().data;
   const unsubscribe = terminal.subscribe((terminalState) => {
+    const dataChanged = previousData !== terminalState.data;
+    previousData = terminalState.data;
     if (!reconcileOwnership()) return;
+    // Opening or closing the inspector reuses the same country data. Only a
+    // fresh publication, a new owner or explicit Refresh should retry travel.
+    if (!dataChanged && model?.runtimeAvailable === false) return;
     if (!syncTerminalWorldModel(terminalState) && hasReadyCountriesResource(terminalState) && !model) {
       model = fallbackWorldModel(terminalState);
       state = "ready";
