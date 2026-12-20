@@ -42,6 +42,17 @@ export function focusableElements(root) {
     .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true" && element.getClientRects().length > 0);
 }
 
+export function progressionHeadingSelector(mount, focused, previous, state) {
+  if (state.route !== "progression" || previous?.route !== state.route ||
+      previous.ui.progressionTab !== state.ui.progressionTab || previous.data?.session !== state.data.session ||
+      !focused?.matches?.("h3") || !mount.contains(focused)) return null;
+
+  const record = focused.closest("[data-player-progression-record]");
+  // A pending command owns the choice between its retry button and heading.
+  if (!record || record.querySelector("[data-player-skill-unlock], [data-player-reward-claim]")) return null;
+  return `[data-player-progression-record="${CSS.escape(record.dataset.playerProgressionRecord)}"] h3`;
+}
+
 export function selectorForElement(element) {
   if (!(element instanceof HTMLElement)) return "";
   if (element.id) return `#${CSS.escape(element.id)}`;

@@ -1,4 +1,4 @@
-import { selectorForElement } from "./core/dom.js";
+import { progressionHeadingSelector, selectorForElement } from "./core/dom.js";
 import { createInventoryInspectionView, readInventoryInspection } from "./features/inventory/inventory-inspection.js";
 import { createMessageSearch } from "./features/messages/message-search-flow.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
@@ -234,6 +234,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const shellFocus = !modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen
       ? ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']
         .find((selector) => previousFocus?.matches?.(selector) && mount.contains(previousFocus))
+        || progressionHeadingSelector(mount, previousFocus, previous, state)
       : null;
     const requestedRoute = readRouteRequest();
     const routeNotice = requestedRoute === null
