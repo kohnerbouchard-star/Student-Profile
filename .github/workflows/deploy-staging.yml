@@ -6,6 +6,10 @@ name: Deploy Staging
     - main
   workflow_dispatch:
     inputs:
+      first_enrollment:
+        description: Temporary clean staging signup and resend only, without publication
+        type: boolean
+        default: false
       continue_from_run:
         description: Optional failed staging run to resume or correct; requires its exact attempt
         required: false
@@ -152,6 +156,7 @@ jobs:
       id: staging
       env:
         RELEASE_OPERATION: staging
+        RELEASE_FIRST_ENROLLMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.first_enrollment && 'true' || 'false' }}
         RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}
         RELEASE_INGRESS_HMAC: ${{ secrets.RELEASE_INGRESS_HMAC }}
         RELEASE_ENVIRONMENT: staging

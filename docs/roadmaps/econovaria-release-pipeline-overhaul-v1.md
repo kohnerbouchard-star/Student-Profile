@@ -1,5 +1,7 @@
 # Econovaria release pipeline overhaul v1
 
+**20 December · RP-09 IN_PROGRESS.** [Draft #1162](https://github.com/kohnerbouchard-star/Student-Profile/pull/1162) starts at 8e6dbda65. The existing Deploy Staging workflow, CLI, enrollment, adapters, schema checks and bootstrap-api implement temporary setup. No migration, new workflow, RPC or application route. The 46 observed v35 files matched 3c92c1543ed5c5cd247f782673e131eebedde6cb. Local origin, compatibility and no-write tests passed. See PR checks for CI. Next verify protected setup, enroll genuine fixtures and qualify controller coverage before the full release. No hosted setup or production proof claimed.
+
 **Authority:** repository-wide completion remains governed by [the beta completion roadmap](econovaria-beta-completion-roadmap-v1.md). This document is the detailed scope, task ledger, and resume checkpoint for `RELEASE-PIPELINE-OVERHAUL-20261214`.
 
 **Owner direction, 2026-12-14:** implement the agreed RP-00–RP-10 plan. Completely rebuild the release pipeline; remove historical release workflows and executable bypasses. There must be one source of release authority. Preserve applied migration SQL and ledger provenance, which are database upgrade inputs rather than alternative release entry points. Upload and maintain this plan in the repository.

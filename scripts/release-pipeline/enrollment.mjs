@@ -1,6 +1,31 @@
 import { demand } from './common.mjs';
 import config from '../../config/release/environments.json' with { type: 'json' };
 
+export const rollbackSource = '3c92c1543ed5c5cd247f782673e131eebedde6cb';
+export const rollbackBundle = '48c24a371b583db724486e281768afe0dcf9c419aca9862716017004cc750d4f';
+
+export async function runEnrollment({ command, env, manifest, previous, continuation, adapters, compatibility, checkpoint }) {
+  demand(command === 'staging' && env.RELEASE_FIRST_ENROLLMENT === 'true' &&
+    env.GITHUB_EVENT_NAME === 'workflow_dispatch' && env.GITHUB_RUN_ATTEMPT === '1' &&
+    env.GITHUB_WORKFLOW_REF === config.repository.fullName + '/.github/workflows/deploy-staging.yml@refs/heads/main' &&
+    env.GITHUB_SHA === manifest.source.commit && !previous && !continuation &&
+    !env.RELEASE_CONTINUE_FROM_RUN && !env.RELEASE_CONTINUE_FROM_ATTEMPT,
+    'ENROLLMENT_CONTEXT', 'Only a fresh first staging dispatch can prepare enrollment.');
+  const preflight = await adapters.preflight('staging', manifest);
+  const schema = await compatibility();
+  demand(schema?.status === 'verified' && schema.environment === 'staging' && schema.sourceCommit === env.GITHUB_SHA &&
+    schema.projectRef === config.environments.staging.supabase.projectRef, 'ENROLLMENT_SCHEMA', 'Require exact compatible schema.');
+  const baseline = await adapters.enrollmentBaseline();
+  demand(baseline === rollbackBundle, 'ENROLLMENT_BASELINE', 'Bootstrap rollback package differs.');
+  await checkpoint({ rollbackSource, rollbackBundle, priorPublication: preflight.previousDeploymentId, schema });
+  const web = await adapters.deployWeb('staging', manifest);
+  const binding = enrollmentBinding({ ...await adapters.enrollmentObservation(manifest, web.deploymentId), web, manifest });
+  demand((await compatibility()).actualCatalogSha256 === schema.actualCatalogSha256 &&
+    await adapters.enrollmentBaseline() === baseline, 'ENROLLMENT_DRIFT', 'Staging changed during the build.');
+  await adapters.installEnrollment(manifest, binding);
+  return binding;
+}
+
 // Accept only observations from the release adapters. Never deserialize
 // dispatch input as a deployment or take an origin from the operator.
 export function enrollmentBinding({ project, deployment, web, manifest, now = Date.now() }) {

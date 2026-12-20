@@ -1,3 +1,4 @@
+import { enrollmentBinding, rollbackBundle, rollbackSource } from './enrollment.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
@@ -877,7 +878,76 @@ export function createAdapters({ root = process.cwd(), env = process.env, config
       verifyRuntime: (previous) => previousAdapters.verifyRuntime(environment, previous,
         { deploymentId: previousDeployment.id, published: true }), verifyAcceptance });
   }
-  return { preflight, readPublication, preflightOriginAdmission, admitWebOrigin, verifyOriginAdmission,
+  const enrollmentKey = 'ECONOVARIA_STAGING_ENROLLMENT';
+  async function enrollmentObservation(manifest, id) {
+    const project = await vercelProject('staging');
+    requireThat(project.ssoProtection?.deploymentType === 'all' &&
+      predecessors.has('staging') && await canonicalDeploymentId('staging') === predecessors.get('staging'),
+    'ENROLLMENT_PROTECTION', 'Staging must remain protected with unchanged publication.');
+    return { project, deployment: id ? await deployment('staging', manifest, id) : null };
+  }
+  async function bootstrapSource() {
+    const metadata = await supabase('staging', 'functions/bootstrap-api');
+    requireThat(metadata.slug === 'bootstrap-api' && metadata.status === 'ACTIVE' && metadata.verify_jwt === false,
+      'ENROLLMENT_EDGE', 'Unexpected bootstrap identity or gateway policy.');
+    const response = await supabase('staging', 'functions/bootstrap-api/body', { raw: true });
+    const files = parseEdgeSource({ body: Buffer.from(await response.arrayBuffer()),
+      contentType: response.headers.get('content-type'), slug: 'bootstrap-api' });
+    return { metadata, files };
+  }
+  async function enrollmentBaseline() {
+    await enrollmentObservation();
+    const secrets = await supabase('staging', 'secrets');
+    requireThat(Array.isArray(secrets) && !secrets.some(row => row.name === enrollmentKey),
+      'ENROLLMENT_SETTING', 'Require absent enrollment binding before first setup.');
+    const { metadata, files } = await bootstrapSource();
+    requireThat(metadata.version === 35 && metadata.ezbr_sha256 === rollbackBundle && files.length === 46 &&
+      new Set(files.map(file => file.name)).size === 46, 'ENROLLMENT_BASELINE', 'Expected the reviewed v35 bundle.');
+    for (const file of files) {
+      const name = canonicalEdgePath(file.name, 'bootstrap-api');
+      requireThat(file.content.equals(Buffer.from(await git(['show', rollbackSource + ':backend/' + name]))),
+        'ENROLLMENT_BASELINE', 'Rollback source differs from the deployed bootstrap.');
+    }
+    return metadata.ezbr_sha256;
+  }
+  async function installEnrollment(manifest, binding) {
+    const verify = async () => {
+      const web = await verifyWeb('staging', manifest, { deploymentId: binding.deploymentId, published: false });
+      const checked = enrollmentBinding({ ...await enrollmentObservation(manifest, binding.deploymentId), web, manifest });
+      requireThat(checked.origin === binding.origin && binding.expires > Date.now(), 'ENROLLMENT_CHANGED', 'Origin changed.');
+    };
+    await exactSource(manifest);
+    await verify();
+    const headers = { 'x-vercel-protection-bypass': env.VERCEL_AUTOMATION_BYPASS_SECRET };
+    for (const file of ['auth/security-review.html', 'auth/security-review.js']) {
+      const response = await fetchImpl(new URL('/' + file, binding.origin), {
+        headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+      requireThat(response.status === 200 && Buffer.from(await response.arrayBuffer()).equals(
+        await readFile(path.join(sourceRoot, file))), 'ENROLLMENT_PAGE', 'Review page differs from candidate.');
+    }
+    const handler = await fetchImpl(new URL('/api/password-reset?operation=verify-auth', binding.origin), {
+      headers, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    requireThat(handler.status === 405 && (await handler.json())?.error?.code === 'method_not_allowed',
+      'ENROLLMENT_HANDLER', 'Expected the review handler to reject GET.');
+    await execute('supabase', ['functions', 'deploy', 'bootstrap-api', '--workdir', 'backend', '--project-ref',
+      target('staging').supabase.projectRef, '--use-api', '--no-verify-jwt'], { cwd: sourceRoot,
+      env: safeProcessEnvironment(env, { SUPABASE_ACCESS_TOKEN: env.SUPABASE_ACCESS_TOKEN }), timeoutMs: 120000 }, 'ENROLLMENT_DEPLOY');
+    const { files, metadata } = await bootstrapSource();
+    requireThat(metadata.version === 36, 'ENROLLMENT_VERSION', 'Unexpected enrollment revision.');
+    await verifyEdgeSource({ root: sourceRoot, slug: 'bootstrap-api', files });
+    await verify();
+    const value = JSON.stringify(binding);
+    const entries = await supabase('staging', 'secrets');
+    requireThat(Array.isArray(entries) && !entries.some(row => row.name === enrollmentKey),
+      'ENROLLMENT_SETTING', 'Enrollment binding changed.');
+    await supabase('staging', 'secrets', { method: 'POST', body: [{ name: enrollmentKey, value }], raw: true });
+    const saved = await supabase('staging', 'secrets');
+    requireThat(saved.some(row => row.name === enrollmentKey && row.value === hash(value)),
+      'ENROLLMENT_SETTING', 'Enrollment binding readback failed.');
+    await verify();
+  }
+  return { enrollmentBaseline, enrollmentObservation, installEnrollment,
+    preflight, readPublication, preflightOriginAdmission, admitWebOrigin, verifyOriginAdmission,
     readLedger, readSchema, applyMigrations, deployEdge, verifyEdge, deployWeb, publishWeb, verifyWeb, verifyArtifactWeb, verifyRuntime,
     captureRecovery, inspectScheduler, registerScheduler, inspectWorkers: environment => maintenance(environment).snapshot(), holdWorkers, resumeWorkers, restoreWorkerHold, continueWorkerHold, verifyWorkerHold, rollbackArtifacts };
 }
