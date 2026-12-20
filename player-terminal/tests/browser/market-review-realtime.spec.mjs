@@ -1,7 +1,7 @@
 import path from "node:path";
 import { test, expect } from '@playwright/test';
 
-async function mountReviewFixture(page, { productStyles = false, styled = false, textScale = 100 } = {}) {
+async function mountReviewFixture(page, { productStyles = false, styled = false, textScale = 100, quoteLifetimeMs = 300_000 } = {}) {
   if (productStyles || styled) {
     // Load the installed page and its style order, then mount the existing synthetic Market owner below.
     await page.route("**/src/main.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
@@ -14,7 +14,7 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
   }));
     await page.goto('/market-refresh-fixture#market');
   }
-  await page.evaluate(async (styled) => {
+  await page.evaluate(async ({ styled, quoteLifetimeMs }) => {
     const [{ createPlayerTerminal }, { installMarketOrderFlow }, { PlayerApi },
       { installPlayerInvalidationController }, { installMarketObservationView }, fixture] = await Promise.all([
       import('/src/app.js'), import('/src/features/market/market-order-flow.js'),
@@ -69,6 +69,7 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
         if (context.payload?.action !== 'create_buy_quote') throw new Error('Unexpected trade mutation');
         actions.push(context.payload.action);
         const result = fixture.tradeResponse(context.payload.action, context.payload.quantity || 1);
+        result.quote.expiresAt = new Date(Date.now() + quoteLifetimeMs).toISOString();
         if (styled) {
           result.quote.quotedPrice = price;
           result.quote.grossValue = price;
@@ -88,7 +89,7 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
       terminal, flow, controller, actions, disposeObservations: styled ? installMarketObservationView({ mount, terminal }) : () => {}, reads: () => reads, delivered: () => delivered,
       hold: () => { hold = true; }, release: () => release?.(),
     };
-  }, styled);
+  }, { styled, quoteLifetimeMs });
 }
 
 for (const side of ['buy-quote', 'sell-review']) {
@@ -361,3 +362,63 @@ for (const width of [360, 390, 768, 1440]) {
     await page.evaluate(() => { marketRefreshProbe.controller.destroy(); marketRefreshProbe.flow.destroy(); marketRefreshProbe.disposeObservations(); });
   });
 }
+
+
+for (const side of ["buy-quote", "sell-review"]) {
+  test(`${side} shows connection status without covering confirmation`, async ({ page, context }, testInfo) => {
+    const phone = testInfo.project.name.includes("mobile");
+    await page.setViewportSize(phone ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+    await mountReviewFixture(page, { productStyles: true });
+    await page.evaluate(async () => {
+      const { installPlayerRecoveryController } = await import("/src/recovery/player-recovery-controller.js");
+      installPlayerRecoveryController({ mount: document.getElementById("playerTerminal"), terminal: marketRefreshProbe.terminal });
+    });
+    await page.locator(`form[data-player-market-order-form="${side}"] button[type="submit"]`).press("Enter");
+    const review = page.locator("[data-player-market-order-dialog]");
+    const details = review.locator("[data-player-market-order-details]");
+    const confirm = review.locator("[data-player-market-order-confirm]");
+    const connection = review.getByRole("status");
+    await confirm.focus();
+    await expect(confirm).toBeFocused();
+    const terms = await details.innerText();
+
+    await context.setOffline(true);
+    await expect(confirm).toBeDisabled();
+    await expect(details).toBeFocused();
+    await expect(connection).toHaveText("Offline. Reconnect to confirm.");
+    await expect(connection).toBeInViewport();
+    await expect(details).toHaveText(terms, { useInnerText: true });
+    await context.setOffline(false);
+    await expect(confirm).toBeEnabled();
+    await expect(details).toBeFocused();
+    await expect(connection).toHaveText("Connection restored.");
+    await expect(connection).toBeInViewport();
+    await expect(confirm).toBeInViewport({ ratio: 1 });
+    await expect(page.locator("[data-player-recovery-region], .player-terminal-toast.is-visible")).toHaveCount(0);
+    await expect(details).toHaveText(terms, { useInnerText: true });
+    expect(await page.evaluate(() => marketRefreshProbe.actions)).toEqual(side === "buy-quote" ? ["create_buy_quote"] : []);
+  });
+}
+
+test("An open Market buy quote expires in place without submitting a trade", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.clock.install();
+  await mountReviewFixture(page, { styled: true, quoteLifetimeMs: 30_000 });
+  const opener = page.locator('form[data-player-market-order-form="buy-quote"] button[type=submit]');
+  await opener.click();
+  const dialog = page.getByRole("dialog");
+  const confirm = dialog.getByRole("button", { name: "Confirm purchase" });
+  await expect(confirm).toBeEnabled();
+  await confirm.focus();
+  await page.evaluate(() => { marketRefreshProbe.dialog = document.querySelector("[data-player-market-order-dialog]"); });
+  await page.clock.fastForward(31_000);
+  await expect(dialog.getByRole("status", { name: "Buy quote status" })).toContainText("Quote expired");
+  await expect(dialog).toContainText("12,345,678.1234");
+  await expect(confirm).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Close", exact: true }).first()).toBeFocused();
+  expect(await page.evaluate(() => marketRefreshProbe.dialog === document.querySelector("[data-player-market-order-dialog]"))).toBe(true);
+  expect(await page.evaluate(() => marketRefreshProbe.actions)).toEqual(["create_buy_quote"]);
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  await page.evaluate(() => { marketRefreshProbe.controller.destroy(); marketRefreshProbe.flow.destroy(); });
+});

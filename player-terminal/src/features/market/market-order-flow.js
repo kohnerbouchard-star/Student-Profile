@@ -1,5 +1,6 @@
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
+import { renderStatusPill } from "../../components/ui.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
@@ -187,6 +188,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   let opener = null;
   let pending = false;
   let destroyed = false;
+  let quoteExpiryTimer;
   const receipts = createMarketReceiptLifecycle({ mount, terminal, onRetire: () => closeModal({ restoreFocus: false }) });
 
   function restoreApplication() {
@@ -195,6 +197,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   function closeModal({ restoreFocus = true } = {}) {
+    clearTimeout(quoteExpiryTimer);
     receipts.clear();
     orderModalElement(mount)?.remove();
     restoreApplication();
@@ -206,7 +209,29 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     transaction = null;
   }
 
+  function watchQuoteExpiry(modal) {
+    if (transaction.stage !== "buy-quote") return;
+    const expiresAt = Date.parse(transaction.quote.expiresAt);
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) return;
+    quoteExpiryTimer = setTimeout(() => {
+      if (!modal.isConnected || pending) return;
+      if (Date.now() < expiresAt) {
+        watchQuoteExpiry(modal);
+        return;
+      }
+      const confirm = modal.querySelector("[data-player-market-order-confirm]");
+      if (confirm === document.activeElement) modal.querySelector("[data-player-market-order-close]")?.focus({ preventScroll: true });
+      if (confirm) confirm.disabled = true;
+      if (transaction.confirmation) return;
+      const status = modal.querySelector("[data-player-market-quote-status]");
+      if (status) status.innerHTML = renderStatusPill("Quote expired", "amber")
+        + "<p>This buy quote expired. Close it to get a new quote.</p>";
+    }, Math.min(remaining, 2_147_483_647));
+  }
+
   function renderTransaction() {
+    clearTimeout(quoteExpiryTimer);
     if (destroyed || !transaction) return;
     orderModalElement(mount)?.remove();
     const template = document.createElement("template");
@@ -214,6 +239,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const modal = template.content.firstElementChild;
     if (!modal) return;
     mount.append(modal);
+    watchQuoteExpiry(modal);
     if (transaction.stage === "receipt") receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }

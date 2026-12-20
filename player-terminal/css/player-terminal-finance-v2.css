@@ -1055,6 +1055,14 @@
 
 .player-terminal-modal[data-player-market-review] > .player-terminal-modal-head { align-items: start; }
 [data-player-market-review] .player-terminal-modal-head > div { min-inline-size: 0; }
+.player-terminal-market-connection-status {
+  margin: 0;
+  color: var(--player-color-text);
+  font-size: var(--player-text-label);
+  line-height: 1.4;
+}
+.player-terminal-market-connection-status:not(:empty) { margin-block-start: .35rem; }
+
 .player-terminal-modal[data-player-market-review] .player-terminal-modal-head h3 {
   font-size: clamp(1rem, 4vw, 1.45rem);
   line-height: 1.15;

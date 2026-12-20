@@ -90,6 +90,10 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
       if (!control.hasAttribute("aria-disabled")) control.dataset.playerRecoveryAddedAria = "true";
       if (control.hasAttribute("title")) control.dataset.playerRecoveryPreviousTitle = control.getAttribute("title") || "";
       else control.dataset.playerRecoveryAddedTitle = "true";
+      if (control === mount.ownerDocument.activeElement && control.matches("[data-player-market-order-confirm]")) {
+        control.closest("[data-player-market-order-dialog]")
+          ?.querySelector("[data-player-market-order-details]")?.focus({ preventScroll: true });
+      }
       if ("disabled" in control) control.disabled = true;
       control.setAttribute("aria-disabled", "true");
       control.setAttribute("title", "Offline: economic actions are paused until the connection returns.");
@@ -109,7 +113,10 @@ export function installPlayerRecoveryController({ mount, terminal, config = {}, 
 
   function renderNotice() {
     const current = currentPresentation();
-    if (!current) {
+    const marketStatus = mount.querySelector("[data-player-market-connection-status]");
+    const restored = restoredUntil > Date.now();
+    setText(marketStatus, !online ? "Offline. Reconnect to confirm." : restored ? "Connection restored." : "");
+    if (!current || (marketStatus && (!online || current.presentation.kind === "connection_restored"))) {
       mount.querySelector("[data-player-recovery-region]")?.remove();
       noticeSignature = "";
       return;
