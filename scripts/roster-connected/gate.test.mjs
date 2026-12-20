@@ -208,6 +208,19 @@ function withoutLocalDatabaseTransport(source) {
   return source;
 }
 
+// Apply only the reviewed Attendance DTO contract to the frozen source.
+function withAttendanceTodayContract(name, source) {
+  if (name !== 'student-access.mjs') return source;
+  const original = "  keys(body.attendance,['status'],'student-attendance-fields');";
+  const approved = [
+    "  keys(body.attendance,['status','today'],'student-attendance-fields');",
+    "  keys(body.attendance.today,['state'],'student-attendance-today-fields');",
+    "  check(body.attendance.today.state==='unavailable','student-attendance-today-state');",
+  ].join('\n');
+  assert.equal(source.split(original).length, 2);
+  return source.replace(original, approved);
+}
+
 test('diagnostic classification adds exactly two harness files and leaves the guard algorithm unchanged', async () => {
   const baseline = path => execFileSync('git',['-C',root,'show',`978b178ac9f21aebf16bd4b3d1ecd2a13b01a966:${path}`],{encoding:'utf8'});
   const policy = (await read('./runtime-inputs.mjs')).replace(",'checkpoints.mjs','checkpoints.test.mjs'",'');
@@ -217,7 +230,7 @@ test('diagnostic classification adds exactly two harness files and leaves the gu
   for(const name of ['runtime-equivalence.mjs','prepare.mjs','run.mjs','browser.mjs','student-access.mjs','database.mjs','evidence.mjs','auth-fixture.mjs','provisioning.mjs']) {
     const source = withoutCheckpoints(await read(`./${name}`));
     assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source,
-      baseline(`scripts/roster-connected/${name}`));
+      withAttendanceTodayContract(name, baseline(`scripts/roster-connected/${name}`)));
   }
 });
 
@@ -270,7 +283,7 @@ function withoutCheckpoints(source) {
 test('checkpoint inverse preserves all original flow bytes and exact runtime guard scope', async()=>{
   const baseline=path=>execFileSync('git',['-C',root,'show',`ecbc05c375fe8c52af911f4142f229e6ca5db255:${path}`],{encoding:'utf8'});
   for(const name of ['browser.mjs','student-access.mjs','run.mjs']) {
-    assert.equal(withoutCheckpoints(await read(`./${name}`)),baseline(`scripts/roster-connected/${name}`));
+    assert.equal(withoutCheckpoints(await read(`./${name}`)),withAttendanceTodayContract(name, baseline(`scripts/roster-connected/${name}`)));
   }
   const addition=",'checkpoints.mjs','checkpoints.test.mjs'";
   const policy=await read('./runtime-inputs.mjs');assert.equal(policy.split(addition).length,2);
@@ -350,7 +363,7 @@ test('eight service/phase labels preserve the complete public browser/orchestrat
   }
   for(const name of ['student-access.mjs','evidence.mjs','runtime-inputs.mjs','runtime-equivalence.mjs']) {
     const baseline=execFileSync('git',['-C',root,'show',`5f69fbb36ab9de78293c8ab3d4384b441b096f57:scripts/roster-connected/${name}`],{encoding:'utf8'});
-    assert.equal(await read(`./${name}`),baseline);
+    assert.equal(await read(`./${name}`),withAttendanceTodayContract(name, baseline));
   }
 });
 test('service checkpoints bind both existing privacy passes and mark only after unchanged cumulative retrieval',async()=>{
