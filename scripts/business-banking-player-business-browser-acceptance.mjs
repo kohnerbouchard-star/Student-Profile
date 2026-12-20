@@ -273,7 +273,7 @@ function adaptPhase12CanonicalWorkspace(source) {
     if (manufacturingCount !== 0) {
       throw new Error("Blocked manufacturing intent exposed a mutation control.");
     }
-    await manufacturingIntent.getByText("No runnable production intent", { exact: true })
+    await manufacturingIntent.getByText("No runs available", { exact: true })
       .waitFor({ state: "visible", timeout: 30_000 });
   } else if (manufacturingState === "ready") {
     if (manufacturingCount < 1) {

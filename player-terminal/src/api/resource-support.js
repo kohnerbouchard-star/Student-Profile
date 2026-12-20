@@ -20,6 +20,7 @@ const RESOURCE_ENDPOINT_KEYS = Object.freeze({
   store: "store",
   marketplace: "marketplace",
   inventory: "inventory",
+  inventoryRedemptions: "inventoryRedemptions",
   crafting: "crafting",
   banking: "banking",
   bankingFx: "bankingFx",
@@ -41,7 +42,9 @@ export function createResourceSupport({ preview = false, session = null } = {}) 
   return Object.freeze(Object.fromEntries(
     Object.entries(RESOURCE_ENDPOINT_KEYS).map(([resourceKey, endpointKey]) => [
       resourceKey,
-      preview || !manifestBound || resourceKey === "session" || advertised.has(endpointKey)
+      resourceKey === "inventoryRedemptions"
+        ? !preview && advertised.has(endpointKey)
+        : preview || !manifestBound || resourceKey === "session" || advertised.has(endpointKey)
     ])
   ));
 }

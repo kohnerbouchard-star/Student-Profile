@@ -3,7 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 
 const workflow = await readFile(
-  new URL("../.github/workflows/crafting-item-runtime.yml", import.meta.url),
+  new URL("../config/ci/suites/crafting-item-runtime.yml", import.meta.url),
   "utf8",
 );
 
@@ -19,6 +19,7 @@ test("Crafting workflow is strictly read-only", () => {
 test("temporary Crafting transport architecture is absent", async () => {
   const roots = [
     new URL("../.github/", import.meta.url),
+    new URL("../config/ci/suites/", import.meta.url),
     new URL("../scripts/", import.meta.url),
     new URL("../docs/workstreams/", import.meta.url),
   ];

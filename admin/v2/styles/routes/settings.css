@@ -11,9 +11,14 @@
   gap: var(--admin-space-2);
 }
 
+.admin-settings-review :is(.admin-confirm-dialog__before, .admin-confirm-dialog__after) {
+  min-inline-size: min(8ch, 35%);
+}
+
 .admin-settings-form {
   display: grid;
   gap: var(--admin-space-5);
+  container: class-settings / inline-size;
 }
 
 .admin-settings-section {
@@ -21,6 +26,7 @@
   gap: var(--admin-space-4);
   padding: clamp(1rem, 2vw, 1.5rem);
   border: 1px solid var(--admin-color-line);
+  border-block-start: 2px solid var(--admin-color-cyan);
   border-radius: var(--admin-radius-md);
   background: var(--admin-color-surface-raised);
 }
@@ -49,8 +55,7 @@
   align-items: start;
 }
 
-.admin-settings-toggle,
-.admin-settings-security-note {
+.admin-settings-toggle {
   min-width: 0;
   border: 1px solid var(--admin-color-line);
   border-radius: var(--admin-radius-md);
@@ -82,15 +87,6 @@
   color: var(--admin-color-text-muted);
 }
 
-.admin-settings-security-note {
-  padding: var(--admin-space-3) var(--admin-space-4);
-  color: var(--admin-color-text-muted);
-}
-
-.admin-settings-security-note strong {
-  color: var(--admin-color-text);
-}
-
 .admin-settings-actions {
   display: flex;
   justify-content: space-between;
@@ -108,7 +104,7 @@
   max-width: 60rem;
 }
 
-@media (max-width: 760px) {
+@container class-settings (max-width: 44rem) {
   .admin-settings-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -126,13 +122,50 @@
   }
 }
 
-@media (max-width: 420px) {
+@container class-settings (max-width: 24rem) {
   .admin-settings-section {
     padding: var(--admin-space-3);
   }
 
-  .admin-settings-toggle,
-  .admin-settings-security-note {
-    overflow-wrap: anywhere;
+}
+
+.admin-settings-section__header,
+.admin-settings-readback,
+.admin-settings-form .admin-button,
+.admin-settings-review .admin-confirm-dialog__message,
+.admin-settings-review .admin-confirm-dialog__detail {
+  overflow-wrap: anywhere;
+}
+
+.admin-settings-section .admin-field__control {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.admin-settings-form .admin-button,
+.admin-settings-review .admin-confirm-dialog__actions .admin-button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.admin-settings-readback {
+  padding: var(--admin-space-3);
+  margin-block-end: var(--admin-space-4);
+  border-inline-start: 3px solid var(--admin-color-green);
+  background: var(--admin-color-surface-2);
+}
+
+.admin-settings-review .admin-dialog__body {
+  container: settings-review / inline-size;
+}
+
+.admin-settings-review .admin-confirm-dialog__change dd {
+  flex-wrap: wrap;
+}
+
+@container settings-review (max-width: 24rem) {
+  .admin-settings-review .admin-confirm-dialog__change {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--admin-space-1);
   }
 }

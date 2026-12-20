@@ -314,7 +314,7 @@ export function installMarketplaceFundingFlow({ mount, terminal, config }) {
         currentFundingQuote: quote,
         lastFundingOrder: null,
       });
-      terminal.showToast?.("Exact Marketplace funding quote ready for review.", "cyan");
+      terminal.showToast?.("Purchase quote ready to review.", "cyan");
       requestAnimationFrame(() => {
         if (!request.current(false) || currentMarketplace(terminal).currentFundingQuote !== quote) return;
         mount.querySelector('[data-player-marketplace-funding-form="settlement"] button[type="submit"]')

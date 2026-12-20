@@ -24,7 +24,7 @@ const files = {
     "scripts/business-phase10-atomic-settlement-database-support.mjs",
   database: "scripts/business-phase10-atomic-settlement-database.mjs",
   concurrency: "scripts/business-phase10-atomic-settlement-concurrency.mjs",
-  workflow: ".github/workflows/business-store-atomic-settlement-v2.yml",
+  workflow: "config/ci/suites/business-store-atomic-settlement-v2.yml",
 };
 const text = Object.fromEntries(
   Object.entries(files).map(([name, file]) => {

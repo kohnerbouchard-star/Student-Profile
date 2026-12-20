@@ -14,14 +14,14 @@ import { countrySection, currencySection, failedPanelNotice, summary, worldConfi
 import { arrivalsSection, campaignSection, effectsSection } from "./WorldCampaignPanels.js";
 import { geographySection, residencySection, travelSection } from "./WorldGeographyPanels.js";
 
-function resolvedContent(model, handlers, mutationsDisabled) {
+function resolvedContent(model, handlers, mutationsDisabled, className) {
   let pendingAction = null;
   const confirm = AdminConfirmDialog({
     title: "Confirm World operation",
     message: "Apply this authoritative World change?",
     detail: "The operation is revision checked and audited.",
     confirmLabel: "Apply change",
-    failureMessage: "The World operation could not be applied. Refresh authoritative state and try again.",
+    failureMessage: "We couldn’t apply the World change. Refresh World Management and try again.",
     async onConfirm() {
       const result = await pendingAction?.();
       if (result?.ok !== true) throw new Error("WORLD_MUTATION_FAILED");
@@ -30,8 +30,11 @@ function resolvedContent(model, handlers, mutationsDisabled) {
     },
   });
 
+  confirm.element?.classList.add("admin-world-review");
+
   function onReviewedAction({ opener, title, message, detail, action }) {
     pendingAction = action;
+    confirm.setTone(opener.dataset.tone === "danger" ? "danger" : "neutral");
     confirm.setTitle(title);
     confirm.setMessage(message);
     confirm.setDetail(detail);
@@ -55,19 +58,34 @@ function resolvedContent(model, handlers, mutationsDisabled) {
           ["Effects", "world-effects"],
           ["Geography", "world-geography"],
           ["Travel & residency", "world-travel"],
-        ].map(([label, id]) => createElement("a", { attrs: { href: `#${id}` }, text: label })),
+        ].map(([label, id]) => {
+          const link = createElement("a", { attrs: { href: `#${id}` }, text: label });
+          link.addEventListener("click", (event) => {
+            const target = root.querySelector(`#${id} h2`);
+            if (!target) return;
+            event.preventDefault();
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: "start", behavior: "instant" });
+          });
+          return link;
+        }),
       }),
       worldConfiguration(model),
       countrySection(model),
       currencySection(model),
-      campaignSection(model, { mutationsDisabled, onReviewedAction }),
+      campaignSection(model, { mutationsDisabled, onReviewedAction, className }),
       effectsSection(model, { mutationsDisabled, onReviewedAction }),
       arrivalsSection(model, { mutationsDisabled, onReviewedAction }),
-      geographySection(model, { mutationsDisabled, onReviewedAction }),
+      geographySection(model, { mutationsDisabled, onReviewedAction, className }),
       travelSection(model),
       residencySection(model),
     ],
   });
+
+  for (const scroll of root.querySelectorAll(".admin-data-table__scroll")) {
+    scroll.removeAttribute("tabindex");
+    scroll.setAttribute("aria-label", scroll.querySelector("caption").textContent);
+  }
 
   return {
     element: root,
@@ -81,6 +99,7 @@ function resolvedContent(model, handlers, mutationsDisabled) {
 /** Renders source-owned World Management from the shared Admin V2 data-state contract. */
 export function WorldManagementRoute({
   state,
+  className = "Current class",
   onRefresh = async () => {},
   onCampaignAction = async () => ({ ok: false }),
   onRecoverEffect = async () => ({ ok: false }),
@@ -92,7 +111,7 @@ export function WorldManagementRoute({
   const mutationsDisabled = state.status !== ADMIN_DATA_STATES.READY;
 
   const refreshButton = actionButton({
-    label: state.status === ADMIN_DATA_STATES.REFRESHING ? "Refreshing…" : "Refresh",
+    label: state.status === ADMIN_DATA_STATES.REFRESHING ? "Refreshing…" : "Refresh World Management",
     icon: "refresh",
     quiet: true,
     disabled: state.status === ADMIN_DATA_STATES.REFRESHING,
@@ -113,7 +132,7 @@ export function WorldManagementRoute({
     route.append(WorldManagementSkeleton());
   } else if (state.status === ADMIN_DATA_STATES.FAILED) {
     route.append(AdminErrorState({
-      title: "World Management could not be loaded",
+      title: "We couldn’t load World",
       message: state.error?.userMessage,
       requestId: state.error?.requestId,
       retryAfterSeconds: state.error?.retryAfterSeconds,
@@ -124,8 +143,8 @@ export function WorldManagementRoute({
   } else if (state.data) {
     if (state.status === ADMIN_DATA_STATES.EMPTY) {
       route.append(AdminEmptyState({
-        title: "World runtime is not initialized",
-        message: "The selected game returned no campaign, geography, travel, residency, or effect state from the authoritative World contracts.",
+        title: "World isn’t set up for this class",
+        message: "This class has no World records yet.",
         action: { label: "Refresh", onClick: onRefresh },
       }));
     } else {
@@ -134,12 +153,12 @@ export function WorldManagementRoute({
         onRecoverEffect,
         onCorrectArrival,
         onToggleRoute,
-      }, mutationsDisabled);
+      }, mutationsDisabled, className);
       if (state.status === ADMIN_DATA_STATES.STALE) {
         route.append(AdminStaleState({
           message: state.error?.userMessage
-            || "Showing the last successful World state. Mutations are disabled until a fresh revision is loaded.",
-          retry: { label: "Refresh authoritative World", onClick: onRefresh },
+            || "Showing the last loaded World details. Refresh before making changes.",
+          retry: { label: "Refresh World Management", onClick: onRefresh },
           content: resolved.element,
         }));
       } else {
@@ -149,7 +168,7 @@ export function WorldManagementRoute({
             attrs: { role: "status" },
             children: [
               AdminIcon({ name: "refresh", size: 17 }),
-              "Refreshing authoritative World state; mutations are temporarily disabled.",
+              "Refreshing World details. Changes are paused until the refresh finishes.",
             ],
           }));
         }
@@ -159,9 +178,9 @@ export function WorldManagementRoute({
   }
 
   const pageFrame = AdminPageFrame({
-    eyebrow: "Game administration",
+    eyebrow: "Class settings",
     title: "World Management",
-    description: "Manage campaign lifecycle and route availability, review geography/effects, and monitor read-only travel, residency, country, and currency state. News & Events remains a separate monitor.",
+    description: `Selected class · ${className}`,
     actions: [refreshButton],
     content: route,
   });

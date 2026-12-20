@@ -95,7 +95,7 @@ test("timezone verifier rejects forbidden state in its extracted owner", () => {
 
 
 test("direct Cutover Deno invocation retains exactly nine explicit source reads", () => {
-  const workflow = readFileSync(path.join(root, ".github/workflows/business-player-store-cutover-v2.yml"), "utf8");
+  const workflow = readFileSync(path.join(root, "config/ci/suites/business-player-store-cutover-v2.yml"), "utf8");
   const invocations = [...workflow.matchAll(/deno test \\\r?\n([\s\S]*?)src\/security\/classroomApiRateLimitDispatch\.test\.ts/g)];
   assert.equal(invocations.length, 1, "Exactly one direct classroom composition invocation must remain.");
   const permission = invocations[0][1].match(/--allow-read=([^\s]+)/);

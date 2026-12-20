@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mock } from "node:test";
 import { readFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -159,7 +160,7 @@ const mainSource = await readFile(new URL("../src/main.js", import.meta.url), "u
 const controllerSource = await readFile(new URL("../src/realtime/player-invalidation-controller.js", import.meta.url), "utf8");
 assert.ok(mainSource.includes("installPlayerInvalidationController"));
 assert.ok(controllerSource.includes("markResourceInvalidations"));
-assert.ok(controllerSource.includes("api.refreshResources(targets)"), "Realtime updates must use targeted resource reconciliation.");
+assert.ok(controllerSource.includes("api.refreshResources(targets, { session })"), "Realtime updates must use targeted resource reconciliation.");
 assert.ok(controllerSource.includes("updateStoreFromSnapshot"), "Targeted resource results must merge into the existing Player store.");
 assert.ok(controllerSource.includes("MutationObserver"), "Opened transactional disclosures must be observed so live reconciliation cannot replace an active form.");
 assert.ok(controllerSource.includes("data-player-live-refresh-active"), "Opened form disclosures must receive an interaction guard until they close.");
@@ -187,7 +188,7 @@ class TrackedTarget extends EventTarget {
   addEventListener(type, listener) { this.listeners.add(listener); super.addEventListener(type, listener); }
   removeEventListener(type, listener) { this.listeners.delete(listener); super.removeEventListener(type, listener); }
 }
-function sharedFixture() {
+function sharedFixture({ route = "inventory", checkIntervalMs = 60000, resourceFreshnessMs = { inventory: 60000 } } = {}) {
   const freshness = createResourceFreshnessCoordinator(), target = new TrackedTarget(), doc = new TrackedTarget();
   doc.visibilityState = "visible";
   const requests = [], holds = new Map();
@@ -195,7 +196,7 @@ function sharedFixture() {
   const config = {
     usePreviewData: false, authenticated: true, csrfToken: CSRF_TOKEN, deviceId: DEVICE_ID,
     publishableKey: "sb_publishable_realtime_shared_fixture", gameSessionId: "game-1",
-    requestTimeoutMs: 5000, writeCooldownMs: 0, allowedImageHosts: [], resourceFreshnessMs: { inventory: 60000 },
+    requestTimeoutMs: 5000, writeCooldownMs: 0, allowedImageHosts: [], resourceFreshnessMs,
     apiCall: async ({ endpointKey, method }) => {
       requests.push({ endpointKey, method });
       if (method === "POST") { version++; return { ok: true, outcome: "created" }; }
@@ -211,10 +212,10 @@ function sharedFixture() {
     }
   };
   const api = new PlayerApi(config, { freshness, deferFreshnessSettlement: true });
-  const store = createStore({ status: "ready", route: "inventory", data: { ...structuredClone(previewData), inventory: { ...previewData.inventory, marker: 0 }, resourceStatus: {} } });
+  const store = createStore({ status: "ready", route, data: { ...structuredClone(previewData), inventory: { ...previewData.inventory, marker: 0 }, resourceStatus: {} } });
   const terminal = { freshness, getState: store.getState, subscribe: store.subscribe, navigate() {}, refresh() { refreshes++; } };
   const mount = { contains: () => true, querySelector: () => paused ? {} : null };
-  const install = (options = {}) => installPlayerInvalidationController({ terminal, config, mount, eventTarget: target, documentRef: doc, debounceMs: 5, checkIntervalMs: 60000, ...options });
+  const install = (options = {}) => installPlayerInvalidationController({ terminal, config, mount, eventTarget: target, documentRef: doc, debounceMs: 5, checkIntervalMs, ...options });
   const controller = install();
   return {
     freshness, api, store, terminal, config, controller, install, requests, target, doc,
@@ -224,6 +225,19 @@ function sharedFixture() {
     refreshes: () => refreshes,
     close() { controller.destroy(); api.abortSessionRequests(); }
   };
+}
+{
+  const f = sharedFixture({ route: "market", resourceFreshnessMs: { market: 60_000 } });
+  try {
+    f.target.dispatchEvent(new Event("hashchange"));
+    await delay(75);
+    assert.equal(f.requests.length, 0, "URL changes are loaded by the route owner, not a live resume");
+    f.doc.dispatchEvent(new Event("visibilitychange"));
+    await until(() => f.requests.length === 1 && !f.freshness.isPending("market"));
+    assert.deepEqual(f.requests, [{ endpointKey: "market", method: "GET" }]);
+  } finally {
+    f.close();
+  }
 }
 {
   const f = sharedFixture(), other = sharedFixture();
@@ -271,6 +285,52 @@ function sharedFixture() {
   newer.resolve();
   await until(() => f.terminal.getState().live.status === "connected");
   f.close();
+}
+{
+  const start = Date.now();
+  mock.timers.enable({ apis: ["Date"], now: start });
+  let online = true;
+  const navigatorMock = mock.getter(globalThis, "navigator", () => ({ onLine: online }));
+  const f = sharedFixture({
+    route: "crafting",
+    checkIntervalMs: 500,
+    resourceFreshnessMs: { session: 0, dashboard: 0, notifications: 0, crafting: 0, inventory: 0 }
+  });
+  try {
+    const inventory = f.hold("inventory", Object.assign(new Error("Please wait"), { status: 429, retryAfterMs: 60000 }));
+    f.controller.refreshNow(["crafting", "inventory"]);
+    await until(() => inventory.started);
+    inventory.resolve();
+    await until(() => f.store.getState().live.error === "partial_refresh");
+    const inventoryReads = () => f.requests.filter((r) => r.endpointKey === "inventory").length;
+    assert.equal(f.store.getState().data.resourceStatus.crafting.state, "ready");
+    assert.equal(f.store.getState().data.resourceStatus.inventory.retryAfterMs, 60000);
+    assert.equal(f.freshness.isPending("crafting"), false);
+    assert.equal(f.freshness.isPending("inventory"), true);
+
+    mock.timers.setTime(start + 59999);
+    const crafting = f.hold("crafting");
+    f.signal(["crafting", "inventory"]);
+    await until(() => crafting.started);
+    crafting.resolve();
+    await until(() => !f.freshness.isPending("crafting"));
+    assert.equal(inventoryReads(), 1, "Crafting can refresh independently while Inventory waits");
+    assert.equal(f.store.getState().live.status, "reconnecting");
+
+    online = false;
+    mock.timers.setTime(start + 60000);
+    f.controller.refreshNow(["inventory"]);
+    await until(() => f.store.getState().live.status === "offline");
+    assert.equal(inventoryReads(), 1, "A due resource still waits while refreshes are suspended");
+    online = true;
+    await until(() => inventoryReads() === 2 && f.store.getState().live.status === "connected");
+    assert.equal(f.store.getState().data.resourceStatus.inventory.state, "ready");
+    assert.equal(f.store.getState().live.status, "connected");
+  } finally {
+    f.close();
+    navigatorMock.mock.restore();
+    mock.timers.reset();
+  }
 }
 for (const failureFirst of [false, true]) {
   const f = sharedFixture(), failure = f.hold("inventory", Object.assign(new Error("unavailable"), { status: 400 }));
@@ -323,7 +383,7 @@ for (const kind of ["session", "abort", "destroy", "stale401"]) {
 }
 {
   const f = sharedFixture(), old = f.hold("inventory");
-  assert.equal(f.target.listeners.size, 4);
+  assert.equal(f.target.listeners.size, 3);
   assert.equal(f.doc.listeners.size, 1);
   f.controller.refreshNow(["inventory"]);
   await until(() => old.started);

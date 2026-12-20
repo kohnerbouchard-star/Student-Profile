@@ -61,7 +61,7 @@ test("V2 CSS owners load after runtime styles without map ownership or priority 
 
 test("targeted live reads replace full reload after message read", () => {
   const controller = read("src/realtime/player-invalidation-controller.js");
-  assert.ok(controller.includes("api.refreshResources(targets)"));
+  assert.ok(controller.includes("api.refreshResources(targets, { session })"));
   assert.ok(controller.includes("updateStoreFromSnapshot"));
   const messageRead = read("src/features/messages/message-read-flow.js");
   assert.equal(messageRead.includes("await terminal.refresh()"), false);

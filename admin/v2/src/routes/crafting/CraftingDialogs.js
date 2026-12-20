@@ -13,7 +13,7 @@ export function recoveryDialog({ job, outcome, opener, onRecover, onDestroyed })
     label: "Recovery reason",
     type: "textarea",
     required: true,
-    hint: "3–1000 characters. The server records this administrator recovery reason.",
+    hint: "Enter 3–1,000 characters. Your reason is saved with the job.",
     value: "",
   });
   const status = createElement("p", {
@@ -71,8 +71,8 @@ export function recoveryDialog({ job, outcome, opener, onRecover, onDestroyed })
   const dialog = AdminDialog({
     title: outcome === "requeue" ? "Requeue Crafting job" : "Release and fail Crafting job",
     description: outcome === "requeue"
-      ? "Requeue is committed only when the existing server-side reservation state is safe."
-      : "The existing recovery contract releases active Crafting input reservations and fails the job only when server invariants permit it.",
+      ? "Put this job back in the queue. It can only be retried if its materials are still reserved correctly."
+      : "Release the materials still reserved for this job and mark it as failed.",
     content: form,
     footer,
     className: "admin-crafting-dialog",
@@ -101,10 +101,10 @@ export function recoveryDialog({ job, outcome, opener, onRecover, onDestroyed })
       if (result?.ok === true) {
         dialog.close("committed");
       } else {
-        status.textContent = result?.error?.userMessage || "The recovery operation could not be committed.";
+        status.textContent = result?.error?.userMessage || "We couldn’t confirm this recovery. Check the job before trying another action.";
       }
     } catch (_error) {
-      status.textContent = "The recovery operation could not be committed.";
+      status.textContent = "We couldn’t confirm this recovery. Check the job before trying another action.";
     } finally {
       if (dialog.isOpen()) dialog.setBusy(false);
     }
@@ -238,7 +238,7 @@ export function supplyDialog({ item = null, opener, onApplySupply, onDestroyed }
 
   const dialog = AdminDialog({
     title: editing ? `Adjust ${item.itemKey}` : "Apply Crafting supply state",
-    description: "Uses the existing game-scoped physical-economy supply contract. It does not grant Inventory or alter recipe definitions.",
+    description: "Set shared supply for an existing item. Leave the country blank to apply it across the class.",
     content: form,
     footer,
     size: "large",
@@ -345,7 +345,7 @@ export function supplyDialog({ item = null, opener, onApplySupply, onDestroyed }
     const review = AdminConfirmDialog({
       title: editing ? "Review supply change" : "Review supply override",
       message: `Apply this ${country || "global"} supply state for ${key}?`,
-      detail: "This changes availability used by the physical economy. It does not change player-owned Inventory.",
+      content: createElement("p", { className: "admin-crafting-supply-review", text: "This change applies to shared supply for the selected scope." }),
       changes: [{ label: "Supply state", before, after }],
       confirmLabel: "Apply supply state",
       tone: "neutral",

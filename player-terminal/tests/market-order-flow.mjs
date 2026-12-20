@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
 import { installMarketOrderFlow, renderMarketOrderDialog } from "../src/features/market/market-order-flow.js";
+import { createIdempotencyKey, createRequestId } from "../src/api/request-context.js";
 
 import { renderMarketPage } from "../src/pages/market-page.js";
 import { reportedMarketStatus } from "../src/features/market/reported-market-status.js";
@@ -13,6 +14,23 @@ const QUOTE = "sbq_11111111111111111111111111111111";
 const SOURCE = "bac_22222222222222222222222222222222";
 const DESTINATION = "bac_33333333333333333333333333333333";
 const SETTLEMENT = "btx_44444444444444444444444444444444";
+
+const cryptoDescriptor = Object.getOwnPropertyDescriptor(globalThis, "crypto");
+try {
+  let calls = 0;
+  Object.defineProperty(globalThis, "crypto", {
+    configurable: true,
+    value: { getRandomValues: (bytes) => bytes.fill(++calls) },
+  });
+  assert.equal(createRequestId(), `ptr_${"01".repeat(16)}`);
+  assert.equal(createIdempotencyKey("marketTrade"), `ptr_marketTrade_${"02".repeat(16)}`);
+  Object.defineProperty(globalThis, "crypto", { configurable: true, value: {} });
+  assert.throws(() => createIdempotencyKey("marketTrade"), /Secure randomness is unavailable/);
+} finally {
+  if (cryptoDescriptor) Object.defineProperty(globalThis, "crypto", cryptoDescriptor);
+  else delete globalThis.crypto;
+}
+
 const asset = {
   id: ASSET_UUID,
   symbol: "NOV",
@@ -63,7 +81,8 @@ assert.ok(quote.includes("EXPIRES"));
 assert.ok(quote.includes("Confirm purchase"));
 assert.ok(quote.includes("Payment breakdown"));
 assert.ok(quote.includes(SOURCE));
-assert.ok(quote.includes("NOR 102.0049 → XAL 100"));
+assert.ok(quote.includes("<dt>From this account</dt><dd>NOR 102.0049</dd>"));
+assert.ok(quote.includes("<dt>Toward the order</dt><dd>XAL 100</dd>"));
 assert.ok(quote.includes("Exchange rate 0.980392123456789123"));
 assert.ok(!quote.includes(ASSET_UUID));
 
@@ -88,7 +107,7 @@ const distinctPaymentRows = renderMarketOrderDialog({
 assert.ok(distinctPaymentRows.includes("NOR Checking · payment 1"));
 assert.ok(distinctPaymentRows.includes("NOR Checking · payment 2"));
 assert.ok(distinctPaymentRows.includes("Checking payment 3"));
-assert.ok(distinctPaymentRows.includes("Unavailable → XAL 100"));
+assert.match(distinctPaymentRows, /<dt>From this account<\/dt><dd>Unavailable<\/dd>.*<dt>Toward the order<\/dt><dd>XAL 100<\/dd>/su);
 assert.ok(distinctPaymentRows.includes("<dt>Price tick</dt><dd>#0</dd>"));
 assert.ok(!distinctPaymentRows.includes("XAL 102.0049"));
 
@@ -202,7 +221,7 @@ const source = await readFile(new URL("../src/features/market/market-order-flow.
 const dialogView = await readFile(new URL("../src/features/market/market-order-dialog-view.js", import.meta.url), "utf8");
 // Preserve the reviewed quote, sale, and receipt markup, including their focusable detail regions.
 const rendererBody = dialogView.slice(dialogView.indexOf("export function renderMarketOrderDialogView")).trimEnd() + "\n";
-assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "6af85974722e24c6ceb2a6ca12cb63a0678d66bb7fe75465d97f6f07f4b1b2b5");
+assert.equal(createHash("sha256").update(rendererBody).digest("hex"), "edb153ca3381d942f151ae306bc4a7017724dd4fa62fe52764848fc35defbe65");
 assert.ok(source.includes("return renderMarketOrderDialogView(transaction, {"));
 const marketPage = await readFile(new URL("../src/pages/market-page.js", import.meta.url), "utf8");
 const routeCore = await readFile(new URL("../src/api/backend-routes-core.js", import.meta.url), "utf8");
@@ -243,7 +262,7 @@ assert.ok(source.includes('String(destinationAccount.currencyCode || "").toUpper
 assert.ok(dialogView.includes("The proceeds stay in that currency."));
 assert.ok(!(source + dialogView).includes("any required Banking FX conversion"));
 assert.ok(marketPage.includes("listingCurrencyCheckingAccounts"));
-assert.ok(marketPage.includes("sellAccountOptions"));
+assert.ok(marketPage.includes("accounts: listingCurrencyCheckingAccounts"));
 assert.ok(marketPage.includes("The proceeds stay in that currency."));
 assert.ok(marketPage.includes("You need a ${escapeHtml(listingCurrencyCode)} checking account to sell these shares."));
 assert.ok(!source.includes('orderType: "market"'));
@@ -295,6 +314,7 @@ const submit = (name, values) => {
     dataset: { playerMarketOrderForm: name },
     elements: { namedItem: (key) => common[key] === undefined ? null : { value: common[key] } },
     querySelector: (key) => key === 'button[type="submit"]' ? button : null,
+    querySelectorAll: () => [],
   };
   return { event: { target: { closest: () => form }, preventDefault() {}, stopImmediatePropagation() {} }, button };
 };

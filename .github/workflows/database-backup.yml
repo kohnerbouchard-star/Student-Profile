@@ -1,0 +1,145 @@
+# UTC. Only a successful custody job with a verified receipt is backup evidence.
+name: Database Backup
+'on':
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Protected database to back up
+        required: true
+        type: choice
+        options:
+        - staging
+        - production
+  schedule:
+  - cron: '17 1 * * *'
+  - cron: '43 2 * * *'
+  - cron: '31 * * * *'
+permissions:
+  contents: read
+  actions: read
+defaults:
+  run:
+    shell: bash
+run-name: >-
+  ${{ github.event.schedule == '31 * * * *' && 'backup health' ||
+      github.event.schedule == '17 1 * * *' && vars.BACKUP_STAGING_ENABLED != 'true' && 'staging backup schedule disabled' ||
+      github.event.schedule == '43 2 * * *' && vars.BACKUP_PRODUCTION_ENABLED != 'true' && 'production backup schedule disabled' ||
+      (github.event.schedule == '17 1 * * *' || inputs.environment == 'staging') && 'custody for staging · Confirm R2 all-object lock 30d+, r2.dev off and no custom domains before approval' ||
+      (github.event.schedule == '43 2 * * *' || inputs.environment == 'production') && 'custody for production' ||
+      'unrecognized backup request' }}
+jobs:
+  custody:
+    name: Capture encrypted database backup and verify readback
+    if: >-
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && (inputs.environment == 'staging' || inputs.environment == 'production')) ||
+       (github.event_name == 'schedule' &&
+        ((github.event.schedule == '17 1 * * *' && vars.BACKUP_STAGING_ENABLED == 'true') ||
+         (github.event.schedule == '43 2 * * *' && vars.BACKUP_PRODUCTION_ENABLED == 'true'))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    environment: ${{ github.event.schedule == '17 1 * * *' && 'staging' || github.event.schedule == '43 2 * * *' && 'production' || inputs.environment }}
+    concurrency:
+      group: econovaria-backup-${{ github.event.schedule == '17 1 * * *' && 'staging' || github.event.schedule == '43 2 * * *' && 'production' || inputs.environment }}
+      cancel-in-progress: false
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+    - name: Install live inspection tools
+      run: |
+        sudo apt-get update
+        if ! apt-cache show postgresql-client-17 >/dev/null 2>&1; then
+          sudo apt-get install --yes --no-install-recommends ca-certificates curl gnupg
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc > "$RUNNER_TEMP/postgresql-repository.asc"
+          RELEASE_PGDG_FINGERPRINT="$(gpg --show-keys --with-colons "$RUNNER_TEMP/postgresql-repository.asc" | awk -F: '$1 == "fpr" { print $10; exit }')"
+          test "$RELEASE_PGDG_FINGERPRINT" = 'B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8'
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo install -m 0644 "$RUNNER_TEMP/postgresql-repository.asc" /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main' \
+            | sudo tee /etc/apt/sources.list.d/econovaria-pgdg.list > /dev/null
+          sudo apt-get update
+        fi
+        sudo apt-get install --yes --no-install-recommends postgresql-client-17
+        printf '%s\n' '/usr/lib/postgresql/17/bin' >> "$GITHUB_PATH"
+        /usr/lib/postgresql/17/bin/psql --version
+        sudo apt-get install --yes --no-install-recommends age
+        aws --version
+    - name: Capture only from the protected read-only connection
+      id: capture
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_OPERATION: custody
+        RELEASE_ENVIRONMENT: ${{ github.event.schedule == '17 1 * * *' && 'staging' || github.event.schedule == '43 2 * * *' && 'production' || inputs.environment }}
+        BACKUP_SCHEDULE: ${{ github.event.schedule }}
+        BACKUP_STAGING_ENABLED: ${{ vars.BACKUP_STAGING_ENABLED }}
+        BACKUP_PRODUCTION_ENABLED: ${{ vars.BACKUP_PRODUCTION_ENABLED }}
+        RELEASE_BACKUP_DB_URL: ${{ secrets.RELEASE_BACKUP_DB_URL }}
+        RELEASE_BACKUP_AGE_RECIPIENT: ${{ vars.RELEASE_BACKUP_AGE_RECIPIENT }}
+        RELEASE_R2_ACCOUNT_ID: ${{ vars.RELEASE_R2_ACCOUNT_ID }}
+        RELEASE_R2_ACCESS_KEY_ID: ${{ secrets.RELEASE_R2_ACCESS_KEY_ID }}
+        RELEASE_R2_SECRET_ACCESS_KEY: ${{ secrets.RELEASE_R2_SECRET_ACCESS_KEY }}
+        RELEASE_R2_POLICY_READ_TOKEN: ${{ (github.event.schedule == '43 2 * * *' || inputs.environment == 'production') && secrets.RELEASE_R2_POLICY_READ_TOKEN || '' }}
+      run: node scripts/release-pipeline/cli.mjs custody --environment "$RELEASE_ENVIRONMENT" --output "$RUNNER_TEMP/custody"
+    - name: Preserve only the sanitized custody receipt
+      id: receipt
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: econovaria-database-custody-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/custody/database-custody.json
+        if-no-files-found: error
+        retention-days: 30
+    - name: Report capture and receipt outcomes
+      if: always()
+      env:
+        CAPTURE: ${{ steps.capture.outcome }}
+        RECEIPT: ${{ steps.receipt.outcome }}
+      run: |
+        {
+          printf '# Database backup\n\nArchive creation and readback **%s**  \nReceipt upload **%s**\n' "${CAPTURE:-not run}" "${RECEIPT:-not run}"
+          printf 'Only a successful attempt with its verified receipt establishes custody. Restore verification is separate.\n'
+        } >> "$GITHUB_STEP_SUMMARY"
+
+  health:
+    name: Check backup freshness
+    if: >-
+      github.repository == 'kohnerbouchard-star/Student-Profile' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'schedule' && github.event.schedule == '31 * * * *'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+    - name: Check out immutable source
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        ref: ${{ github.sha }}
+        fetch-depth: 0
+        persist-credentials: false
+    - name: Set up pinned Node
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      with:
+        node-version: 22.23.1
+    - name: Check receipts for each enabled backup schedule
+      env:
+        GH_TOKEN: ${{ github.token }}
+        BACKUP_SCHEDULE: ${{ github.event.schedule }}
+        BACKUP_STAGING_ENABLED: ${{ vars.BACKUP_STAGING_ENABLED }}
+        BACKUP_PRODUCTION_ENABLED: ${{ vars.BACKUP_PRODUCTION_ENABLED }}
+      run: |
+        if [[ "$BACKUP_STAGING_ENABLED" != 'true' && "$BACKUP_PRODUCTION_ENABLED" != 'true' ]]; then
+          echo '::notice::Both backup schedules are disabled. No protection is being asserted.'
+          echo '**Both backup schedules are disabled.** No protection is being asserted.' >> "$GITHUB_STEP_SUMMARY"
+        fi
+        node scripts/release-pipeline/cli.mjs backup-health --output "$RUNNER_TEMP/backup-health"
+    - name: Report a failed freshness check
+      if: failure()
+      run: |
+        echo '::error::Backup freshness could not be verified. Review the last successful receipt for each enabled target.'
+        echo '**Backup freshness could not be verified.** Inspect the failed step and the last successful custody receipt.' >> "$GITHUB_STEP_SUMMARY"

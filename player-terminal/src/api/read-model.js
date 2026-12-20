@@ -1,3 +1,4 @@
+import { parsePlayerInstant } from "../core/date-time.js";
 import { normalizeMarket, normalizeMarketRead, normalizeMarketAssetRead } from "./market-read-model.js";
 import { projectBankingBalanceAmounts } from "./banking-balance-values.js";
 import { normalizeBankingRead } from "./banking-read-model.js";
@@ -148,13 +149,39 @@ function emptyTerminalData() {
   };
 }
 
+function normalizeAttendanceToday(rawAttendance) {
+  const today = rawAttendance?.today;
+  if (!today) return null;
+  if (!["not_recorded", "recorded"].includes(today.state) ||
+    typeof today.attendanceDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(today.attendanceDate) ||
+    typeof today.timezone !== "string" || !today.timezone || today.timezone.length > 80) return { state: "unavailable" };
+  const { state, attendanceDate, timezone } = today;
+  if (state === "not_recorded") {
+    const recorded = today.recentCheckIn;
+    const validCheckIn = typeof recorded?.attendanceDate === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(recorded.attendanceDate) && recorded.attendanceDate !== attendanceDate &&
+      Number.isFinite(parsePlayerInstant(recorded.clockedInAt));
+    return {
+      state, attendanceDate, timezone,
+      ...(validCheckIn ? { recentCheckIn: { attendanceDate: recorded.attendanceDate, clockedInAt: recorded.clockedInAt } } : {}),
+    };
+  }
+  if (!["present", "late", "excused", "absent"].includes(today.status)) return { state: "unavailable" };
+  return {
+    state, attendanceDate, timezone, status: today.status,
+    clockedInAt: Number.isFinite(parsePlayerInstant(today.clockedInAt)) ? today.clockedInAt : null,
+  };
+}
+
 function normalizeSession(rawSession, rawDashboard, base) {
   const direct = object(rawSession);
+  const attendanceToday = normalizeAttendanceToday(direct.attendance);
   if (direct.playerId || direct.gameSessionId) {
     const displayName = text(direct.displayName, base.displayName);
     return {
       ...base,
       ...direct,
+      attendanceToday,
       displayName,
       initials: text(direct.initials, initials(displayName)),
       playerSessionId: text(direct.playerSessionId, base.playerSessionId)
@@ -175,6 +202,7 @@ function normalizeSession(rawSession, rawDashboard, base) {
 
   return {
     ...base,
+    attendanceToday,
     playerId: playerFacingId(player.playerIdentifier, player.playerId, me.playerIdentifier),
     displayName,
     initials: initials(displayName),

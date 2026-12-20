@@ -1,6 +1,12 @@
 import { AdminDialog, AdminField } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
+const reviewDescriptions = new Map([
+  ["approve", "Approve the requested items for fulfillment."],
+  ["reject", "Reject the request and record the reason for the player."],
+  ["fulfill", "Mark the request fulfilled after you deliver the items to the player."],
+]);
+
 export function reviewDialog({ row, action, opener, onReview, onReviewCommitted, titleCase }) {
   const note = AdminField({
     name: "note",
@@ -9,15 +15,15 @@ export function reviewDialog({ row, action, opener, onReview, onReviewCommitted,
     required: action === "reject",
     hint: action === "reject"
       ? "Required. Explain why this redemption cannot proceed."
-      : "Optional note for the authoritative redemption audit trail.",
+      : "Optional note for the request history.",
   });
   note.control.maxLength = 1000;
-  note.control.rows = 5;
+  note.control.rows = 3;
 
   const status = createElement("p", {
     className: "admin-inventory-route__review-status",
     attrs: { role: "status", "aria-live": "polite" },
-    text: `Confirm ${action} for this redemption.`,
+    text: "",
   });
   const cancel = createElement("button", {
     className: "admin-button admin-button--quiet",
@@ -27,7 +33,7 @@ export function reviewDialog({ row, action, opener, onReview, onReviewCommitted,
   });
   const submit = createElement("button", {
     className: "admin-button",
-    attrs: { type: "submit" },
+    attrs: { type: "button" },
     dataset: { dialogAction: "submit", tone: action === "reject" ? "danger" : "neutral" },
     text: `${titleCase(action)} redemption`,
   });
@@ -51,17 +57,18 @@ export function reviewDialog({ row, action, opener, onReview, onReviewCommitted,
         : null,
       note.element,
       status,
-      createElement("div", {
-        className: "admin-inventory-route__review-actions",
-        children: [cancel, submit],
-      }),
     ],
   });
 
   let dialog = null;
   dialog = AdminDialog({
     title: `${titleCase(action)} inventory redemption`,
-    description: "This action uses the existing canonical inventory redemption workflow.",
+    description: reviewDescriptions.get(action),
+    className: "admin-inventory-review-dialog",
+    footer: createElement("div", {
+      className: "admin-inventory-route__review-actions",
+      children: [cancel, submit],
+    }),
     content: form,
     size: "medium",
     closeOnBackdrop: false,
@@ -72,8 +79,11 @@ export function reviewDialog({ row, action, opener, onReview, onReviewCommitted,
   });
 
   cancel.addEventListener("click", () => dialog.close("cancelled"));
+  submit.addEventListener("click", () => form.requestSubmit());
+  let submitting = false;
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (submitting) return;
     const reviewNote = note.getValue().trim();
     note.setError("");
     if (action === "reject" && !reviewNote) {
@@ -82,19 +92,23 @@ export function reviewDialog({ row, action, opener, onReview, onReviewCommitted,
       return;
     }
 
+    submitting = true;
     dialog.setBusy(true);
     note.setDisabled(true);
     status.dataset.tone = "neutral";
-    status.textContent = `${titleCase(action)} is being committed…`;
+    status.textContent = "Saving the decision…";
     try {
       const result = await onReview({ rowKey: row.rowKey, action, note: reviewNote });
       dialog.close("committed");
       onReviewCommitted(result);
     } catch (error) {
+      submitting = false;
+      if (!dialog.isOpen()) return;
       dialog.setBusy(false);
       note.setDisabled(false);
       status.dataset.tone = "error";
-      status.textContent = error?.userMessage || "The inventory redemption action could not be completed.";
+      status.textContent = error?.userMessage || "We couldn’t confirm the decision. Check the request before taking another action.";
+      note.focus();
     }
   });
 

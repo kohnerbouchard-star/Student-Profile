@@ -125,7 +125,7 @@ export function CreatePlayerForm({
     label: "Player ID / RFID card",
     required: true,
     autocomplete: "off",
-    hint: "Letters, numbers, colons, underscores, and hyphens. Internal ownership UUIDs are never used here.",
+    hint: "Use letters, numbers, colons, underscores, or hyphens.",
   });
   const accessCode = AdminField({
     name: "accessCode",
@@ -133,7 +133,7 @@ export function CreatePlayerForm({
     type: "password",
     required: true,
     autocomplete: "new-password",
-    hint: "Letters, numbers, and hyphens. The code is stored as secure credential material and cannot be displayed later.",
+    hint: "Use letters, numbers, or hyphens. The roster won’t show this code after creation.",
   });
 
   return createFormShell({
@@ -239,7 +239,7 @@ export function PlayerCredentialForm({
     label: "New Player ID / RFID card",
     autocomplete: "off",
     placeholder: "Leave blank to keep the current Player ID",
-    hint: "The current identifier is intentionally not returned by the roster projection. Enter a value only when it should change.",
+    hint: "Enter a new ID only if you want to change it.",
   });
   const accessCode = AdminField({
     name: "accessCode",
@@ -247,7 +247,7 @@ export function PlayerCredentialForm({
     type: "password",
     autocomplete: "new-password",
     placeholder: "Leave blank to keep the current Access Code",
-    hint: "Existing Access Codes cannot be displayed. Setting a new code revokes existing Player sessions under the authoritative credential contract.",
+    hint: "Setting a new Access Code signs this player out of their current sessions.",
   });
 
   return createFormShell({

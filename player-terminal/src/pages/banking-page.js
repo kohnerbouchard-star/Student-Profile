@@ -102,15 +102,14 @@ function renderBalanceCard(balance, bank) {
   const detail = isSavings && bank.savings?.configured !== false
     ? `${escapeHtml(optionalPercent(bank.savings?.interestRate, "Yield unavailable"))} annual yield · ${escapeHtml(optionalCurrency(bank.savings?.interestEarned, balance.currencyCode, "Interest unavailable"))} earned`
     : balance.accountType === "checking"
-    ? `Authoritative ${escapeHtml(balance.currencyCode)} checking account`
-    : `Authoritative ${escapeHtml(balance.currencyCode)} account`;
+    ? `${escapeHtml(balance.currencyCode)} checking account`
+    : `${escapeHtml(balance.currencyCode)} account`;
   return `<article class="player-terminal-bank-card ${isSavings ? "is-savings" : "is-checking"}" data-player-banking-balance="${escapeHtml(`${balance.accountType}:${balance.currencyCode}`)}">
     <div>${icon(isSavings ? "banking" : "wallet")}<span><small>${escapeHtml(accountLabel)} ACCOUNT</small><strong>${escapeHtml(balance.currencyCode)}</strong></span></div>
-    <h3>${escapeHtml(formatBankingCurrency(balance.postedAmount, balance.currencyCode))}</h3>
     <dl class="player-terminal-bank-balance-breakdown">
+      <div class="player-terminal-bank-available"><dt>Available</dt><dd>${escapeHtml(formatBankingCurrency(balance.availableAmount, balance.currencyCode))}</dd></div>
       <div><dt>Posted</dt><dd>${escapeHtml(formatBankingCurrency(balance.postedAmount, balance.currencyCode))}</dd></div>
       <div><dt>Held</dt><dd>${escapeHtml(formatBankingCurrency(balance.heldAmount, balance.currencyCode))}</dd></div>
-      <div><dt>Available</dt><dd>${escapeHtml(formatBankingCurrency(balance.availableAmount, balance.currencyCode))}</dd></div>
     </dl>
     ${balance.accountKey ? `<p class="player-terminal-bank-account-key"><span>Account</span> <code title="${escapeHtml(balance.accountKey)}">${escapeHtml(shortPublicKey(balance.accountKey))}</code></p>` : ""}
     <p>${detail}</p>
@@ -120,8 +119,8 @@ function renderBalanceCard(balance, bank) {
 function renderFixing(fixing) {
   if (!fixing) {
     return renderEmptyState({
-      title: "Reference fixing unavailable",
-      detail: "A quote cannot be created until Banking receives a canonical daily fixing.",
+      title: "Reference rate unavailable",
+      detail: "You can get a quote once today’s reference rate is published.",
       iconName: "arrowSwap",
     });
   }
@@ -147,7 +146,7 @@ function renderTargetOptions(currencies, sourceCurrencyCode) {
 function renderQuote(quote, capabilities) {
   if (!quote) {
     return `<section class="player-terminal-fx-quote-empty" data-player-banking-fx-quote aria-live="polite">
-      <small>IMMUTABLE QUOTE</small>
+      <small>EXCHANGE QUOTE</small>
       <strong>No active quote</strong>
       <p>Choose a source account, target currency, amount, and settlement product to review exact terms before committing.</p>
     </section>`;
@@ -155,7 +154,7 @@ function renderQuote(quote, capabilities) {
   const endpointKey = quote.product === "instant" ? "bankingFxInstant" : "bankingFxStandard";
   const actionEnabled = isEndpointEnabled(capabilities, endpointKey);
   return `<section class="player-terminal-fx-quote" data-player-banking-fx-quote aria-live="polite">
-    <header><div><small>IMMUTABLE QUOTE</small><strong>${escapeHtml(quote.sourceCurrencyCode)} → ${escapeHtml(quote.targetCurrencyCode)}</strong></div>${renderStatusPill(quote.product === "instant" ? "INSTANT" : "STANDARD", quote.product === "instant" ? "amber" : "cyan")}</header>
+    <header><div><small>EXCHANGE QUOTE</small><strong>${escapeHtml(quote.sourceCurrencyCode)} → ${escapeHtml(quote.targetCurrencyCode)}</strong></div>${renderStatusPill(quote.product === "instant" ? "INSTANT" : "STANDARD", quote.product === "instant" ? "amber" : "cyan")}</header>
     <dl>
       <div><dt>Source debit</dt><dd>${escapeHtml(formatFxCurrency(quote.sourceAmount, quote.sourceCurrencyCode, quote.sourceMinorUnit))}</dd></div>
       <div><dt>Reference rate</dt><dd>${escapeHtml(displayRate(quote.referenceRate))}</dd></div>
@@ -311,18 +310,18 @@ export function renderBankingPage(data) {
 
   return `<section class="player-terminal-page player-terminal-banking-page" data-page="banking">
     <header class="player-terminal-page-heading">
-      <div><small>PLAYER LEDGER & BANKING</small><h2>Banking</h2><p>Review authoritative posted, held, and available balances; exchange currencies against the daily reference fixing; and inspect posted ledger activity.</p></div>
+      <div><h2>Banking</h2><p>See what’s in your accounts, what’s on hold, and what you can spend.</p></div>
       <div class="player-terminal-heading-actions">${bank.stale ? renderStatusPill("STALE DATA", "amber") : ""}${creditConfigured ? renderStatusPill(`CREDIT ${bank.creditScore}`, "green") : renderStatusPill("CREDIT NOT CONFIGURED", "amber")}</div>
     </header>
     <div class="player-terminal-bank-accounts" aria-label="Current balances">
       ${balances.map((balance) => renderBalanceCard(balance, bank)).join("")}
-      ${hasSavingsBalance ? "" : `<article class="player-terminal-bank-card is-savings"><div>${icon("banking")}<span><small>SAVINGS ACCOUNT</small><strong>NOT CONFIGURED</strong></span></div><h3>Not configured</h3><p>The current backend has not provisioned a savings account for this player.</p></article>`}
+      ${hasSavingsBalance ? "" : `<article class="player-terminal-bank-card is-savings"><div>${icon("banking")}<span><small>SAVINGS ACCOUNT</small><strong>NOT CONFIGURED</strong></span></div><h3>Not configured</h3><p>Your savings account hasn’t been set up.</p></article>`}
       <article class="player-terminal-bank-card is-credit"><div>${icon("chart")}<span><small>FINANCIAL PROFILE</small><strong>PLAYER CREDIT</strong></span></div><h3>${creditConfigured ? escapeHtml(bank.creditScore) : "Not configured"}</h3><p>${transferLimitAvailable ? `${escapeHtml(formatCurrency(transferLimit, currencyCode))} transfer limit` : "Credit and transfer limits are not yet available."}</p></article>
     </div>
     ${renderFxPanel(data, fxCheckingBalances.length ? fxCheckingBalances : checkingBalances)}
     <div class="player-terminal-bank-layout">
       <section class="player-terminal-panel player-terminal-transfer-panel">
-        <header class="player-terminal-panel-header"><div><span>INTERNAL TRANSFER</span><strong>Move funds</strong></div>${renderStatusPill(savingsTransferConfigured ? "CONFIRMATION REQUIRED" : "BACKEND INTEGRATION PENDING", savingsTransferConfigured ? "cyan" : "amber")}</header>
+        <header class="player-terminal-panel-header"><div><span>INTERNAL TRANSFER</span><strong>Move funds</strong></div>${renderStatusPill(savingsTransferConfigured ? "CONFIRMATION REQUIRED" : "TRANSFER UNAVAILABLE", savingsTransferConfigured ? "cyan" : "amber")}</header>
         <details class="player-terminal-disclosure" open><summary><span>${icon("arrowSwap")}</span><div><strong>Transfer between your accounts</strong><small>${savingsConfigured ? "Move funds between checking and savings" : "Savings account support is not configured"}</small></div>${icon("chevronRight")}</summary>
           <form data-player-form="savings-transfer" data-endpoint="savingsTransfer">
             <label>FROM ACCOUNT<select name="fromAccount" ${savingsConfigured ? "" : "disabled"}><option value="checking">Checking · ${escapeHtml(checkingAccountId)}</option><option value="savings">Savings · ${escapeHtml(bank.savings?.accountId || "NOT CONFIGURED")}</option></select></label>
@@ -334,8 +333,8 @@ export function renderBankingPage(data) {
         </details>
       </section>
       <section class="player-terminal-panel player-terminal-external-transfer-panel">
-        <header class="player-terminal-panel-header"><div><span>PLAYER TRANSFER</span><strong>Send funds</strong></div>${renderStatusPill(bankTransferConfigured ? "CONFIRMATION REQUIRED" : "BACKEND INTEGRATION PENDING", bankTransferConfigured ? "cyan" : "amber")}</header>
-        <details class="player-terminal-disclosure" data-player-live-refresh-pause><summary><span>${icon("send")}</span><div><strong>Send money to a player</strong><small>The mutable Player ID will be resolved to the recipient UUID by the backend before funds move</small></div>${icon("chevronRight")}</summary>
+        <header class="player-terminal-panel-header"><div><span>PLAYER TRANSFER</span><strong>Send funds</strong></div>${renderStatusPill(bankTransferConfigured ? "CONFIRMATION REQUIRED" : "TRANSFER UNAVAILABLE", bankTransferConfigured ? "cyan" : "amber")}</header>
+        <details class="player-terminal-disclosure" data-player-live-refresh-pause><summary><span>${icon("send")}</span><div><strong>Send money to a player</strong><small>Use the recipient’s current Player ID.</small></div>${icon("chevronRight")}</summary>
           <form data-player-form="bank-transfer" data-endpoint="bankTransfer">
             <label>RECIPIENT PLAYER ID<input name="recipientPlayerIdentifier" type="text" required maxlength="160" autocomplete="off" autocapitalize="characters" placeholder="Enter the current Player ID" /></label>
             <label>AMOUNT<input name="amount" type="number" min="${transferStep}"${transferMax} step="${transferStep}" inputmode="decimal" required placeholder="0" /></label>

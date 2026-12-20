@@ -271,10 +271,25 @@ async function completeTravel(page, destination, journeyId) {
   evidence.travel.completed = true;
   await reloadWorld(page);
   if (await page.locator('form[data-world-form="travelComplete"]').count()) throw new Error("Completed journey remained active after reload.");
-  const currentLocation = page.locator(".player-world-facts dd").first();
+  const destinationName = await page.waitForFunction((locationId) => {
+    const data = globalThis.Econovaria?.playerTerminal?.getState()?.data;
+    const model = data?.worldRuntime;
+    if (data?.resourceStatus?.worldRuntime?.state !== "ready" ||
+        model?.travel?.state?.currentLocationId !== locationId ||
+        model.travel.activeJourney) return false;
+    const location = model.world?.locations?.find((entry) => entry.publicLocationId === locationId);
+    // The public World projection can omit both names. Match the World view's
+    // title fallback only after the exact, persisted location is in the catalog.
+    if (!location || !/^loc_[a-z0-9_]+$/.test(locationId)) return false;
+    return location.name || location.displayName ||
+      locationId.replace(/[_-]+/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }, destination, { timeout: 30_000 });
+  const expectedName = await destinationName.jsonValue();
+  await destinationName.dispose();
+  const currentLocation = page.locator("#world-travel-title");
   await currentLocation.waitFor({ state: "visible", timeout: 30_000 });
-  if (String(await currentLocation.textContent() || "").trim() !== destination) {
-    throw new Error(`Completed travel did not persist the destination ${destination}.`);
+  if (String(await currentLocation.textContent() || "").trim() !== expectedName) {
+    throw new Error("Completed travel destination did not match the rendered location.");
   }
   evidence.travel.persisted = true;
 }

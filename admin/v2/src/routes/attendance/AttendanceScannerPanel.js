@@ -1,7 +1,7 @@
 import { AdminActionButton } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
-export function scannerPanel({ model, scanner, onScan }) {
+export function scannerPanel({ model, scanner, onScan, onCheckScan }) {
   const input = createElement("input", {
     className: "admin-attendance-route__scanner-input",
     attrs: {
@@ -24,13 +24,22 @@ export function scannerPanel({ model, scanner, onScan }) {
     busy: scanner.status === "submitting",
     busyLabel: "Checking…",
   });
+  const recovery = scanner.status === "unconfirmed" ? AdminActionButton({
+    label: "Check original scan",
+    action: "check-original-scan",
+    onClick: onCheckScan,
+    icon: "refresh",
+  }) : null;
   const status = createElement("div", {
     className: "admin-attendance-route__scanner-status",
     dataset: { scannerStatus: scanner.status },
-    attrs: { id: "adminAttendanceScannerStatus", role: "status", "aria-live": "polite" },
+    attrs: { id: "adminAttendanceScannerStatus", role: "status", "aria-live": "polite", tabindex: recovery ? "-1" : null },
     children: [
       createElement("strong", { text: scanner.message }),
       scanner.detail ? createElement("span", { text: scanner.detail }) : null,
+      recovery ? createElement("span", {
+        text: `Original class date ${scanner.originalDay} · ${scanner.originalZone}. Keep this tab open to check the scan.`,
+      }) : null,
     ],
   });
   const form = createElement("form", {
@@ -55,8 +64,16 @@ export function scannerPanel({ model, scanner, onScan }) {
     }
   });
 
-  if (scanner.accepting && !model.lock.locked) {
-    queueMicrotask(() => input.isConnected && input.focus({ preventScroll: true }));
+  const focusTarget = recovery ? status : scanner.accepting && !model.lock.locked ? input : null;
+  if (focusTarget) {
+    queueMicrotask(() => {
+      if (!focusTarget.isConnected) return;
+      focusTarget.focus({ preventScroll: true });
+      const { top, bottom } = focusTarget.getBoundingClientRect();
+      if (top < 0 || bottom > document.documentElement.clientHeight) {
+        focusTarget.scrollIntoView({ block: "center", inline: "nearest" });
+      }
+    });
   }
 
   return createElement("section", {
@@ -75,6 +92,7 @@ export function scannerPanel({ model, scanner, onScan }) {
       }),
       form,
       status,
+      recovery?.element,
     ],
   });
 }

@@ -3,6 +3,7 @@ import {
   type CampaignExecutionCommand,
   type CampaignExecutionResult,
   type CampaignInstance,
+  assertCampaignEffectAudience,
   CampaignRuntimeError,
   type CampaignPhase,
 } from "../contracts/campaignRuntimeContracts.ts";
@@ -217,6 +218,11 @@ function validateEvent(event: CampaignEventDefinition): void {
       "Campaign prerequisites must be unique.",
       false,
     );
+  }
+  for (const effect of event.effects) {
+    if (effect.kind === "publish_news" || effect.kind === "notify_players") {
+      assertCampaignEffectAudience(effect.kind, effect.audience);
+    }
   }
 }
 

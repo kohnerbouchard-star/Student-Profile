@@ -30,7 +30,7 @@ function syncSelectedOption(form, option) {
   rationale.placeholder = String(option.dataset.storyRationalePrompt || "Explain why you chose this response.").trim();
 }
 
-function renderRoleplayDialog(result) {
+function renderRoleplayDialog(result, { refreshWarning = false } = {}) {
   const characterName = String(result?.characterName || "Your contact").trim() || "Your contact";
   const dialogue = String(result?.dialogue || "Your decision has been recorded. Your contact will remember where you stood.").trim();
   return `<div class="player-terminal-modal-backdrop" data-player-modal-backdrop>
@@ -38,7 +38,8 @@ function renderRoleplayDialog(result) {
       <header class="player-terminal-modal-head"><div><small>STORY CONVERSATION</small><h3 id="storyDecisionReplyTitle">${escapeHtml(characterName)}</h3></div><button class="player-terminal-icon-button" type="button" data-player-story-decision-close aria-label="Close">${icon("close")}</button></header>
       <div class="player-terminal-modal-body">
         <div class="player-terminal-story-roleplay-reply"><span>${icon("messages")}</span><div><small>RESPONSE</small><p>${escapeHtml(dialogue)}</p></div></div>
-        <p class="player-terminal-story-roleplay-note">Your selected option is the authoritative Story decision. This conversation response adds character context only and cannot change money, inventory, markets, contracts, residency, trust, or other game state.</p>
+        <p class="player-terminal-story-roleplay-note">Your choice is saved. This reply adds context to the conversation.</p>
+        ${refreshWarning ? '<p role="status">Reload Contracts to see your latest submission.</p>' : ""}
       </div>
       <footer class="player-terminal-modal-footer"><button class="player-terminal-primary-button" type="button" data-player-story-decision-close>Continue</button></footer>
     </section>
@@ -47,7 +48,7 @@ function renderRoleplayDialog(result) {
 
 export function installStoryDecisionFlow({ mount, terminal, config }) {
   if (!(mount instanceof HTMLElement)) return { destroy() {} };
-  if (!terminal || typeof terminal.refresh !== "function") {
+  if (!terminal || typeof terminal.refreshResources !== "function") {
     throw new TypeError("The Story decision flow requires an active player terminal.");
   }
 
@@ -66,15 +67,17 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
   function closeRoleplay({ restoreFocus = true } = {}) {
     roleplayModalElement(mount)?.remove();
     restoreApplication();
-    if (restoreFocus) opener?.focus?.({ preventScroll: true });
+    const focusTarget = opener?.isConnected ? opener
+      : mount.querySelector('[data-player-contract-tab][aria-pressed="true"]');
+    if (restoreFocus) focusTarget?.focus({ preventScroll: true });
     opener = null;
   }
 
-  function showRoleplay(result) {
+  function showRoleplay(result, options) {
     if (destroyed) return;
     roleplayModalElement(mount)?.remove();
     const template = document.createElement("template");
-    template.innerHTML = renderRoleplayDialog(result).trim();
+    template.innerHTML = renderRoleplayDialog(result, options).trim();
     const modal = template.content.firstElementChild;
     if (!modal) return;
     mount.append(modal);
@@ -120,16 +123,12 @@ export function installStoryDecisionFlow({ mount, terminal, config }) {
       restoreButton("Decision committed");
       let refreshWarning = false;
       try {
-        await terminal.refresh();
+        const refreshed = await terminal.refreshResources(operation.invalidatedResources);
+        refreshWarning = !refreshed?.data?.contracts || Boolean(refreshed.errors?.contracts);
       } catch {
         refreshWarning = true;
       }
-      showRoleplay(operation.result?.storyRoleplay || {
-        characterName: "Your contact",
-        dialogue: refreshWarning
-          ? "Your decision was recorded, but the current Contract view could not refresh. Refresh the terminal before making another Story decision."
-          : "Your decision has been recorded. I will remember where you stood when we see what follows."
-      });
+      showRoleplay(operation.result?.storyRoleplay, { refreshWarning });
     } catch (error) {
       restoreButton();
       const currentForm = mount.querySelector(`.player-terminal-story-decision[data-contract-id="${CSS.escape(contractId)}"]`) || form;

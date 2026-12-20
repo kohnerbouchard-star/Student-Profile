@@ -38,21 +38,25 @@ async function expectCurrentSection(page, group, section, route) {
   const context = content.getByRole("navigation", { name: `${group} sections` });
   await expect(context).toBeVisible();
   await expect(context.getByRole("button", { name: section, exact: true })).toHaveAttribute("aria-current", "page");
+  await expectRouteSettled(page, route, `[data-page="${route}"]`);
+}
+
+async function expectRouteSettled(page, route, selector) {
   // The hash and the next context nav can appear before the route read and
   // queued focus frame finish. Start the next interaction only after both.
-  await expect.poll(() => page.evaluate(async (expectedRoute) => {
+  await expect.poll(() => page.evaluate(async ({ expectedRoute, selector }) => {
     function currentMain() {
       const state = globalThis.Econovaria?.playerTerminal?.getState();
       if (state?.status !== "ready" || state.route !== expectedRoute || state.routeLoading[expectedRoute] !== false) return null;
       const main = document.getElementById("player-main-content");
-      return main?.querySelector(`[data-page="${expectedRoute}"]`) ? main : null;
+      return main?.querySelector(selector) ? main : null;
     }
     const main = currentMain();
     if (!main) return false;
     await new Promise(requestAnimationFrame);
     await new Promise(requestAnimationFrame);
     return main === currentMain();
-  }, route), { message: `Wait for the installed ${section} route and shell paint` }).toBe(true);
+  }, { expectedRoute: route, selector }), { message: `Wait for the installed ${route} route and shell paint` }).toBe(true);
 }
 
 for (const width of [860, 861]) {
@@ -95,3 +99,174 @@ for (const width of [860, 861]) {
     await expectCurrentSection(page, "Finance", "Market", "market");
   });
 }
+
+test("Player More keeps keyboard focus through dismissal and desktop reflow", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 340 });
+  await page.addInitScript(() => {
+    globalThis.ECONOVARIA_PLAYER_TERMINAL_CONFIG = {
+      usePreviewData: true,
+      preserveProductSurface: true,
+    };
+  });
+  await page.goto("/?preview=1#market");
+  await expectCurrentSection(page, "Finance", "Market", "market");
+  const more = page.getByRole("button", { name: "Open more sections", exact: true });
+  const dialog = page.getByRole("dialog", { name: "More player sections" });
+  const gameCode = dialog.getByRole("button", { name: /^Game code/ });
+  const close = dialog.getByRole("button", { name: "Close menu", exact: true });
+  await activateByKeyboard(page, more);
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(gameCode).toBeFocused();
+  expect(await close.evaluate((node) => {
+    const rect = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+  await page.keyboard.press("Tab");
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(more).toBeFocused();
+
+  await activateByKeyboard(page, more);
+  await expect(close).toBeFocused();
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("main")).toBeFocused();
+  await expectCurrentSection(page, "Finance", "Market", "market");
+  await page.setViewportSize({ width: 320, height: 340 });
+  await activateByKeyboard(page, more);
+  await expect(close).toBeFocused();
+  const account = dialog.getByRole("button", { name: /^Account/ });
+  await activateByKeyboard(page, account);
+  await expect(dialog).toBeHidden();
+  await expectCurrentSection(page, "Profile", "Account", "profile");
+});
+
+
+const routes = {
+  dashboard: '[data-page="dashboard"]',
+  world: ".player-world-page",
+  news: '[data-page="news"]',
+  market: '[data-page="market"]',
+  portfolio: '[data-page="portfolio"]',
+  business: '[data-page="business"]',
+  contracts: '[data-page="contracts"]',
+  store: '[data-page="store"]',
+  marketplace: ".player-terminal-marketplace-page",
+  inventory: '[data-page="inventory"]',
+  crafting: ".player-terminal-crafting-page",
+  banking: '[data-page="banking"]',
+  loans: ".player-terminal-loans-page",
+  messages: ".player-terminal-messages-page",
+  progression: ".player-terminal-progression-page",
+  profile: '[data-page="profile"]',
+};
+
+test("every Player section is directly reachable from More with keyboard and return preserves the route", async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name.includes("mobile");
+  await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 768, height: 1024 });
+  await page.goto("/?preview=1#dashboard");
+  await expect(page.locator(routes.dashboard)).toBeVisible();
+  const more = page.getByRole("button", { name: "Open more sections", exact: true });
+  const dialog = page.getByRole("dialog", { name: "More player sections" });
+  const selectors = Object.entries(routes);
+  await more.press("Enter");
+  const menu = dialog.locator("button[data-route]");
+  expect((await menu.evaluateAll((buttons) => buttons.map((button) => button.dataset.route))).sort())
+    .toEqual(Object.keys(routes).sort());
+  await expect(dialog.locator('[aria-current="page"]')).toHaveAttribute("data-route", "dashboard");
+  await page.screenshot({ path: testInfo.outputPath("player-sections.png"), scale: "css" });
+  await page.keyboard.press("Escape");
+
+  for (const [route, selector] of selectors) {
+    await more.press("Enter");
+    const destination = dialog.locator(`[data-route="${route}"]`);
+    await expect(destination).toBeEnabled();
+    await destination.press("Enter");
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(new RegExp(`#${route}$`));
+    await expect(page.locator(selector)).toBeVisible();
+    await expect(page.locator(".player-terminal-route-error")).toHaveCount(0);
+    await expectRouteSettled(page, route, selector);
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/#progression$/);
+  await expect(page.locator(routes.progression)).toBeVisible();
+  await page.reload();
+  await expect(page.locator(routes.progression)).toBeVisible();
+  await more.press("Enter");
+  await expect(dialog.locator('[aria-current="page"]')).toHaveAttribute("data-route", "progression");
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+});
+
+test("Mobile primary navigation keeps complete labels and visible actions at enlarged text", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/?preview=1#market");
+  await expectCurrentSection(page, "Finance", "Market", "market");
+  const navigation = page.getByRole("navigation", { name: "Mobile primary navigation" });
+  const buttons = navigation.getByRole("button");
+  await expect(buttons).toHaveCount(5);
+
+  for (const [width, height] of [[320, 568], [390, 844], [768, 1024]]) {
+    await page.setViewportSize({ width, height });
+    for (const scale of [100, 200]) {
+      await page.evaluate((scale) => { document.documentElement.style.fontSize = `${scale}%`; }, scale);
+      const geometry = await navigation.evaluate((nav) => {
+        const navRect = nav.getBoundingClientRect();
+        const labels = [...nav.querySelectorAll("button")].map((button) => {
+          const buttonRect = button.getBoundingClientRect();
+          const label = button.querySelector("strong");
+          const range = new Range();
+          range.selectNodeContents(label);
+          const lines = [...range.getClientRects()];
+          const hit = document.elementFromPoint(buttonRect.x + buttonRect.width / 2, buttonRect.y + buttonRect.height / 2);
+          return {
+            text: label.textContent,
+            complete: lines.length === 1 && lines.every(rect => rect.left >= buttonRect.left - 1
+              && rect.right <= buttonRect.right + 1 && rect.top >= buttonRect.top - 1 && rect.bottom <= buttonRect.bottom + 1),
+            reachable: button.contains(hit) && buttonRect.width >= 44 && buttonRect.height >= 44,
+          };
+        });
+        const main = document.getElementById("player-main-content");
+        return {
+          labels,
+          bottom: navRect.bottom,
+          reserve: parseFloat(getComputedStyle(main).paddingBottom),
+          height: navRect.height,
+          documentWidth: document.documentElement.scrollWidth,
+        };
+      });
+      const sample = `${width}px at ${scale}% text`;
+      expect(geometry.labels, sample).toEqual(["Home", "Finance", "Work", "Trade", "More"].map(text => ({ text, complete: true, reachable: true })));
+      expect(geometry.bottom, sample).toBeCloseTo(height, 0);
+      expect(geometry.documentWidth, sample).toBeLessThanOrEqual(width + 1);
+      expect(geometry.height, sample).toBeLessThanOrEqual(geometry.reserve + 1);
+      if (width === 320 && scale === 200) {
+        await navigation.screenshot({ path: testInfo.outputPath("mobile-primary-enlarged.png"), scale: "css", animations: "disabled" });
+      }
+    }
+  }
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  const finance = navigation.getByRole("button", { name: "Finance", exact: true });
+  const work = navigation.getByRole("button", { name: "Work", exact: true });
+  const trade = navigation.getByRole("button", { name: "Trade", exact: true });
+  const more = navigation.getByRole("button", { name: "Open more sections", exact: true });
+  await finance.focus();
+  await page.keyboard.press("Tab");
+  await expect(work).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(trade).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
+  await activateByKeyboard(page, more);
+  const close = page.getByRole("button", { name: "Close menu", exact: true });
+  await expect(close).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await activateByKeyboard(page, trade);
+  await expectCurrentSection(page, "Trade", "Store", "store");
+  await expect(trade).toHaveAttribute("aria-current", "page");
+});

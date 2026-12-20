@@ -8,7 +8,8 @@ const fulfilled = (data) => ({ status: "fulfilled", value: { data } });
 test("World read model keeps its controller export and normalizes empty and failed panels", () => {
   assert.equal(normalize, legacyExport);
   const model = normalize({ panels: { geography: fulfilled(null), travel: { status: "rejected", reason: new Error("private detail") } } });
-  assert.equal(model.isEmpty, true);
+  assert.equal(model.isEmpty, false);
+  assert.equal(normalize({ panels: { geography: fulfilled(null), travel: fulfilled({ journeys: [] }) } }).isEmpty, true);
   assert.equal(model.runtime, null);
   assert.equal(model.panels.geography.status, "ready");
   assert.equal(model.panels.travel.status, "failed");

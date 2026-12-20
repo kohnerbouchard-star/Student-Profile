@@ -11,7 +11,7 @@ const files = {
   scope: "docs/roadmaps/business-phase10-offer-aware-quote-scope-v1.md",
   simulation: "scripts/business-phase10-offer-aware-quote-simulation.mjs",
   types: "scripts/business-phase10-offer-aware-quote-types.mjs",
-  workflow: ".github/workflows/business-store-offer-aware-quotes-v2.yml",
+  workflow: "config/ci/suites/business-store-offer-aware-quotes-v2.yml",
 };
 const text = {};
 for (const [name, file] of Object.entries(files)) {

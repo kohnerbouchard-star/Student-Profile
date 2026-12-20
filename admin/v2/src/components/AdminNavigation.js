@@ -56,6 +56,7 @@ export function AdminNavigation({
   gameCode,
   status = "Selection required",
   onSelectGame,
+  onFindWorkspace,
   onNavigate,
 } = {}) {
   const root = createElement("nav", {
@@ -76,6 +77,15 @@ export function AdminNavigation({
   );
   const scroller = createElement("div", { className: "admin-navigation__scroller" });
   const groupContainer = createElement("div", { className: "admin-navigation__groups" });
+  if (onFindWorkspace) {
+    const finder = createElement("button", {
+      className: "admin-navigation__finder admin-button admin-button--quiet",
+      attrs: { type: "button", "aria-label": "Find a workspace", "aria-haspopup": "dialog", title: "Find a workspace" },
+      children: [AdminIcon({ name: "search", size: 18 }), createElement("span", { text: "Find a workspace" })],
+    });
+    finder.addEventListener("click", (event) => onFindWorkspace(event.currentTarget));
+    scroller.append(finder);
+  }
   scroller.append(groupContainer);
   const footer = createElement("div", { className: "admin-navigation__footer" });
   const gameContext = createElement(onSelectGame ? "button" : "div", {

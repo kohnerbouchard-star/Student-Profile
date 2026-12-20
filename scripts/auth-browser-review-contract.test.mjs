@@ -9,6 +9,16 @@ const passwordResetProxy = require("../api/password-reset.js");
 const TOKEN_HASH = "abcdefghijklmnopqrstuvwxyzABCDEFG_1234567890";
 const STAGING_REF = "eecvbssdvarfcykcfrny";
 const PRODUCTION_REF = "cgiukdjwicykrmtkhudh";
+const CLEAN_REF = "hyagywlfurjjscsfxhkr";
+const CLEAN_HOST = "econovaria-staging-clean-abc123def-econovaria.vercel.app";
+const CLEAN_API = `https://${CLEAN_REF}.supabase.co`;
+const CLEAN_RUNTIME = {
+  VERCEL_URL: CLEAN_HOST,
+  ECONOVARIA_ENVIRONMENT: "staging",
+  ECONOVARIA_PROJECT_REF: CLEAN_REF,
+  ECONOVARIA_SUPABASE_URL: CLEAN_API,
+  ECONOVARIA_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_review_fixture",
+};
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_URL = process.env.ECONOVARIA_SUPABASE_URL;
 const ORIGINAL_KEY = process.env.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY;
@@ -140,6 +150,141 @@ test("server review resolves staging token only after explicit POST and revokes 
   assert.match(calls[0].url, new RegExp(PRODUCTION_REF));
   assert.match(calls[1].url, new RegExp(STAGING_REF));
   assert.match(calls[2].url, /logout/u);
+});
+
+async function cleanReview({ env = {}, headers = {}, body = {}, method = "POST", verifyStatus = 200, logoutStatus = 204 } = {}) {
+  const runtime = { ...CLEAN_RUNTIME, ...env };
+  const saved = Object.keys(runtime).map(name => [name, process.env[name]]);
+  const previousFetch = globalThis.fetch;
+  const calls = [];
+  const response = mockResponse();
+  try {
+    for (const [name, value] of Object.entries(runtime)) restoreEnv(name, value);
+    globalThis.fetch = async (url, options) => {
+      calls.push({ url, options });
+      if (url === `${CLEAN_API}/auth/v1/verify`) {
+        if (verifyStatus === null) throw new Error("provider offline");
+        return Response.json({ access_token: "header12345.payload12345.signature12345" }, { status: verifyStatus });
+      }
+      if (url === `${CLEAN_API}/auth/v1/logout?scope=local`) {
+        if (!logoutStatus) throw new Error("simulated cleanup failure");
+        return new Response(null, { status: logoutStatus });
+      }
+      throw new Error("unexpected authentication target");
+    };
+    await passwordResetProxy({
+      method,
+      url: "/api/password-reset?operation=verify-auth",
+      headers: { host: CLEAN_HOST, origin: `https://${CLEAN_HOST}`, "content-type": "application/json", ...headers },
+      body: { tokenHash: TOKEN_HASH, type: "signup", projectRef: CLEAN_REF, ...body },
+    }, response);
+    return { response, calls };
+  } finally {
+    globalThis.fetch = previousFetch;
+    for (const [name, value] of saved) restoreEnv(name, value);
+  }
+}
+
+test("clean staging confirms only the selected project and revokes the temporary session", async () => {
+  for (const type of ["signup", "magiclink"]) {
+    const { response, calls } = await cleanReview({
+      body: { type }, headers: { "x-forwarded-host": CLEAN_HOST },
+      env: { ECONOVARIA_SUPABASE_URL: CLEAN_API + "/" },
+    });
+    assert.equal(response.statusCode, 200);
+    assert.deepEqual(JSON.parse(response.text()), { ok: true, verified: true, projectRef: CLEAN_REF, type });
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    assert.deepEqual(calls.map(call => call.url), [`${CLEAN_API}/auth/v1/verify`, `${CLEAN_API}/auth/v1/logout?scope=local`]);
+    for (const { options } of calls) {
+      assert.equal(options.method, "POST");
+      assert.equal(options.headers.apikey, CLEAN_RUNTIME.ECONOVARIA_SUPABASE_PUBLISHABLE_KEY);
+      assert.equal(options.redirect, "error");
+      assert.equal(options.cache, "no-store");
+    }
+    assert.deepEqual(JSON.parse(calls[0].options.body), { type, token_hash: TOKEN_HASH });
+    assert.equal(calls[1].options.headers.Authorization, "Bearer header12345.payload12345.signature12345");
+  }
+});
+
+test("clean review rejects scanner requests, recovery, omitted or foreign targets and invalid fields before verification", async () => {
+  for (const method of ["GET", "HEAD", "OPTIONS"]) {
+    const { response, calls } = await cleanReview({ method });
+    assert.equal(response.statusCode, method === "OPTIONS" ? 204 : 405);
+    assert.equal(calls.length, 0);
+  }
+  for (const body of [
+    ...[undefined, "", null, [CLEAN_REF], PRODUCTION_REF, STAGING_REF].map(projectRef => ({ projectRef })),
+    { type: "recovery" }, { type: ["signup"] }, { tokenHash: [TOKEN_HASH] }, { tokenHash: "invalid" }, { redirect: "/" },
+  ]) {
+    const { response, calls } = await cleanReview({ body });
+    assert.equal(response.statusCode, 400);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test("clean review fails closed for inconsistent deployment, URL, publishable key or browser origin", async () => {
+  for (const env of [
+    { ECONOVARIA_ENVIRONMENT: "production" }, { ECONOVARIA_ENVIRONMENT: undefined },
+    { ECONOVARIA_PROJECT_REF: PRODUCTION_REF }, { ECONOVARIA_PROJECT_REF: undefined },
+    { ECONOVARIA_SUPABASE_URL: undefined }, { ECONOVARIA_SUPABASE_URL: `https://${STAGING_REF}.supabase.co` },
+    { ECONOVARIA_SUPABASE_URL: `https://${PRODUCTION_REF}.supabase.co` },
+    { ECONOVARIA_SUPABASE_URL: CLEAN_API + ".invalid" }, { ECONOVARIA_SUPABASE_URL: CLEAN_API + "/auth" },
+    { ECONOVARIA_SUPABASE_PUBLISHABLE_KEY: undefined }, { ECONOVARIA_SUPABASE_PUBLISHABLE_KEY: "non-publishable" },
+    { VERCEL_URL: undefined }, { VERCEL_URL: "" },
+    { VERCEL_URL: CLEAN_HOST.replace("abc123def", "def456abc") },
+  ]) {
+    const { response, calls } = await cleanReview({ env });
+    assert.equal(response.statusCode, 503);
+    assert.equal(calls.length, 0);
+  }
+  for (const host of ["www.econovaria.com", "econovaria-staging-clean.vercel.app", CLEAN_HOST + ".invalid", CLEAN_HOST + ":443"]) {
+    const { response, calls } = await cleanReview({ headers: { host, origin: `https://${host}` }, env: { VERCEL_URL: host } });
+    assert.ok(response.statusCode >= 400);
+    assert.equal(calls.length, 0);
+  }
+  for (const headers of [{ origin: "" }, { origin: `http://${CLEAN_HOST}` },
+    { host: "www.econovaria.com", "x-forwarded-host": CLEAN_HOST },
+    { "x-forwarded-host": "www.econovaria.com", origin: "https://www.econovaria.com" }]) {
+    const { response, calls } = await cleanReview({ headers });
+    assert.ok(response.statusCode >= 400);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test("a clean project reference cannot be presented on production or legacy staging", async () => {
+  for (const projectRef of [PRODUCTION_REF, STAGING_REF]) {
+    const host = "www.econovaria.com";
+    const { response, calls } = await cleanReview({
+      env: { VERCEL_URL: host, ECONOVARIA_ENVIRONMENT: projectRef === PRODUCTION_REF ? "production" : "staging",
+        ECONOVARIA_PROJECT_REF: projectRef, ECONOVARIA_SUPABASE_URL: `https://${projectRef}.supabase.co` },
+      headers: { host, origin: `https://${host}` },
+    });
+    assert.equal(response.statusCode, 400);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test("a temporary clean staging provider failure does not mislabel a link as expired", async () => {
+  for (const verifyStatus of [429, 503, null]) {
+    const { response, calls } = await cleanReview({ verifyStatus });
+    assert.equal(response.statusCode, 503);
+    assert.equal(JSON.parse(response.text()).error.retryable, true);
+    assert.doesNotMatch(response.text(), /expired|token_hash|access_token|header12345/u);
+    assert.deepEqual(calls.map(call => call.url), [`${CLEAN_API}/auth/v1/verify`]);
+  }
+});
+
+test("invalid clean tokens never fall through and unconfirmed temporary-session cleanup never returns success", async () => {
+  const denied = await cleanReview({ verifyStatus: 400 });
+  assert.equal(denied.response.statusCode, 400);
+  assert.deepEqual(denied.calls.map(call => call.url), [`${CLEAN_API}/auth/v1/verify`]);
+  for (const logoutStatus of [401, 403, 500, null]) {
+    const { response, calls } = await cleanReview({ logoutStatus });
+    assert.equal(calls.length, 2);
+    assert.equal(response.statusCode, 503);
+    assert.equal(JSON.parse(response.text()).error.code, "auth_review_cleanup_pending");
+    assert.doesNotMatch(response.text(), /accessToken|header12345|token_hash/u);
+  }
 });
 
 test("review page is served by the application rather than Supabase Edge HTML", () => {

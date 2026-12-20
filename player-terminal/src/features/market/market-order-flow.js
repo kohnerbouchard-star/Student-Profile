@@ -1,3 +1,4 @@
+import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
@@ -8,7 +9,7 @@ import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
-import { formatBankingCurrency } from "../banking/fx-decimal-display.js";
+import { formatMoneyToTwoDecimals } from "../banking/fx-decimal-display.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
@@ -28,20 +29,6 @@ const TRADE_REFUSAL_MESSAGES = new Map([
 function safeMessage(error, fallback) {
   if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
   return String(error?.message || fallback || "We couldn’t prepare this order.");
-}
-
-function dispatchInvalidSession(error, config, runtime = globalThis) {
-  if (Number(error?.status) !== 401) return false;
-  const detail = Object.freeze({
-    reason: "invalid_player_session",
-    terminal: "player",
-    status: 401,
-    code: String(error?.code || "SESSION_INVALID"),
-    requestId: String(error?.requestId || ""),
-  });
-  try { config.onSessionInvalid?.(detail); } catch {}
-  runtime.dispatchEvent?.(new runtime.CustomEvent(String(config.sessionInvalidEvent || "econovaria:player-session-invalid"), { detail }));
-  return true;
 }
 
 function orderModalElement(mount) {
@@ -148,9 +135,9 @@ function updateBuySummary(state, form, config) {
   const allocations = readBuyAllocations(form);
   const funded = roundStock(allocations.reduce((sum, row) => sum + (Number.isFinite(row.targetAmount) ? row.targetAmount : 0), 0));
   const remaining = roundStock(Math.max(estimate - funded, 0));
-  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
-  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(funded, code)));
-  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatBankingCurrency(remaining, code)));
+  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
+  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(funded, code)));
+  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(remaining, code)));
   const submit = form.querySelector('button[type="submit"]');
   const fundingValid = allocations.length >= 1 && allocations.length <= 3
     && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
@@ -166,11 +153,21 @@ function updateSellSummary(state, form) {
   const code = listingCurrencyForAsset(state, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
   const estimate = roundStock(quantity * Number(asset.price || 0));
-  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatBankingCurrency(estimate, code)));
+  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
+}
+
+function updateAccountBalances(form) {
+  for (const balance of form.querySelectorAll("[data-player-market-account-value]")) {
+    const select = balance.previousElementSibling;
+    const text = select?.value ? `Available: ${select.selectedOptions[0]?.text || ""}` : "";
+    if (balance.textContent !== text) balance.textContent = text;
+    balance.hidden = !text;
+  }
 }
 
 export function updateMarketOrderEstimates(page, state, config) {
   for (const form of page.querySelectorAll("[data-player-market-order-form]")) {
+    updateAccountBalances(form);
     const submit = form.querySelector('button[type="submit"]');
     const asset = assetForForm(state, form);
     if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
@@ -253,16 +250,23 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     return false;
   }
 
+  function showInvalidField(form, field) {
+    const fractionalShares = field.name === "quantity" && field.step === "1"
+      && Number.isFinite(field.valueAsNumber) && !Number.isInteger(field.valueAsNumber);
+    const message = fractionalShares ? "Enter a quantity in whole shares." : field.validationMessage;
+    showFormError(form, message || "Check this field before reviewing the order.", field);
+    const label = field.closest?.("label");
+    const error = form.querySelector("[data-player-form-error]");
+    if (label && error) label.after(error);
+  }
+
   function validateControls(form) {
     const field = firstInvalidPlayerField(form);
     if (!field) {
       clearFormError(form);
       return true;
     }
-    const fractionalShares = field.name === "quantity" && field.step === "1"
-      && Number.isFinite(field.valueAsNumber) && !Number.isInteger(field.valueAsNumber);
-    const message = fractionalShares ? "Enter a quantity in whole shares." : field.validationMessage;
-    showFormError(form, message || "Check this field before reviewing the order.", field);
+    showInvalidField(form, field);
     field.focus();
     return false;
   }
@@ -417,10 +421,16 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form);
   }
 
+  function handleInvalid(event) {
+    const form = event.target.closest?.("[data-player-market-order-form]");
+    if (form && firstInvalidPlayerField(form) === event.target) showInvalidField(form, event.target);
+  }
+
   function handleInput(event) {
     const form = event.target.closest?.("[data-player-market-order-form]");
     if (!form) return;
     clearFormError(form);
+    updateAccountBalances(form);
     const state = terminal.getState()?.data;
     if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
     else updateSellSummary(state, form);
@@ -479,9 +489,10 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   mount.addEventListener("submit", handleSubmit, true);
+  mount.addEventListener("invalid", handleInvalid, true);
   mount.addEventListener("input", handleInput, true);
   mount.addEventListener("change", handleInput, true);
   mount.addEventListener("click", handleClick, true);
   mount.addEventListener("keydown", handleKeyDown, true);
-  return { destroy() { destroyed = true; receipts.destroy(); closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
+  return { destroy() { destroyed = true; receipts.destroy(); closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("invalid", handleInvalid, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
 }

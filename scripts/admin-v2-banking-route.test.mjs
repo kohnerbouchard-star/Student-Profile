@@ -50,7 +50,7 @@ for (const status of ["initial-loading", "failed", "empty", "ready", "refreshing
     h.BankingRoute({ state: { status, data: bankingModel(), error: { userMessage: "Unavailable", requestId: "safe-request", retryAfterSeconds: 9 } }, onRefresh: () => { calls += 1; } });
     const frame = h.frames[0], content = frame.options.content;
     assert.equal(frame.options.title, "Banking");
-    assert.match(frame.options.description, /reason and confirmation/);
+    assert.match(frame.options.description, /posted balances, account activity, and corrections/);
     assert.equal(content.dataset.adminV2State, status);
     assert.equal(content.attrs["aria-busy"], ["initial-loading", "refreshing"].includes(status));
     assert.equal(h.button("refresh").attrs.disabled, status === "refreshing");
@@ -88,9 +88,9 @@ test("Banking table, metrics, account formatting and public row keys remain inta
   assert.equal(table.options.columns[0].rowHeader, true);
   assert.equal(table.options.rowKey(h.model.players[0]), h.model.players[0].rowKey);
   assert.equal(table.cells[0][0].children[0].textContent, "가상 학생");
-  assert.equal(table.cells[0][3].children[0].children[0].textContent, "1,250.5 LOC");
-  assert.equal(table.cells[0][4].children[0].children[0].textContent, "0 LOC");
-  assert.equal(table.cells[1][3].children[0].children[0].textContent, "−12 ALT");
+  assert.equal(table.cells[0][3].children[0].children[0].textContent, "1,250.50 LOC");
+  assert.equal(table.cells[0][4].children[0].children[0].textContent, "0.00 LOC");
+  assert.equal(table.cells[1][3].children[0].children[0].textContent, "−12.00 ALT");
   assert.match(table.cells[1][4].textContent, /Savings not available/);
 });
 
@@ -119,7 +119,7 @@ test("Banking row actions preserve callback identity, availability and explanato
   assert.equal(rowButton(h, "adjust", 1).attrs.disabled, true);
   assert.match(rowButton(h, "adjust", 1).attrs.title, /only for active players/);
   assert.equal(rowButton(h, "activity", 2).attrs.disabled, true);
-  assert.match(rowButton(h, "adjust", 2).attrs.title, /no public banking reference/);
+  assert.match(rowButton(h, "adjust", 2).attrs.title, /can’t adjust this player’s balance here/);
   assert.match(rowButton(h, "adjust", 3).attrs.title, /no Checking or Savings account/);
 });
 
@@ -139,7 +139,7 @@ for (const status of ["initial-loading", "failed", "empty", "ready", "refreshing
       const table = h.tables[1];
       assert.equal(table.options.caption, "Checking and Savings activity");
       assert.deepEqual(table.options.columns.map((c) => c.key), ["createdAt", "description", "accountType", "amount", "entryType"]);
-      assert.equal(table.cells[0][3].textContent, "−25 LOC"); assert.equal(table.cells[1][3].textContent, "+25 LOC");
+      assert.equal(table.cells[0][3].textContent, "−25.00 LOC"); assert.equal(table.cells[1][3].textContent, "+25.00 LOC");
       assert.equal(table.cells[0][3].dataset.direction, "debit"); assert.equal(table.cells[1][3].dataset.direction, "credit");
     }
     if (status === "stale") { assert.equal(body.children[0].kind, "stale"); await body.children[0].options.retry.onClick(); assert.equal(refreshed, 2); }
@@ -182,8 +182,12 @@ for (const ok of [true, false]) {
     const confirm = h.confirmations[0];
     assert.equal(confirm.options.tone, "danger");
     assert.equal(confirm.options.confirmLabel, "Apply correction");
-    assert.equal(confirm.options.message, "Apply −10.5 LOC to 가상 학생's Checking?");
-    assert.equal(confirm.options.detail, "1,250.5 LOC → 1,240 LOC · Synthetic correction");
+    assert.equal(confirm.options.message, "Apply −10.50 LOC to 가상 학생's Checking?");
+    assert.deepEqual(confirm.options.content.children.map((row) => row.children.map((node) => node.textContent)), [
+      ["Current posted balance", "1,250.50 LOC"],
+      ["Projected posted balance", "1,240.00 LOC"],
+      ["Reason", "Synthetic correction"],
+    ]);
     assert.equal(await confirm.options.onConfirm(), ok);
     assert.deepEqual(calls, [[h.model.players[0], h.model.players[0].accounts[0], { amount: -10.5, reason: "Synthetic correction" }]]);
     await Promise.resolve();
@@ -197,14 +201,14 @@ test("Banking correction rejection stays with shared confirmation and never clos
   await review(h);
   await assert.rejects(h.confirmations[0].options.onConfirm(), (value) => value === error);
   assert.deepEqual(h.dialogs[0].closes, []);
-  assert.match(h.confirmations[0].options.failureMessage, /could not be applied/);
+  assert.match(h.confirmations[0].options.failureMessage, /couldn’t confirm the correction/);
 });
 
 test("Banking cancellation, re-review, replacement and idempotent route destruction retain dialog ownership", async () => {
   let writes = 0; const h = await correction({ onAdjust: () => { writes += 1; } });
   await review(h); await review(h, { amount: "5", account: "1" });
   assert.equal(h.confirmations[0].destroyed, 1);
-  assert.equal(h.confirmations[1].options.message, "Apply +5 LOC to 가상 학생's Savings?");
+  assert.equal(h.confirmations[1].options.message, "Apply +5.00 LOC to 가상 학생's Savings?");
   await h.dialogs[0].options.footer.children[0].dispatch("click"); await Promise.resolve();
   assert.deepEqual(h.dialogs[0].closes, ["cancelled"]); assert.equal(h.confirmations[1].destroyed, 1);
   await rowButton(h, "adjust").dispatch("click");
@@ -222,7 +226,7 @@ test("Banking delayed close cleanup cannot destroy a newer correction dialog", a
 });
 
 test("Banking browser qualification stays exact-head, pinned, read-only and mandatory", () => {
-  const workflow = readFileSync(".github/workflows/admin-v2-banking.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/admin-v2-banking.yml", "utf8");
   assert.match(workflow, /pull_request:/);
   assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \|\| github\.sha \}\}/);
   assert.match(workflow, /persist-credentials: false/);

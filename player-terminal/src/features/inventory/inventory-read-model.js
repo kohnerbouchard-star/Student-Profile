@@ -60,6 +60,23 @@ function inventoryState(item) {
   return "Unavailable";
 }
 
+function reportedQuantity(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function inventoryDetailFlags(item) {
+  const quantities = {};
+  if (!reportedQuantity(item.quantityOwned)) quantities.quantityOwned = true;
+  if (!reportedQuantity(item.quantityReserved)) quantities.quantityReserved = true;
+  const knownValue = Number.isFinite(item.totalOwnedValue) && item.totalOwnedValue >= 0
+    && /^[A-Z0-9_]{3,16}$/u.test(item.currencyCode || "");
+  return {
+    ...(Object.keys(quantities).length ? { detailQuantitiesUnverified: quantities } : {}),
+    ...(!knownValue ? { detailValueUnverified: true } : {}),
+    ...(!text(item.description) ? { detailDescriptionUnavailable: true } : {}),
+  };
+}
+
 export function normalizePlayerInventory(response) {
   const body = object(response);
   const items = list(body.items).map((value) => {
@@ -82,9 +99,8 @@ export function normalizePlayerInventory(response) {
       quantityAvailable,
       // Preserve the display model, but do not let coerced or inferred counts
       // authorize the Marketplace draft control.
-      ...(!(Number.isSafeInteger(item.quantityAvailable) && item.quantityAvailable >= 0)
-        ? { availabilityQuantityUnverified: true }
-        : {}),
+      ...(!reportedQuantity(item.quantityAvailable) ? { availabilityQuantityUnverified: true } : {}),
+      ...inventoryDetailFlags(item),
       unitValue,
       value: totalOwnedValue,
       totalOwnedValue,

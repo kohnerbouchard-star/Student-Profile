@@ -135,7 +135,7 @@ export const WORKFLOWS = ["admin-business-supervision", "multicurrency-store-fun
 
 test("six unchanged source lanes validate manual inputs and consume bound outputs without changing PR concurrency", () => {
   for (const workflow of WORKFLOWS.filter(name => !["banking-fx-clearing-v1", "multicurrency-store-funding-v1"].includes(name))) {
-    const source = readFileSync(`.github/workflows/${workflow}.yml`, "utf8");
+    const source = readFileSync(`config/ci/suites/${workflow}.yml`, "utf8");
     assert.match(source, /workflow_dispatch:\n    inputs:\n      pr_number:[\s\S]+?required: true[\s\S]+?expected_head_sha:[\s\S]+?required: true/u);
     assert.match(source, /id: manual_pr\n        if: github.event_name == 'workflow_dispatch'/u);
     assert.match(source, /run: node scripts\/manual-pr-context.mjs/u);
@@ -160,7 +160,7 @@ test("six unchanged source lanes validate manual inputs and consume bound output
 test("retired Banking, Funding Core, and Store Funding lanes use exact PR context in all seven jobs", () => {
   const counts = { "banking-fx-clearing-v1": 3, "multicurrency-funding-core-v1": 2, "multicurrency-store-funding-v1": 2 };
   for (const [name, count] of Object.entries(counts)) {
-    const source = readFileSync(".github/workflows/" + name + ".yml", "utf8");
+    const source = readFileSync("config/ci/suites/" + name + ".yml", "utf8");
     assert.doesNotMatch(source, /^  push:|feat\//mu);
     assert.match(source, /workflow_dispatch:\n    inputs:\n      pr_number:[\s\S]+?required: true[\s\S]+?expected_head_sha:[\s\S]+?required: true/u);
     assert.match(source, /DIFF_BASE_SHA: \$\{\{ github.event.pull_request.base.sha \|\| steps.manual_pr.outputs.base_sha \}\}/u);

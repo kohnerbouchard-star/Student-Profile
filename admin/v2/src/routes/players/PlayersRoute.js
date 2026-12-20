@@ -13,6 +13,8 @@ import { openRosterCsvReview } from "./RosterCsvReview.js";
 /** Renders the source-owned Players route from the shared Admin v2 six-state contract. */
 export function PlayersRoute({
   state,
+  className,
+  accessDenied = false,
   filters = { query: "", status: "all", presence: "all" },
   onFiltersChange = () => {},
   onRefresh = async () => {},
@@ -76,9 +78,10 @@ export function PlayersRoute({
   }
 
   function addPlayer(opener) {
+    if (destroyed || accessDenied) return;
     openFormDialog({
       title: "Add Player",
-      description: "Create a Player using the current roster identity contract. Player ID/RFID and Access Code are required at creation.",
+      description: "Enter the player’s name, Player ID or RFID card, and Access Code. The roster label is optional.",
       opener,
       createForm: (options) => CreatePlayerForm(options),
       submit: onCreate,
@@ -126,7 +129,6 @@ export function PlayersRoute({
     actions.append(profileButton, credentialButton);
     detailDrawer = AdminDrawer({
       title: player.displayName,
-      description: "Current authoritative roster identity plus supported administrative metadata.",
       content: detailContent(player),
       footer: actions,
       size: "large",
@@ -137,6 +139,9 @@ export function PlayersRoute({
         });
       },
     });
+    detailDrawer.body.setAttribute("tabindex", "0");
+    detailDrawer.body.setAttribute("role", "region");
+    detailDrawer.body.setAttribute("aria-label", "Player details");
     detailDrawer.open(opener);
   }
 
@@ -206,7 +211,7 @@ export function PlayersRoute({
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
         content.prepend(createElement("p", {
           className: "admin-players-route__refreshing",
-          text: "Refreshing the authoritative Player roster…",
+          text: "Refreshing the roster…",
           attrs: { role: "status", "aria-live": "polite" },
         }));
       }
@@ -214,10 +219,10 @@ export function PlayersRoute({
   }
 
   const frame = AdminPageFrame({
-    eyebrow: "Operations",
+    eyebrow: className || "Operations",
     title: "Players",
-    description: "Manage the current game's roster, supported administrative profile settings, and protected Player credentials.",
-    actions,
+    description: "Manage the roster, staff notes, and student sign-in details for this class.",
+    actions: accessDenied ? null : actions,
     content,
   });
   route.append(frame.element);

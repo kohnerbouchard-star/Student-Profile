@@ -43,8 +43,12 @@ export function parseInboxCursor(value: string | null): InboxCursor | null | und
   if (!/^thr_[0-9a-f]{32}$/.test(beforeThreadId)) return undefined;
   const timestamp = Date.parse(beforeUpdatedAt);
   if (!Number.isFinite(timestamp)) return undefined;
+  const milliseconds = new Date(timestamp).toISOString();
+  // The inbox's UTC keyset cursor contains six fractional digits.
+  const canonicalMicros = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(beforeUpdatedAt)
+    && beforeUpdatedAt.slice(0, -4) === milliseconds.slice(0, -1);
   return Object.freeze({
-    beforeUpdatedAt: new Date(timestamp).toISOString(),
+    beforeUpdatedAt: canonicalMicros ? beforeUpdatedAt : milliseconds,
     beforeThreadId,
   });
 }

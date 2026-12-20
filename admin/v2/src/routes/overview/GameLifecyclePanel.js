@@ -1,13 +1,15 @@
 import { AdminDialog, AdminField } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
+import { createElement, createId } from "../../components/dom.js";
 import { GAME_LIFECYCLE_ACTIONS, GAME_LIFECYCLE_LABELS } from "../../api/game-lifecycle-model.js";
+
+const JOIN_CODE_TEXT = { pending: "Join code pending", active: "Join code active", revoked: "Join code turned off" };
 
 export function GameLifecyclePanel({ controller, hasPermission = () => false } = {}) {
   let dialog = null;
-  let gameName = "Selected game";
+  let gameName = "";
   const root = createElement("section", {
     className: "admin-overview-route__panel admin-u-stack",
-    attrs: { "aria-label": "Game lifecycle" },
+    attrs: { "aria-label": "Game status" },
   });
   function button(label, onClick, { disabled = false, danger = false } = {}) {
     const result = createElement("button", {
@@ -24,36 +26,52 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
     dialog = null;
   }
   function review(action, opener) {
-    if (dialog || !root.isConnected) return;
+    if (dialog || !root.isConnected || !gameName) return;
     const intent = controller.prepare(action);
     if (!intent) return;
-    const definition = GAME_LIFECYCLE_ACTIONS[action];
-    const phrase = definition.phrase ? AdminField({ label: `Type ${definition.phrase} to confirm`, autocomplete: "off" }) : null;
-    const error = createElement("p", { attrs: { role: "alert" } });
-    const confirm = button(definition.label, async () => {
-      if (confirm.disabled || (phrase && phrase.control.value.trim().toUpperCase() !== definition.phrase)) return;
+    const { label, message, phrase: requiredPhrase } = GAME_LIFECYCLE_ACTIONS[action];
+    const descriptionId = createId("game-review-consequence");
+    const phrase = requiredPhrase ? AdminField({ label: `Type ${requiredPhrase} to confirm`, autocomplete: "off" }) : null;
+    const pending = createElement("p", { attrs: { role: "status" } });
+    const confirm = button(label, async () => {
+      if (confirm.disabled || (phrase && phrase.control.value.trim().toUpperCase() !== requiredPhrase)) return;
       const currentDialog = dialog;
+      pending.textContent = "Applying change…";
+      pending.tabIndex = 0;
+      pending.focus();
       currentDialog.setBusy(true);
       phrase?.setDisabled(true);
       await controller.apply(intent);
       // Navigation may have destroyed this review while the server completed.
-      if (dialog === currentDialog) closeReview();
+      if (dialog !== currentDialog) return;
+      closeReview();
+      // Publishing the result replaced the original control while the shell was inert.
+      const outcome = root.querySelector('[role="alert"], [role="status"]');
+      if (outcome?.isConnected) {
+        outcome.tabIndex = -1;
+        outcome.focus();
+      }
     }, { danger: Boolean(phrase), disabled: Boolean(phrase) });
     const cancel = button("Cancel", closeReview);
     confirm.dataset.dialogAction = "confirm";
     cancel.dataset.dialogAction = "cancel";
     phrase?.control.addEventListener("input", () => {
-      confirm.disabled = phrase.control.value.trim().toUpperCase() !== definition.phrase;
+      confirm.disabled = phrase.control.value.trim().toUpperCase() !== requiredPhrase;
     });
     dialog = AdminDialog({
-      title: definition.label, description: definition.message, role: "alertdialog", size: "small",
+      title: label, role: "alertdialog", size: "small", className: "admin-overview-review",
       protectUnsavedChanges: false, closeOnBackdrop: false,
-      content: [createElement("p", { text: `Game: ${gameName}` }),
-        createElement("p", { text: `Reviewing lifecycle version ${intent.expectedVersion}.` }), phrase?.element, error],
+      content: [createElement("div", { attrs: { id: descriptionId }, children: [
+        createElement("p", { text: `Game: ${gameName}` }),
+        createElement("p", { text: message }),
+      ] }), phrase?.element, pending],
       footer: createElement("div", { className: "admin-confirm-dialog__actions", children: [cancel, confirm] }),
       initialFocus: cancel,
       onClose() { controller.cancelReview(); const closed = dialog; dialog = null; queueMicrotask(() => closed?.destroy()); },
     });
+    // Keep the consequence in the scrollable body so it cannot displace Cancel.
+    dialog.panel.setAttribute("aria-describedby", descriptionId);
+    dialog.body.tabIndex = 0;
     dialog.open(opener);
   }
   function update() {
@@ -65,35 +83,64 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       createElement("header", { className: "admin-overview-route__panel-head", children: [
         createElement("div", { children: [
           createElement("span", { className: "admin-overview__panel-kicker", text: "Teacher controls" }),
-          createElement("h2", { text: "Game lifecycle" }),
+          createElement("h2", { text: "Game status" }),
         ] }),
-        button("Refresh lifecycle", () => { closeReview(); void controller.load(); }, { disabled: busy }),
+        button("Refresh status", () => { closeReview(); void controller.load(); }, { disabled: busy }),
       ] }),
-      createElement("p", { text: "Pause or close the simulation without deleting game data. State and available actions come from the administrator service." }),
+      createElement("p", { text: "See whether this class is open, paused, or ended." }),
     ];
-    if (busy) content.push(createElement("p", { attrs: { role: "status" }, text: state.status === "saving" ? "Applying lifecycle change…" : "Loading authoritative game state…" }));
+    if (busy) content.push(createElement("p", { attrs: { role: "status" }, text: state.status === "saving" ? "Applying change…" : "Checking game status…" }));
     if (state.lifecycle) {
       const model = state.lifecycle;
-      content.push(createElement("p", { text: `${GAME_LIFECYCLE_LABELS[model.state]} · Mutations ${model.operationalStatus === "active" ? "allowed" : "blocked"} · Join code ${model.joinCodeStatus}` }));
-      content.push(createElement("p", { text: `Active Player sessions: ${model.activePlayerSessions ?? "Unavailable"} · Lifecycle version: ${model.version}` }));
+      const canPlay = model.state === "active" && model.operationalStatus === "active";
+      const status = canPlay ? "Open" : GAME_LIFECYCLE_LABELS[model.state];
+      const access = canPlay ? "Play available" : "Play unavailable";
+      const sessions = model.activePlayerSessions;
+      content.push(createElement("p", { text: `${status} · ${access} · ${JOIN_CODE_TEXT[model.joinCodeStatus]}` }));
+      content.push(createElement("p", { text: sessions === null ? "Active sign-in count unavailable"
+        : `${sessions} active sign-in ${sessions === 1 ? "session" : "sessions"}` }));
     }
     if (state.error) content.push(createElement("p", { attrs: { role: "alert" }, text: state.status === "uncertain"
-      ? "The result could not be confirmed. Retry the same request safely or refresh state before choosing another action."
+      ? "We couldn’t confirm the change. Refresh status before starting another action, or retry the same request."
       : state.error.userMessage }));
     if (state.notice) content.push(createElement("p", { attrs: { role: "status" }, text: state.notice }));
-    const controls = createElement("div", { className: "admin-overview__quick-actions", attrs: { "aria-label": "Lifecycle actions" } });
-    if (hasPermission("game.update")) {
+    const controls = createElement("div", { className: "admin-overview__quick-actions", attrs: { "aria-label": "Game status actions" } });
+    if (!hasPermission("game.update")) {
+      content.push(createElement("p", { text: "You don’t have permission to change the game’s status or sign out Players." }));
+    } else if (!gameName) {
+      content.push(createElement("p", { text: "The class name must load before you can make changes." }));
+    } else {
       const actions = state.status === "uncertain" ? [state.intent.action] : state.lifecycle?.allowedActions || [];
       for (const action of actions) {
         const definition = GAME_LIFECYCLE_ACTIONS[action];
-        const control = button(`${state.status === "uncertain" ? "Retry: " : ""}${definition.label}`, () => review(action, control), { disabled: busy, danger: Boolean(definition.phrase) });
+        const label = state.status === "uncertain" ? "Retry same request" : definition.label;
+        const control = button(label, () => review(action, control), { disabled: busy, danger: Boolean(definition.phrase) });
         controls.append(control);
       }
-    } else content.push(createElement("p", { text: "Your administrator session can view lifecycle state but cannot change it." }));
+    }
     content.push(controls);
+    if (state.lifecycle) content.push(createElement("details", { children: [
+      createElement("summary", { text: "Support details" }),
+      createElement("p", { text: `Class revision ${state.lifecycle.version}` }),
+    ] }));
     root.replaceChildren(...content);
   }
+  function setGameName(name) {
+    const next = String(name || "").trim().slice(0, 160);
+    if (next !== gameName) {
+      if (controller.getState().status !== "saving") closeReview();
+      gameName = next;
+      update();
+      return;
+    }
+    // Overview reparents this same panel on its post-action Dashboard refresh.
+    const focused = root.ownerDocument.activeElement;
+    if (root.contains(focused)) queueMicrotask(() => {
+      const { activeElement, body } = root.ownerDocument;
+      if (root.isConnected && root.contains(focused) && activeElement === body) focused.focus();
+    });
+  }
   update();
-  return { element: root, update, setGameName(name) { gameName = String(name || "Selected game").slice(0, 160); },
+  return { element: root, update, setGameName,
     deactivate: closeReview, destroy() { closeReview(); root.remove(); } };
 }

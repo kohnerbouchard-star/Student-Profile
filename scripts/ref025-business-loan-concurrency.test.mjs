@@ -5,7 +5,18 @@ import { promisify } from 'node:util';
 import { spawn, execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { deadline, exchange, json, closeClient, intendedBlocker, checkedBackendCount, applicationEffects, decodeRow, authorityEffects, eligibilityEffects, incomeAssessment, incomeApplicationEffects, profileEffects, profileApplicationEffects, pauseEffects } from './ref025-business-loan-concurrency.mjs';
+import { assertRef025Job, deadline, exchange, json, closeClient, intendedBlocker, checkedBackendCount, applicationEffects, decodeRow, authorityEffects, eligibilityEffects, incomeAssessment, incomeApplicationEffects, profileEffects, profileApplicationEffects, pauseEffects } from './ref025-business-loan-concurrency.mjs';
+
+test('REF025 binds the domain caller and exact banking database job', () => {
+  const env = { GITHUB_ACTIONS: 'true', GITHUB_WORKFLOW: 'Domain validation', GITHUB_JOB: 'banking-fx-clearing-v1__database-acceptance' };
+  assertRef025Job(env);
+  assert(readFileSync(new URL('../.github/workflows/domain-validation.yml', import.meta.url), 'utf8').includes(`\nname: ${env.GITHUB_WORKFLOW}\n`));
+  assert(readFileSync(new URL('../.github/workflows/database-checks.yml', import.meta.url), 'utf8').includes(`\n  ${env.GITHUB_JOB}:\n`));
+  for (const patch of [{ GITHUB_ACTIONS: 'false' }, { GITHUB_WORKFLOW: 'banking-fx-clearing-v1' },
+    { GITHUB_WORKFLOW: 'Database checks' }, { GITHUB_JOB: 'database-acceptance' }, { GITHUB_JOB: 'database' }]) {
+    assert.throws(() => assertRef025Job({ ...env, ...patch }), /REF025_JOB/);
+  }
+});
 
 // Exercise the same asynchronous process/marker boundary without requiring a database.
 function processSession() {
@@ -57,7 +68,7 @@ test('exact waiter and blocker identities are required', () => {
   }
 });
 test('workflow restores after failures and independently checks restoration', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../config/ci/suites/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
   const section = workflow.slice(workflow.indexOf('      - name: REF025 disposable race phase'), workflow.indexOf('      - name: REF025 separate income phase'));
   assert.equal((section.match(/if: always\(\)/g) || []).length, 2);
   assert(section.indexOf('--attest') < section.indexOf('supabase db reset'));
@@ -199,7 +210,7 @@ test('Child4 retains predecessor required checks and exact eligibility-only path
   for (const flag of ['productionDeploymentAllowed', 'productionMutationAllowed', 'secretValuesAllowed']) assert.equal(current[flag], false);
 });
 test('both actual workflow failure chains restore independently and gate the next phase', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../config/ci/suites/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
   const step = name => workflow.split(`      - name: ${name}\n`)[1].split('      - name: ')[0];
   const condition = name => step(name).match(/^        if: (.+)$/mu)[1];
   const admission = condition('REF025 separate income phase');

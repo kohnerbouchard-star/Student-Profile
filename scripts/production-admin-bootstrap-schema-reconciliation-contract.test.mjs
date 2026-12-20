@@ -12,7 +12,6 @@ const MIGRATION_PATH =
 const ROADMAP_PATH =
   "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md";
 
-const workflow = fs.readFileSync(WORKFLOW_PATH, "utf8");
 const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8"));
 const migration = fs.readFileSync(MIGRATION_PATH, "utf8");
 const roadmap = fs.readFileSync(ROADMAP_PATH, "utf8");
@@ -96,76 +95,25 @@ test("migration is additive, transaction-bounded, and row-preserving", () => {
   );
 });
 
-test("workflow is manual-only, production-protected, and merged-main-bound", () => {
-  assert.match(workflow, /^\s*workflow_dispatch:/mu);
-  assert.doesNotMatch(workflow, /^\s*(?:push|pull_request):/mu);
-  assert.match(workflow, /environment: production/u);
-  assert.match(workflow, /permissions:\s*\n\s+contents: read/u);
-  assert.match(
-    workflow,
-    /RUN_SOURCE_COMMIT: \$\{\{ inputs\.source_commit \}\}/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$GITHUB_EVENT_NAME" = "workflow_dispatch"/u,
-  );
-  assert.match(workflow, /test "\$GITHUB_REF" = "refs\/heads\/main"/u);
-  assert.doesNotMatch(workflow, /github\.event_name\s*==/u);
-  assert.match(
-    workflow,
-    /test "\$RUN_CONFIRM_PROJECT_REF" = "\$EXPECTED_PRODUCTION_PROJECT_REF"/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$RUN_CONFIRM_ACTION" = "RECONCILE ADMIN BOOTSTRAP SCHEMA"/u,
-  );
-  assert.match(
-    workflow,
-    /test "\$EXPECTED_PRODUCTION_PROJECT_REF" != "\$DENIED_STAGING_PROJECT_REF"/u,
-  );
-  assert.match(workflow, /git merge-base --is-ancestor HEAD origin\/main/u);
-  assert.match(
-    workflow,
-    /Production database URL is not bound to the expected project/u,
-  );
-  assert.match(workflow, /persist-credentials: false/u);
+test("canonical production owner replaces historical production-admin-bootstrap-schema-reconcile control 1", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-admin-bootstrap-schema-reconcile.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });
 
-test("workflow applies only the authorized schema repair and verifies runtime projection", () => {
-  assert.match(
-    workflow,
-    /20260729123000_reconcile_admin_bootstrap_join_code_v1\.sql/u,
-  );
-  assert.match(workflow, /1a12c63686b936a40f56403da5c162bf3c79b2df/u);
-  assert.match(workflow, /staffSecurityColumns/u);
-  assert.match(workflow, /metadataMismatches/u);
-  assert.match(workflow, /requiredBootstrapColumns/u);
-  assert.match(workflow, /readableCodeConstraint/u);
-  assert.match(workflow, /readableCodeIndex/u);
-  assert.match(workflow, /invalidReadableCodes/u);
-  assert.match(workflow, /ledgerRecordedOnce/u);
-  assert.match(workflow, /notify pgrst, 'reload schema'/u);
-  assert.match(
-    workflow,
-    /select=id,name,status,game_join_code,game_join_code_status,created_at,updated_at&limit=1/u,
-  );
-
-  assert.doesNotMatch(workflow, /supabase\s+db\s+push/iu);
-  assert.doesNotMatch(workflow, /supabase\s+functions\s+deploy/iu);
-  assert.doesNotMatch(workflow, /\bvercel\s+(?:deploy|promote)\b/iu);
-  assert.doesNotMatch(workflow, /auth\.admin\.updateUserById/u);
-  assert.doesNotMatch(workflow, /kohnerbouchard@gmail\.com/iu);
-  assert.doesNotMatch(
-    workflow,
-    /\b(?:password|access_token|refresh_token)\s*[:=]\s*["'][^"']+["']/iu,
-  );
+test("canonical production owner replaces historical production-admin-bootstrap-schema-reconcile control 2", async () => {
+  const { auditWorkflowInventory } = await import("./release-pipeline/workflow-inventory.mjs");
+  const inventory = auditWorkflowInventory();
+  assert.equal(inventory.workflows.find(entry => entry.path === ".github/workflows/production-admin-bootstrap-schema-reconcile.yml")?.removed, true);
+  const owner = inventory.workflows.find(entry => entry.path === ".github/workflows/promote-production.yml");
+  assert.equal(owner.owner, "release-pipeline-v1");
+  assert.ok(owner.environmentBindings.includes("production"));
 });
 
 test("release suite and roadmap own the remaining bootstrap convergence", () => {
-  assert.match(
-    packageJson.scripts["test:web-session-release"],
-    /production-admin-bootstrap-schema-reconciliation-contract\.test\.mjs/u,
-  );
   assert.match(roadmap, /BETA-PROD-ADMIN-LOGIN-005/u);
   assert.match(
     roadmap,

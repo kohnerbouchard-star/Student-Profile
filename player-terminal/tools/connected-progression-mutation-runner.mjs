@@ -247,6 +247,16 @@ async function assertUnauthorized(key, original, label) {
   if (![401, 403].includes(result.status)) throw new Error(`Unauthenticated ${label} returned ${result.status}.`);
 }
 
+async function verifyUnlockedSkill(page, skillId) {
+  await page.locator('[data-player-progression-tab="Skills"]').click();
+  const record = page.locator(`[data-player-progression-record="${skillId}"]`);
+  await record.locator(".player-terminal-status-pill").filter({ hasText: /^Unlocked$/u })
+    .waitFor({ state: "visible", timeout: 30_000 });
+  if (await record.locator("[data-player-skill-unlock]").count()) {
+    throw new Error("An unlocked Progression skill remained actionable.");
+  }
+}
+
 async function unlockSkill(page, key) {
   await page.locator('[data-player-progression-tab="Skills"]').click();
   const button = page.locator('[data-player-skill-unlock]:not([disabled]):visible').first();
@@ -266,19 +276,11 @@ async function unlockSkill(page, key) {
   const original = await capture(response);
   evidence.skill.unlocked = true;
 
-  await page.locator('[data-player-progression-tab="Skills"]').click();
-  await page.locator(`[data-player-skill-unlock="${skillId}"]`).waitFor({ state: "visible", timeout: 30_000 });
-  const current = page.locator(`[data-player-skill-unlock="${skillId}"]`);
-  if (!(await current.isDisabled()) || !/Unlocked/i.test(await current.innerText())) {
-    throw new Error("Progression skill did not reconcile to the unlocked state.");
-  }
+  await verifyUnlockedSkill(page, skillId);
   await page.reload({ waitUntil: "domcontentloaded", timeout: 120_000 });
   await page.locator(".player-terminal-app-root").waitFor({ state: "visible", timeout: 120_000 });
   await openProgression(page);
-  await page.locator('[data-player-progression-tab="Skills"]').click();
-  if (!(await page.locator(`[data-player-skill-unlock="${skillId}"]`).isDisabled())) {
-    throw new Error("Progression skill unlock did not persist after reload.");
-  }
+  await verifyUnlockedSkill(page, skillId);
   evidence.skill.persisted = true;
 
   const replayed = await replay(page, original);

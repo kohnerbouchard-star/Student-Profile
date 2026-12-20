@@ -58,7 +58,7 @@ function playerActions({ model, onCorrect, onSaveNote, onAdjustReward }) {
         label: `${row.displayName}${row.rosterLabel ? ` · ${row.rosterLabel}` : ""}`,
       })),
     ],
-    hint: "Player selection is required. No roster entry is preselected.",
+    hint: "Choose a player to correct attendance, save a note, or adjust a reward.",
   });
   const correction = AdminField({
     name: "attendance-correction",
@@ -291,11 +291,11 @@ function lockPanel({ model, onSetLocked }) {
   return root;
 }
 
-function resolvedContent({ model, scanner, onScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
+function resolvedContent({ model, scanner, onScan, onCheckScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked }) {
   const lock = lockPanel({ model, onSetLocked });
   const root = createElement("div", {
     className: "admin-attendance-route__resolved",
-    children: [summary(model), scannerPanel({ model, scanner, onScan }), lock],
+    children: [summary(model), scannerPanel({ model, scanner, onScan, onCheckScan }), lock],
   });
   if (model.isEmpty) {
     root.append(AdminEmptyState({
@@ -317,6 +317,7 @@ export function AttendanceRoute({
   scanner,
   onRefresh = async () => {},
   onScan = async () => ({ ok: false }),
+  onCheckScan = async () => ({ ok: false }),
   onCorrect = async () => ({ ok: false }),
   onSaveNote = async () => ({ ok: false }),
   onAdjustReward = async () => ({ ok: false }),
@@ -349,7 +350,7 @@ export function AttendanceRoute({
       retry: state.error?.retryable ? { label: "Retry Attendance", onClick: onRefresh } : null,
     }));
   } else if (state.data) {
-    resolved = resolvedContent({ model: state.data, scanner, onScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
+    resolved = resolvedContent({ model: state.data, scanner, onScan, onCheckScan, onCorrect, onSaveNote, onAdjustReward, onSetLocked });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       route.append(AdminStaleState({
         message: state.error?.userMessage || "Showing the last successful attendance roster. Refresh before making a correction.",

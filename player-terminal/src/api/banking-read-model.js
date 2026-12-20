@@ -2,7 +2,10 @@ import { projectBankingBalanceAmounts } from "./banking-balance-values.js";
 import { list, object, text, number, shortDate } from "./read-model-values.js";
 
 function transactionDescription(entry) {
-  const source = text(entry.sourceAction || entry.sourceDomain, "Ledger entry");
+  const action = text(entry.sourceAction);
+  if (entry.sourceDomain === "attendance" && text(entry.entryType).toLowerCase() === "credit" &&
+      (action === "staff_scan_reward" || action === "player_clock_in_reward")) return "Attendance reward";
+  const source = action || text(entry.sourceDomain, "Ledger entry");
   return source
     .replace(/[_-]+/g, " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase());

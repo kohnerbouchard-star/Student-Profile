@@ -15,6 +15,10 @@ const bankingRoute = fs.readFileSync(
   "admin/v2/src/routes/banking/BankingRoute.js",
   "utf8",
 );
+const bankingController = fs.readFileSync(
+  "admin/v2/src/routes/banking/BankingController.js",
+  "utf8",
+);
 const contractForm = fs.readFileSync(
   "admin/v2/src/routes/contracts/ContractForm.js",
   "utf8",
@@ -53,8 +57,13 @@ test("Attendance reward adjustments cannot select global currency or savings", (
 
 test("Banking balance corrections require review before the ledger mutation", () => {
   assert.match(bankingRoute, /AdminConfirmDialog/);
-  assert.match(bankingRoute, /currentBalance \+ numericAmount/);
-  assert.match(bankingRoute, /onAdjust\(player, selectedAccount/);
+  assert.match(bankingRoute, /reviewedAmount = Math\.round\(numericAmount \* 100\) \/ 100/);
+  assert.match(bankingRoute, /currentBalance \+ reviewedAmount/);
+  assert.match(bankingRoute, /displayAmount\(reviewedAmount, selectedAccount\.currencyCode, \{ signed: true \}\)/);
+  assert.match(bankingRoute, /async onConfirm\(\) \{\s*const result = await onAdjust\(player, selectedAccount, \{ amount: numericAmount, reason: reasonText \}\)/);
+  assert.equal([...bankingRoute.matchAll(/\bonAdjust\(/g)].length, 1);
+  assert.match(bankingController, /const amount = safeFinite\(input\.amount\)/);
+  assert.match(bankingController, /await api\.adjustBankingBalance\(\{[^}]*amount: Math\.round\(amount \* 100\) \/ 100/);
   assert.match(bankingRoute, /confirm\.open/);
 });
 

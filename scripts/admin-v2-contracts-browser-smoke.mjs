@@ -17,12 +17,8 @@ import {
 
 const SCRIPT_DIRECTORY = path.dirname(fileURLToPath(import.meta.url));
 const REPOSITORY_ROOT = path.resolve(SCRIPT_DIRECTORY, "..");
-const EVIDENCE_DIRECTORY = path.join(
-  REPOSITORY_ROOT,
-  "docs",
-  "operations",
-  "evidence",
-  "admin-ui-v2-contracts",
+const EVIDENCE_DIRECTORY = path.resolve(
+  process.env.ADMIN_V2_EVIDENCE_DIR || path.join(REPOSITORY_ROOT, "docs", "operations", "evidence", "admin-ui-v2-contracts"),
 );
 const RESULT_PATH = path.join(EVIDENCE_DIRECTORY, "admin-v2-contracts-browser-results.json");
 const DEVICE_ID = "a0000000-0000-4000-8000-00000000000a";
@@ -335,6 +331,18 @@ async function noOverflow(page, label) {
   assert.ok(widths.body <= widths.viewport + 1, `${label} body overflow ${JSON.stringify(widths)}`);
 }
 
+async function assertTableFits(table, columns, label) {
+  const measurement = await table.evaluate((region) => {
+    const nodes = region.querySelectorAll(".admin-data-table__scroll, tbody tr, tbody th, tbody td");
+    return {
+      overflow: Math.max(...[...nodes].map((node) => node.scrollWidth - node.clientWidth)),
+      fields: region.querySelector("tbody tr")?.children.length,
+    };
+  });
+  assert.ok(measurement.overflow <= 1, `${label} overflows by ${measurement.overflow}px`);
+  assert.equal(measurement.fields, columns);
+}
+
 async function capture(page, name, viewport) {
   const destination = path.join(EVIDENCE_DIRECTORY, `contracts-${name}-${viewport.width}x${viewport.height}.png`);
   await page.screenshot({ path: destination, fullPage: false, animations: "disabled" });
@@ -356,7 +364,8 @@ let browser;
 try {
   browser = await chromium.launch({ headless: true });
 
-  for (const viewport of VIEWPORTS) {
+  const catalogViewports = [...VIEWPORTS, { width: 768, height: 1024 }, { width: 360, height: 844 }];
+  for (const viewport of catalogViewports) {
     await runCheck(`ready-many-${viewport.width}x${viewport.height}`, async () => {
       const runtime = await createRuntime(browser, fixture, { mode: "many", viewport });
       try {
@@ -369,6 +378,49 @@ try {
         await noUuidLeak(runtime.page, `Contracts ${viewport.width}x${viewport.height}`);
         await noOverflow(runtime.page, `Contracts ${viewport.width}x${viewport.height}`);
         await capture(runtime.page, "many", viewport);
+        if (viewport.width === 390) {
+          const positions = await runtime.page.locator(".admin-contracts-route__summary .admin-contracts-route__metric")
+            .evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().top));
+          assert.equal(positions.length, 4);
+          assert.deepEqual([...new Set(positions)].map((top) => positions.filter((position) => position === top).length), [2, 2]);
+        }
+        const catalog = runtime.page.getByRole("region", { name: "Contracts", exact: true });
+        for (const size of [100, 200]) {
+          await runtime.page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+          await noOverflow(runtime.page, `Contracts ${viewport.width}px at ${size}% text`);
+          await assertTableFits(catalog, 6, `Catalog ${viewport.width}px at ${size}% text`);
+          const sort = catalog.getByRole("button", { name: /^Sort by Contract/ });
+          await sort.press("Enter");
+          assert.equal(await sort.evaluate((button) => button === document.activeElement), true);
+        }
+        if (viewport.width === 390 || viewport.width === 1440) {
+          await catalog.evaluate((node) => node.scrollIntoView({ block: "start", behavior: "instant" }));
+          await capture(runtime.page, "catalog-200", viewport);
+        }
+        const opener = runtime.page.getByRole("button", { name: "Create Contract", exact: true }).first();
+        await opener.press("Enter");
+        const dialog = runtime.page.getByRole("dialog", { name: "Create Contract", exact: true });
+        const title = dialog.getByLabel("Title");
+        await title.waitFor();
+        await title.scrollIntoViewIfNeeded();
+        const save = dialog.getByRole("button", { name: "Create Contract", exact: true });
+        const fields = dialog.locator(".admin-contract-form");
+        const formLayout = await fields.evaluate((node) => ({
+          overflow: node.scrollWidth - node.clientWidth,
+          elements: [...node.querySelectorAll("fieldset, input, select, textarea")].filter((child) =>
+            child.getBoundingClientRect().right > node.getBoundingClientRect().right + 1
+          ).map((child) => child.name || child.className),
+        }));
+        assert.ok(formLayout.overflow <= 1, `Contract form at ${viewport.width}px: ${JSON.stringify(formLayout)}`);
+        await save.scrollIntoViewIfNeeded();
+        assert.equal(await save.evaluate((button) => {
+          const rect = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }), true);
+        if (viewport.width === 390 || viewport.width === 1440) await capture(runtime.page, "create-200", viewport);
+        await runtime.page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        assert.equal(await opener.evaluate((button) => button === document.activeElement), true);
         return { viewport: `${viewport.width}x${viewport.height}`, rows: 3 };
       } finally { await runtime.close(); }
     });
@@ -663,6 +715,10 @@ try {
           } else {
             const rows = detail.locator(".admin-data-table__row");
             assert.equal(await rows.count(), 16);
+            const participants = detail.getByRole("region", { name: "Participant progress", exact: true });
+            await runtime.page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+            await assertTableFits(participants, 5, `Participant review at ${viewport.width}px and 200% text`);
+            await runtime.page.evaluate(() => { document.documentElement.style.fontSize = ""; });
             assert.deepEqual(await rows.nth(0).locator("button").allTextContents(), ["Approve", "Revision", "Reject"]);
             assert.deepEqual(await rows.nth(1).locator("button").allTextContents(), ["Issue rewards"]);
             assert.equal(await rows.nth(2).locator("button").count(), 0);

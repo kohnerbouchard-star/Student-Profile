@@ -15,12 +15,13 @@ import {
   AdminShell, AdminToast, AdminTopbar,
 } from "./components/index.js";
 import { createElement } from "./components/dom.js";
+import { AdminWorkspaceFinder } from "./components/AdminWorkspaceFinder.js";
 
 import { createAdminBffTransport } from "./api/admin-bff-transport.js";
 
 import { ADMIN_DEFAULT_ROUTE_ID, getAdminNavigationRoute } from "./core/navigation-registry.js";
 import {
-  createLegacyAdminHandoffUrl,
+  createLegacyAdminHandoffUrl, isUnknownAdminRoute,
   resolveCurrentAdminRouteBoundary,
 } from "./core/route-boundary.js";
 
@@ -78,6 +79,10 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   } = createAppControllers({
     transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell, updateNotificationCount,
     renderControllerChange,
+    isScanActorCurrent() {
+      const liveSession = window.EconovariaAdminAuthSession?.read?.();
+      return liveSession?.authenticated === true && Boolean(session.user?.id) && liveSession.user?.id === session.user.id;
+    },
     notify: (notification) => toast?.push(notification),
   });
   const routeControllers = Object.freeze({
@@ -102,7 +107,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     }),
     market: Object.freeze({
       controller: market,
-      render: () => market.render(),
+      render: () => market.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     business: Object.freeze({
       controller: business,
@@ -126,7 +131,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     }),
     players: Object.freeze({
       controller: players,
-      render: () => players.render(),
+      render: () => players.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     contracts: Object.freeze({
       controller: contracts,
@@ -134,27 +139,27 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     }),
     "world-management": Object.freeze({
       controller: worldManagement,
-      render: () => worldManagement.render(),
+      render: () => worldManagement.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     "news-events": Object.freeze({
       controller: newsEvents,
-      render: () => newsEvents.render(),
+      render: () => newsEvents.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     messages: Object.freeze({
       controller: messages,
-      render: () => messages.render(),
+      render: () => messages.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     progression: Object.freeze({
       controller: progression,
-      render: () => progression.render(),
+      render: () => progression.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     settings: Object.freeze({
       controller: settings,
-      render: () => settings.render(),
+      render: () => settings.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
     logs: Object.freeze({
       controller: logs,
-      render: () => logs.render(),
+      render: () => logs.render({ className: selectedGameContext(session, selectedGameId).name }),
     }),
   });
 
@@ -162,8 +167,11 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   let notificationDrawer;
   let accountDrawer;
   let gameDrawer;
+  let workspaceFinder;
+  let currentGameName = initialGame.name;
+  const groups = navigationGroups();
   const navigation = AdminNavigation({
-    groups: navigationGroups(),
+    groups,
     currentId: activeRouteId,
     collapsed: safeCollapsedPreference(),
     gameName: initialGame.name,
@@ -174,6 +182,9 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       navigate(route.id);
     },
     onSelectGame() { gameDrawer?.open(); },
+    onFindWorkspace(opener) {
+      workspaceFinder.open(opener, { routeId: activeRouteId, className: currentGameName });
+    },
   });
 
   const topbar = AdminTopbar({
@@ -192,12 +203,27 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   });
 
   const shell = AdminShell({ navigation, topbar });
+  workspaceFinder = AdminWorkspaceFinder({
+    groups: groups.map((group) => ({
+      ...group,
+      items: group.items.filter((item) => routeAllowed(getAdminNavigationRoute(item.id), permissions)),
+    })),
+    onNavigate(routeId) {
+      shell.setMobileNavigationOpen(false, { focus: false });
+      navigate(routeId);
+      shell.main.focus();
+    },
+  });
   toast = AdminToast();
   notificationDrawer = AdminDrawer({
+    className: "admin-notification-drawer",
     title: "Notifications",
     description: "Updates for this class.",
     content: overview.renderNotifications({ onReviewLoan }),
   });
+  notificationDrawer.body.setAttribute("tabindex", "0");
+  notificationDrawer.body.setAttribute("role", "region");
+  notificationDrawer.body.setAttribute("aria-label", "Class notifications");
   const accountDetails = createElement("div", {
     children: accountDrawerContent(session, initialGame),
   });
@@ -207,8 +233,9 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
     content: accountDetails,
   });
   gameDrawer = AdminDrawer({
+    className: "admin-game-picker",
     title: "Select game",
-    description: "Choose from the game sessions available to this administrator.",
+    description: "Choose a game to manage.",
     content: gameDrawerContent({ session, selectedGameId, onSelect: selectGame }),
   });
 
@@ -266,13 +293,20 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       if (!entry) throw new Error("ADMIN_V2_ROUTE_CONTROLLER_UNAVAILABLE");
       routeView = entry.render();
       const controllerState = entry.controller.getState?.() || {};
+      const overviewHasRefresh = boundary.route.id === "overview" && controllerState.status === "ready";
       const routeContent = createElement("div", {
         className: "admin-route-stack",
         children: [
           AdminFreshnessStatus({
             state: controllerState,
-            onRefresh: typeof entry.controller.load === "function" ? () => entry.controller.load() : null,
+            onRefresh: routeView.canRefresh !== false && !overviewHasRefresh && typeof entry.controller.load === "function"
+              ? () => entry.controller.load() : null,
           }),
+          isUnknownAdminRoute() ? createElement("p", {
+            className: "admin-route-notice",
+            attrs: { role: "status" },
+            text: "That link doesn’t match a workspace. Choose a workspace from the menu.",
+          }) : null,
           routeView.element,
         ],
       });
@@ -341,18 +375,29 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
 
   function updateOverviewShell(data) {
     const game = selectedGameContext(session, selectedGameId, data.model);
+    currentGameName = game.name;
     navigation.setGameContext({ gameName: game.name, gameCode: game.code, status: game.status });
     topbar.setIdentity({
       name: text(session.user?.displayName || session.user?.email, "Administrator"),
       gameName: game.name,
     });
     accountDetails.replaceChildren(accountDrawerContent(session, game));
+    const error = data.panels.games?.status === "rejected" ? data.panels.games.reason : null;
+    const focusInPicker = gameDrawer.body?.contains(document.activeElement);
+    // Choices come from the mounted session. A successful Dashboard read
+    // must not replace the choice the teacher is about to select.
+    if (focusInPicker && !error && document.activeElement.matches("button")) return;
     gameDrawer.setContent(gameDrawerContent({
       session,
       selectedGameId,
       onSelect: selectGame,
-      error: data.panels.games?.status === "rejected" ? data.panels.games.reason : null,
+      error,
     }));
+    if (focusInPicker) {
+      const target = gameDrawer.body.querySelector('[role="alert"]') || gameDrawer.panel;
+      target.tabIndex = -1;
+      target.focus();
+    }
   }
 
   function updateNotificationCount(model) {
@@ -410,6 +455,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
       notificationDrawer.destroy();
       accountDrawer.destroy();
       gameDrawer.destroy();
+      workspaceFinder.destroy();
       toast?.destroy();
       shell.destroy();
     },

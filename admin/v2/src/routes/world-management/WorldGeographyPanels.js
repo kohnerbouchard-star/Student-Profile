@@ -2,7 +2,8 @@ import { AdminDataTable, AdminEmptyState } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 import { actionButton, displayBasisPoints, displayMinor, displayNumber, displayTime, sectionCard, statusPill, titleCase } from "./WorldViewHelpers.js";
 
-export function geographySection(model, { mutationsDisabled, onReviewedAction }) {
+export function geographySection(model, { mutationsDisabled, onReviewedAction, className }) {
+  const unavailable = model.panels?.geography?.status === "failed";
   const locationNames = new Map(
     model.geography.locations.map((location) => [location.locationId, location.displayName]),
   );
@@ -22,8 +23,8 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
       { key: "revision", label: "Revision", align: "end", render: displayNumber },
     ],
     emptyState: AdminEmptyState({
-      title: "No locations initialized",
-      message: "The selected game has no authoritative World locations.",
+      title: unavailable ? "Locations could not be loaded" : "No locations set up",
+      message: unavailable ? "Refresh World Management to try again." : "This class has no World locations yet.",
       compact: true,
     }),
   });
@@ -45,7 +46,7 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
       },
       { key: "mode", label: "Mode", render: (value) => titleCase(value) },
       { key: "status", label: "State", render: statusPill },
-      { key: "baseCostMinor", label: "Base cost", align: "end", render: displayMinor },
+      { key: "baseCostMinor", label: "Base cost (minor units)", align: "end", render: displayMinor },
       {
         key: "baseDurationMinutes",
         label: "Base duration",
@@ -81,10 +82,10 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
               onReviewedAction({
                 opener: event.currentTarget,
                 title: reopening ? "Reopen World route" : "Close World route",
-                message: `${reopening ? "Reopen" : "Close"} ${from} → ${to}?`,
+                message: `${reopening ? "Reopen" : "Close"} ${from} → ${to} for ${className}?`,
                 detail: reopening
-                  ? "The existing contract restores the route to open with recovery reason and neutral multipliers."
-                  : "The existing contract closes the route with war reason and neutral multipliers.",
+                  ? "The route reopens with Recovery as the reason. The cost and duration factors return to 100%."
+                  : "The route closes with War as the reason. The cost and duration factors return to 100%.",
                 action: () => onReviewedAction.handlers.onToggleRoute(route),
               });
             },
@@ -93,8 +94,8 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No routes initialized",
-      message: "The selected game has no authoritative World routes.",
+      title: unavailable ? "Travel routes could not be loaded" : "No routes set up",
+      message: unavailable ? "Refresh World Management to try again." : "This class has no World routes yet.",
       compact: true,
     }),
   });
@@ -102,8 +103,7 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
   return sectionCard({
     id: "world-geography",
     eyebrow: "Geography & movement",
-    title: `${displayNumber(model.geography.locations.length)} locations · ${displayNumber(model.geography.routes.length)} routes`,
-    description: "Route close/reopen is the only geography mutation currently exposed because it already exists in the World Admin contract.",
+    title: unavailable ? "Geography unavailable" : `${displayNumber(model.geography.locations.length)} locations · ${displayNumber(model.geography.routes.length)} routes`,
     children: [
       createElement("div", {
         className: "admin-world-route__table admin-world-route__table--locations",
@@ -118,6 +118,7 @@ export function geographySection(model, { mutationsDisabled, onReviewedAction })
 }
 
 export function travelSection(model) {
+  const unavailable = model.panels?.travel?.status === "failed";
   const locationNames = new Map(
     model.geography.locations.map((location) => [location.locationId, location.displayName]),
   );
@@ -140,7 +141,7 @@ export function travelSection(model) {
       { key: "currencyCode", label: "Currency", render: (value) => value || "—" },
       {
         key: "totalCostMinor",
-        label: "Cost",
+        label: "Cost (minor units)",
         align: "end",
         render: (value, journey) => {
           const cost = displayMinor(value);
@@ -162,8 +163,8 @@ export function travelSection(model) {
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No travel journeys",
-      message: "No authoritative player journeys were returned for World supervision.",
+      title: unavailable ? "Travel could not be loaded" : "No journeys recorded",
+      message: unavailable ? "Refresh World Management to try again." : "Recorded journeys for this class will appear here.",
       compact: true,
     }),
   });
@@ -171,8 +172,7 @@ export function travelSection(model) {
   return sectionCard({
     id: "world-travel",
     eyebrow: "Travel oversight",
-    title: `${displayNumber(model.travel.states.length)} travel states · ${displayNumber(model.travel.journeys.length)} journeys`,
-    description: "Review aggregate travel state. Player identity details remain protected on this operational view.",
+    title: unavailable ? "Travel unavailable" : `${displayNumber(model.travel.states.length)} travel states · ${displayNumber(model.travel.journeys.length)} journeys`,
     children: [createElement("div", {
       className: "admin-world-route__table admin-world-route__table--travel",
       children: table.element,
@@ -181,6 +181,7 @@ export function travelSection(model) {
 }
 
 export function residencySection(model) {
+  const unavailable = model.panels?.residency?.status === "failed";
   const table = AdminDataTable({
     caption: "World residency states",
     rows: model.residency,
@@ -209,16 +210,16 @@ export function residencySection(model) {
       { key: "updatedAt", label: "Updated", render: displayTime },
     ],
     emptyState: AdminEmptyState({
-      title: "No residency records",
-      message: "No authoritative residency state was returned.",
+      title: unavailable ? "Residency could not be loaded" : "No residency records",
+      message: unavailable ? "Refresh World Management to try again." : "Recorded residency for this class will appear here.",
       compact: true,
     }),
   });
 
   return sectionCard({
     eyebrow: "Residency oversight",
-    title: `${displayNumber(model.residency.length)} residency records`,
-    description: "Current, pending, and eligible country state is read-only here. Residency changes are not supported by this management surface.",
+    title: unavailable ? "Residency unavailable" : `${displayNumber(model.residency.length)} residency records`,
+    description: "You can view residency here, but you can’t change it.",
     children: [createElement("div", {
       className: "admin-world-route__table admin-world-route__table--residency",
       children: table.element,

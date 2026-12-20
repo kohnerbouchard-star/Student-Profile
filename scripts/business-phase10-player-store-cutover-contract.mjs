@@ -70,7 +70,7 @@ const files = {
   ciLogRedactorTests: "scripts/redact-econovaria-ci-log.test.mjs",
   edgeRuntimeIsolation: "scripts/local-edge-runtime-isolation.mjs",
   edgeRuntimeIsolationTests: "scripts/local-edge-runtime-isolation.test.mjs",
-  workflow: ".github/workflows/business-player-store-cutover-v2.yml",
+  workflow: "config/ci/suites/business-player-store-cutover-v2.yml",
 };
 
 const source = Object.fromEntries(
@@ -486,10 +486,10 @@ requireTokens(source.modal, "Business offer receipt modal", [
   "SELLER STOCK AT QUOTE",
   "OFFER VERSION",
   "alreadyCompleted",
-  "original immutable receipt",
+  "This purchase was already completed. You weren’t charged again.",
   "refresh",
   "Retry refresh",
-  "SETTLEMENT IN PROGRESS",
+  "PURCHASE IN PROGRESS",
   'aria-busy="${processing ? "true" : "false"}',
   'tabindex="-1"',
 ]);

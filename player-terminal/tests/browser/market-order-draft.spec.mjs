@@ -61,3 +61,23 @@ test("a Market quantity edit settles and reselecting its stock restores only tha
   expect(restored).toMatchObject({ edits: 1, restores: 1 });
   expect(await afterPaint()).toEqual(restored);
 });
+
+test("Market funding exposes the full selected balance and shows validation at the field", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/?preview=1#market");
+  const buy = page.locator('form[data-player-market-order-form="buy-quote"]');
+  const account = buy.locator('[name="sourceAccountKey1"]');
+  const other = account.locator('option[value]:not([value=""])').last();
+  const optionText = await other.textContent();
+  await account.selectOption(await other.getAttribute("value"));
+  await expect(buy.locator("#market-sourceAccountKey1-balance")).toHaveText(`Available: ${optionText}`);
+  const sell = page.locator('form[data-player-market-order-form="sell-review"]');
+  const quantity = sell.locator('[name="quantity"]');
+  await quantity.fill("0");
+  await sell.getByRole("button", { name: "Review sale" }).press("Enter");
+  await expect(quantity).toBeFocused();
+  await expect(quantity).toHaveAttribute("aria-invalid", "true");
+  await expect(sell.locator('label:has([name="quantity"]) + [data-player-form-error]')).toBeVisible();
+  await quantity.fill("1");
+  await expect(sell.locator("[data-player-form-error]")).toHaveCount(0);
+});

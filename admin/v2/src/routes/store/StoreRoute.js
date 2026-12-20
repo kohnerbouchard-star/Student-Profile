@@ -80,7 +80,7 @@ function catalog({ model, filters, onFiltersChange, onEdit, onArchive, onRestore
   if (normalizedCategory !== filters.category) onFiltersChange({ ...filters, category: normalizedCategory });
   const search = AdminField({ name: "search", label: "Search Store items", type: "search", placeholder: "Name, description, or category", autocomplete: "off", value: filters.query, prefix: AdminIcon({ name: "search", size: 16 }) });
   const status = AdminField({
-    name: "status", label: "Lifecycle and stock", type: "select", value: filters.status,
+    name: "status", label: "Status and stock", type: "select", value: filters.status,
     options: [
       { value: "all", label: "All states" }, { value: "active", label: "Active" }, { value: "disabled", label: "Disabled" },
       { value: "archived", label: "Archived" }, { value: "out-of-stock", label: "Out of stock" },
@@ -140,7 +140,8 @@ function catalog({ model, filters, onFiltersChange, onEdit, onArchive, onRestore
   }
 
   const table = AdminDataTable({
-    caption: "Store Management items",
+    caption: "Store items in this class",
+    wrapRecords: true,
     rowKey: (item) => item.rowKey,
     columns: [
       { key: "artwork", label: "Artwork", sortable: false, render: (_value, item) => itemMedia(item, descriptorFor(item)) },
@@ -238,9 +239,6 @@ export function StoreRoute({
     });
     dialog = AdminDialog({
       title: mode === "edit" ? "Edit Store item" : "Add Store item",
-      description: mode === "edit"
-        ? "Change the Store fields that are persisted for this custom item."
-        : "Create a teacher-managed Store item. Artwork is assigned automatically by the media catalog.",
       content: form.element, footer: form.footer, size: "large", className: "admin-store-dialog",
       initialFocus: () => form.fields.name.control,
       onClose() { queueMicrotask(() => { if (activeFormDialog?.dialog === dialog) closeAndDestroyFormDialog(); }); },
@@ -265,6 +263,7 @@ export function StoreRoute({
         return true;
       },
     });
+    lifecycleDialog.element.classList.add("admin-store-lifecycle-dialog");
     return lifecycleDialog;
   }
   function archiveItem(item, opener) {

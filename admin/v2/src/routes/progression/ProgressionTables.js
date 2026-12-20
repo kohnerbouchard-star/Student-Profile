@@ -67,14 +67,23 @@ function panelWarning(title, error) {
   }) : null;
 }
 
+function progressionTable(options) {
+  const table = AdminDataTable(options);
+  const wrapper = table.element.querySelector(".admin-data-table__scroll");
+  wrapper.removeAttribute("tabindex");
+  wrapper.removeAttribute("role");
+  wrapper.removeAttribute("aria-label");
+  return table;
+}
+
 export function ProgressionPlayerPanel({ players, totalCount, selectedPlayerId, onSelectPlayer, error }) {
-  const table = AdminDataTable({
+  const table = progressionTable({
     caption: "Player progression records",
     rows: players,
     rowKey: (player) => player.rowKey,
     emptyState: AdminEmptyState({
       title: totalCount ? "No matching players" : "No player progression records",
-      message: totalCount ? "Try changing the current search." : "No authoritative player progression record is available for this game.",
+      message: totalCount ? "Try changing the current search." : "No player progress is available for this class.",
       compact: true,
     }),
     columns: [
@@ -88,8 +97,8 @@ export function ProgressionPlayerPanel({ players, totalCount, selectedPlayerId, 
       { key: "action", label: "Review", render: (_value, player) => {
         const button = createElement("button", {
           className: "admin-button admin-button--quiet",
-          attrs: { type: "button" },
-          text: player.playerId === selectedPlayerId ? "Selected" : "Correct",
+          attrs: { type: "button", "aria-label": `Correct progress for ${player.displayName}`, "aria-pressed": String(player.playerId === selectedPlayerId) },
+          text: player.playerId === selectedPlayerId ? "Selected" : "Correct progress",
         });
         button.addEventListener("click", () => onSelectPlayer(player.playerId));
         return button;
@@ -100,28 +109,22 @@ export function ProgressionPlayerPanel({ players, totalCount, selectedPlayerId, 
     className: "progression-v2-panel",
     attrs: { "aria-label": "Player progression records" },
     children: [
-      createElement("div", { className: "progression-v2-panel__heading", children: [
-        createElement("div", { children: [
-          createElement("p", { className: "progression-v2-kicker", text: "CURRENT STATE" }),
-          createElement("h2", { text: "Player progression" }),
-        ] }),
-        createElement("span", { className: "progression-v2-count", text: `${players.length} shown` }),
-      ] }),
+      createElement("div", { className: "progression-v2-panel__heading", children: createElement("h2", { text: "Player progression" }) }),
       panelWarning("Player progression is temporarily unavailable", error),
-      table.element,
-      createElement("p", { className: "progression-v2-panel__note", text: "Achievement detail is not exposed by the current Admin progression contract; only authoritative counts are shown." }),
+      error ? null : table.element,
+      error ? null : createElement("p", { className: "progression-v2-panel__note", text: "You can see how many achievements each player has earned. Details aren’t available here." }),
     ],
   });
 }
 
 export function ProgressionHistoryPanel({ corrections, totalCount, error }) {
-  const table = AdminDataTable({
+  const table = progressionTable({
     caption: "Audited progression correction history",
     rows: corrections,
     rowKey: (correction) => correction.rowKey,
     emptyState: AdminEmptyState({
       title: totalCount ? "No matching corrections" : "No correction history",
-      message: totalCount ? "Try changing the current search or history filter." : "No audited progression corrections have been recorded for this game.",
+      message: totalCount ? "Try changing the current search or history filter." : "No progression corrections have been recorded for this class.",
       compact: true,
     }),
     columns: [
@@ -136,15 +139,9 @@ export function ProgressionHistoryPanel({ corrections, totalCount, error }) {
     className: "progression-v2-panel",
     attrs: { "aria-label": "Progression correction history" },
     children: [
-      createElement("div", { className: "progression-v2-panel__heading", children: [
-        createElement("div", { children: [
-          createElement("p", { className: "progression-v2-kicker", text: "IMMUTABLE HISTORY" }),
-          createElement("h2", { text: "Correction history" }),
-        ] }),
-        createElement("span", { className: "progression-v2-count", text: `${corrections.length} shown` }),
-      ] }),
+      createElement("div", { className: "progression-v2-panel__heading", children: createElement("h2", { text: "Correction history" }) }),
       panelWarning("Correction history is temporarily unavailable", error),
-      table.element,
+      error ? null : table.element,
     ],
   });
 }

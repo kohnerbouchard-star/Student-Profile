@@ -40,6 +40,7 @@ export function createContractsController({
   hasPermission = () => false,
   onChange = () => {},
   notify = () => {},
+  loadRewardItems = null,
   cryptoObject = globalThis.crypto,
 } = {}) {
   for (const method of [
@@ -147,8 +148,11 @@ export function createContractsController({
     } catch (error) {
       const envelope = safeError(error);
       if (!envelope.retryable) pendingIdempotency.delete(fingerprint);
-      if (!destroyed) notify({ tone: "error", title: "Contract action failed", message: envelope.userMessage });
-      return { ok: false, error: envelope };
+      const outcomeUnconfirmed = action === "issue-rewards" && envelope.retryable && envelope.code !== "RATE_LIMITED";
+      if (!destroyed && !outcomeUnconfirmed) {
+        notify({ tone: "error", title: "Contract action failed", message: envelope.userMessage });
+      }
+      return { ok: false, error: envelope, ...(outcomeUnconfirmed ? { outcomeUnconfirmed } : {}) };
     } finally {
       activeMutations.delete(fingerprint);
     }
@@ -291,6 +295,7 @@ export function createContractsController({
       filters,
       onFiltersChange: updateFilters,
       onRefresh: load,
+      loadRewardItems,
       onLoadDetail: loadDetail,
       onCreate: createContract,
       onEdit: updateContract,

@@ -63,7 +63,10 @@ begin
   end loop;
 
   program := jsonb_build_object('eventsByPhase', jsonb_build_object('arrival', jsonb_build_object('effects', (
-    select jsonb_agg(jsonb_build_object('kind', kind)) from unnest(supported) as allowed(kind)
+    select jsonb_agg(
+      case when kind in ('publish_news', 'notify_players') then jsonb_build_object('kind', kind, 'audience', 'all_players')
+      else jsonb_build_object('kind', kind) end
+    ) from unnest(supported) as allowed(kind)
   ))));
   program_digest := public.campaign_program_digest_v1(program);
   program := jsonb_set(program, '{definitionDigest}', to_jsonb(program_digest));
@@ -79,7 +82,7 @@ begin
       perform public.execute_campaign_event_atomic_v2(
         fixture_game, campaign_key, 0, 'campaign.support.bad.v1', 'fixture:bad', 'arrival', 'opportunity', false, '[]',
         jsonb_build_array(
-          jsonb_build_object('effectKind','publish_news','idempotencyKey','fixture:first','payload','{}'::jsonb),
+          jsonb_build_object('effectKind','publish_news','idempotencyKey','fixture:first','payload','{"newsDefinitionId":"news.arrival.v1","audience":"all_players"}'::jsonb),
           jsonb_build_object('effectKind',effect_kind,'idempotencyKey','fixture:bad','payload','{}'::jsonb)
         ), fixture_now + interval '1 day', fixture_staff, 'Reviewed unsupported Campaign fixture.', fixture_now
       );
@@ -94,7 +97,12 @@ begin
     or (select revision from public.campaign_instances where id = fixture_campaign) <> 0
   then raise exception 'Rejected event left Campaign phase or outbox evidence'; end if;
 
-  select jsonb_agg(jsonb_build_object('effectKind', kind, 'idempotencyKey', 'fixture:good:' || kind, 'payload', '{}'::jsonb))
+  select jsonb_agg(jsonb_build_object('effectKind', kind, 'idempotencyKey', 'fixture:good:' || kind, 'payload',
+    case kind
+      when 'publish_news' then '{"newsDefinitionId":"news.arrival.v1","audience":"all_players"}'::jsonb
+      when 'notify_players' then '{"notificationDefinitionId":"notification.arrival.v1","audience":"all_players"}'::jsonb
+      else '{}'::jsonb
+    end))
   into supported_commands from unnest(supported) as allowed(kind);
   perform public.execute_campaign_event_atomic_v2(
     fixture_game, campaign_key, 0, 'campaign.support.good.v1', 'fixture:good', 'arrival', 'opportunity', false, '[]',

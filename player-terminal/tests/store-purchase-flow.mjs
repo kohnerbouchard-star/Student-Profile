@@ -87,7 +87,7 @@ const quote = {
   expiresAt: "2026-07-18T12:05:00.000Z"
 };
 const review = renderModal({ type: "storePurchase", stage: "review", item, quantity: 2, quote });
-assert.ok(review.includes("AUTHORITATIVE QUOTE"));
+assert.ok(review.includes("PURCHASE QUOTE"));
 assert.ok(review.includes("CONFIRMATION REQUIRED"));
 assert.ok(review.includes("data-player-store-confirm"));
 assert.ok(review.includes("quote_11111111111111111111111111111111"));
@@ -99,7 +99,7 @@ const processingReview = renderModal({
   quote,
   processing: true
 });
-assert.ok(processingReview.includes("SETTLEMENT IN PROGRESS"));
+assert.ok(processingReview.includes("PURCHASE IN PROGRESS"));
 assert.ok(processingReview.includes('aria-busy="true"'));
 assert.ok(processingReview.includes('tabindex="-1"'));
 assert.match(processingReview, /data-player-local-action="close-modal" aria-label="Close" disabled/);

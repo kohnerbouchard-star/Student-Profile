@@ -38,11 +38,11 @@ function readableRequirement(value) {
 function requirementList(value) {
   if (Array.isArray(value)) return value.map(readableRequirement).filter(Boolean);
   const body = object(value);
-  for (const key of ["items", "requirements", "submissionRequirements", "steps"]) {
-    if (Array.isArray(body[key])) return body[key].map(readableRequirement).filter(Boolean);
-  }
-  const single = readableRequirement(body);
-  return single ? [single] : [];
+  const structured = [body.items, body.requirements, body.submissionRequirements, body.steps].find(Array.isArray);
+  const requirements = (structured ?? [body]).map(readableRequirement).filter(Boolean);
+  const manualText = text(body.manualText);
+  if (manualText && !requirements.includes(manualText)) requirements.unshift(manualText);
+  return requirements;
 }
 
 function statusFrom(contract, progress, now) {
@@ -51,12 +51,14 @@ function statusFrom(contract, progress, now) {
   if (["approved"].includes(status)) return progress.rewardIssuedAt ? "Completed" : "Approved";
   if (["rejected", "denied"].includes(status)) return "Rejected";
   if (["revision_requested", "request_revision", "needs_revision"].includes(status)) return "Revision Required";
+  // Staff revision reopens submitted progress and retains its submission timestamp.
+  if (status === "in_progress" && Number.isFinite(Date.parse(text(progress.submittedAt)))) return "Revision Required";
   if (["submitted", "under_review", "pending_review"].includes(status)) return "Submitted";
   if (["active", "accepted", "in_progress"].includes(status)) return "Active";
 
   const expiry = Date.parse(text(contract.expiresAt || contract.deadlineAt));
   if (Number.isFinite(expiry) && expiry <= now) return "Expired";
-  if (text(contract.status).toLowerCase() === "scheduled") return "Scheduled";
+  // The public list already filters scheduled contracts by server publication time.
   return "Available";
 }
 
@@ -64,10 +66,12 @@ function shortDate(value, fallback = "No deadline") {
   const timestamp = Date.parse(String(value || ""));
   if (!Number.isFinite(timestamp)) return fallback;
   return new Intl.DateTimeFormat(undefined, {
+    year: "numeric",
     month: "short",
     day: "numeric",
     hour: "2-digit",
-    minute: "2-digit"
+    minute: "2-digit",
+    timeZoneName: "short"
   }).format(new Date(timestamp));
 }
 
@@ -97,6 +101,19 @@ function locationLabel(targeting) {
     .map((value) => text(value))
     .filter(Boolean);
   return countries.length ? countries.join(", ") : "All Nations";
+}
+
+function referenceLinks(metadata) {
+  return list(object(metadata).materials).flatMap((material) => {
+    if (material?.type !== "link" || typeof material.url !== "string" || !/^https?:\/\//i.test(material.url.trim())) return [];
+    try {
+      const url = new URL(material.url);
+      return url.username || url.password ? [] :
+        [{ title: text(material.title, url.hostname), url: url.href }];
+    } catch {
+      return [];
+    }
+  });
 }
 
 function rewardFields(rewardPayload) {
@@ -173,6 +190,7 @@ export function normalizePlayerContracts(response, { now = Date.now() } = {}) {
       objective: text(contract.description, text(contract.instructions)),
       instructions: text(contract.instructions),
       requirements: requirementList(contract.requirementsPayload),
+      referenceLinks: referenceLinks(metadata),
       completionMode: text(contract.completionMode),
       interaction: resolveContractInteraction(contract),
       reviewFeedback: reviewFeedback(progress),

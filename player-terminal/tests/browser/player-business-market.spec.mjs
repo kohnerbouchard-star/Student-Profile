@@ -91,7 +91,7 @@ test('fractional or unavailable common-share tickets cannot settle and Portfolio
   await expect(error).toBeVisible();
   await expect(account).toBeFocused();
   await expect(account).toHaveAttribute('aria-invalid', 'true');
-  await expect(account).toHaveAttribute('aria-describedby', await error.getAttribute('id'));
+  await expect(account).toHaveAttribute('aria-describedby', `market-sourceAccountKey1-balance ${await error.getAttribute('id')}`);
   expect(await page.evaluate(() => marketTest.calls.length)).toBe(0);
   await mount(page,{unavailable:true});await expect(page.getByRole('button',{name:'Get a buy quote',exact:true})).toBeDisabled();
   await expect(page.getByRole('button',{name:'Review sale'})).toBeDisabled();

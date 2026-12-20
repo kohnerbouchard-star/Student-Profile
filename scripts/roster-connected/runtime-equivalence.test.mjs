@@ -35,7 +35,7 @@ async function fixture(mode = 'backend-owned') {
     git('checkout','-q',mode === 'integrated-composite' ? frontend.sha : backend.sha);
     const source = {schemaVersion:1,mode,apiRelation:MODE_API_RELATION[mode],backend:mode === 'integrated-composite' ? frontend : backend,frontend,overlay:OVERLAY_PATHS};
     await put('scripts/roster-connected/sources.json',JSON.stringify(source));
-    await put('.github/workflows/roster-connected-e2e.yml',workflow);
+    await put('config/ci/suites/roster-connected-e2e.yml',workflow);
     await put('scripts/roster-connected/README.md','Harness qualification limits.\n');
     commit();
     return {root,git,put,commit,source,close:()=>rm(root,{recursive:true,force:true})};
@@ -211,18 +211,27 @@ test('central trigger coverage includes all runtime/harness paths and explicit o
   }
   for(const path of METADATA_PATHS) assert.equal(classifyPath(path),'metadata');
   assert.equal(workflowSelects(METADATA_PATHS[0]),false);
+  for(const path of [
+    'docs/operations/contracts/player-cross-cutting/pr-1153.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1138.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1127.json',
+    'docs/operations/contracts/player-cross-cutting/pr-1125.json',
+  ]) {
+    // Keep new authority files in the runtime comparison and trigger the gate.
+    assert.equal(classifyPath(path),'runtime');assert.equal(workflowSelects(path),true);
+  }
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-938.json'),true);
   assert.equal(workflowSelects('docs/operations/contracts/player-cross-cutting/pr-933.json'),true);
   assert.throws(()=>verifyWorkflowCoverage(workflow.replace("      - '**'\n",'')),/runtime-workflow-coverage/);
   await withFixture('backend-owned',async f=>{
-    await f.put('.github/workflows/roster-connected-e2e.yml',workflow.replace("      - '**'\n","      - 'scripts/roster-connected/**'\n"));f.commit();
+    await f.put('config/ci/suites/roster-connected-e2e.yml',workflow.replace("      - '**'\n","      - 'scripts/roster-connected/**'\n"));f.commit();
     await rejects(f,'runtime-workflow-coverage');
   });
 });
 
 test('workflow preflight precedes tool install and runtime; prepare revalidates before archive', async () => {
   const read=path=>readFile(new URL(path,import.meta.url),'utf8');
-  const actual=await read('../../.github/workflows/roster-connected-e2e.yml');verifyWorkflowCoverage(actual);
+  const actual=await read('../../config/ci/suites/roster-connected-e2e.yml');verifyWorkflowCoverage(actual);
   const preflight=actual.indexOf('run: node scripts/roster-connected/runtime-equivalence.mjs');
   assert.ok(preflight>0 && preflight<actual.indexOf('uses: actions/setup-node@'));
   assert.ok(preflight<actual.indexOf('npm ci') && preflight<actual.indexOf('run: node scripts/roster-connected/run.mjs'));
@@ -248,7 +257,7 @@ test('integrated mode requires one identical source commit, not equivalent trees
 test('integrated mode covers package commands and non-overlay test/helper inputs without exemptions', async () => {
   await withFixture('integrated-composite',async f => {
     for(const path of ['package-lock.json','package.json','scripts/admin-v2-roster-import.test.mjs',
-      'scripts/admin-v2-roster-csv-browser-smoke.mjs','.github/workflows/admin-v2-players.yml']) {
+      'scripts/admin-v2-roster-csv-browser-smoke.mjs','config/ci/suites/admin-v2-players.yml']) {
       await f.put(path,'PRIVATE-CANARY');f.commit();
       await rejects(f,'runtime-head-projection-drift');f.git('reset','--hard','HEAD~1');
     }

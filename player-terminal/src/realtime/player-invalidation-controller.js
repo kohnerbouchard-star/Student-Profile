@@ -89,6 +89,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   const api = new PlayerApi(config, { freshness, deferFreshnessSettlement: true });
   const eventName = String(config?.resourceInvalidationEvent || DEFAULT_PLAYER_INVALIDATION_EVENT);
   const pending = new Set();
+  const retryUntil = new Map();
   const observedAt = new Map();
   const observedReference = new Map();
   let timer = 0;
@@ -107,6 +108,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     timer = 0;
     refreshInFlight = false;
     pending.clear();
+    retryUntil.clear();
     observedAt.clear();
     observedReference.clear();
     lastRoute = "";
@@ -147,11 +149,22 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     }
   }
 
+  function hasVisibleRetry(state) {
+    if (!retryUntil.size) return false;
+    const visible = resourcesVisibleOnRoute(state.route, state.data);
+    return [...retryUntil.keys()].some((resource) => visible.has(resource) && !isUnavailableResource(state, resource));
+  }
+
   function dueResources(state, now = Date.now()) {
     const result = [];
     for (const resource of resourcesVisibleOnRoute(state.route, state.data)) {
       if (SPECIALIZED_RUNTIME_RESOURCES.has(resource)) continue;
       if (!validInvalidationResources([resource]).length || isUnavailableResource(state, resource)) continue;
+      const deadline = retryUntil.get(resource);
+      if (deadline !== undefined) {
+        if (now >= deadline) result.push(resource);
+        continue;
+      }
       if (freshness ? freshness.isPending(resource) : pending.has(resource) || isResourceInvalidated(resource)) { result.push(resource); continue; }
       const cadence = routeCadenceMs(state.route, resource, config);
       if (!Number.isFinite(cadence)) continue;
@@ -178,7 +191,10 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     setLiveState({ status: "updating" });
     try {
       api.setSession(config);
-      const reading = freshness ? api.loadResources(targets, { force: true }) : api.refreshResources(targets);
+      const session = terminal.getState()?.data?.session;
+      const reading = freshness
+        ? api.loadResources(targets, { force: true, session })
+        : api.refreshResources(targets, { session });
       operation.ticket = freshness?.capture(targets);
       operation.resourceTickets = new Map(targets.map((resource) => [resource, freshness?.capture([resource])]));
       const result = await reading;
@@ -187,6 +203,12 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
       if (invalidSession) { await terminal.refresh?.(); return; }
       const snapshot = terminal.getState();
       if (snapshot?.status !== "ready") return;
+      const now = Date.now();
+      // Retry-After applies to the failed resource, including in a mixed batch.
+      for (const [resource, error] of Object.entries(result.errors || {})) {
+        const delay = Number(error?.retryAfterMs);
+        if (Number.isFinite(delay) && delay > 0) retryUntil.set(resource, now + delay);
+      }
       if (refreshableResources(targets, mount, snapshot, documentRef).length !== targets.length) {
         markPending(targets);
         schedule(900);
@@ -198,15 +220,16 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
       const firstError = Object.values(result.errors || {})[0];
       const receivedData = Object.keys(result.data || {}).some((key) => key !== "resourceStatus");
       if (firstError && !receivedData) throw firstError;
-      const now = Date.now();
       for (const resource of targets) {
-        if (freshness && result.errors?.[resource]) continue;
+        if (result.errors?.[resource]) continue;
+        retryUntil.delete(resource);
         freshness?.settle(operation.resourceTickets.get(resource), resource);
         pending.delete(resource);
         observedAt.set(resource, now);
       }
       observeState();
-      setLiveState({ status: Object.keys(result.errors || {}).length ? "reconnecting" : "connected", updatedAt: now, error: Object.keys(result.errors || {}).length ? "partial_refresh" : "" });
+      const partial = firstError || hasVisibleRetry(terminal.getState());
+      setLiveState({ status: partial ? "reconnecting" : "connected", updatedAt: now, error: partial ? "partial_refresh" : "" });
     } catch (error) {
       if (!current(operation.ticket) || (freshness && ["REQUEST_ABORTED", "REQUEST_SUPERSEDED"].includes(error?.code))) return;
       const offline = globalThis.navigator && globalThis.navigator.onLine === false;
@@ -225,7 +248,7 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
     if (state?.status !== "ready") return;
     if (!canRefreshNow()) { setLiveState({ status: "offline" }); return; }
     const resources = dueResources(state);
-    if (!resources.length) { setLiveState({ status: "connected" }); return; }
+    if (!resources.length) { setLiveState({ status: hasVisibleRetry(state) ? "reconnecting" : "connected" }); return; }
     const targets = refreshableResources(resources, mount, state, documentRef);
     if (!targets.length) { schedule(900); return; }
     void refreshResources(targets);
@@ -271,7 +294,6 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   eventTarget.addEventListener(eventName, handleInvalidation);
   eventTarget.addEventListener("online", handleOnline);
   eventTarget.addEventListener("offline", handleOffline);
-  eventTarget.addEventListener("hashchange", handleResume);
   documentRef?.addEventListener?.("visibilitychange", handleResume);
   pollTimer = globalThis.setInterval(() => {
     marketHistory?.refreshWhenDue();
@@ -279,5 +301,5 @@ export function installPlayerInvalidationController({ terminal, config, marketHi
   }, Math.max(500, Number(checkIntervalMs) || DEFAULT_CHECK_INTERVAL_MS));
   setLiveState({ status: canRefreshNow() ? "connected" : "offline", updatedAt: Date.now(), error: "" });
 
-  return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); eventTarget.removeEventListener("hashchange", handleResume); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); observedAt.clear(); observedReference.clear(); } };
+  return { eventName, refreshNow(resources = null) { const state = terminal.getState(); if (destroyed || state?.status !== "ready") return; const targets = resources ? validInvalidationResources(resources) : [...resourcesForRoute(state.route).required]; markPending(targets); schedule(0); }, destroy() { destroyed = true; globalThis.clearTimeout(timer); globalThis.clearInterval(pollTimer); timer = 0; pollTimer = 0; disclosureObserver?.disconnect?.(); eventTarget.removeEventListener(eventName, handleInvalidation); eventTarget.removeEventListener("online", handleOnline); eventTarget.removeEventListener("offline", handleOffline); documentRef?.removeEventListener?.("visibilitychange", handleResume); unsubscribe(); pending.clear(); retryUntil.clear(); observedAt.clear(); observedReference.clear(); } };
 }

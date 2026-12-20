@@ -59,7 +59,7 @@ test("replay script and both workflow gates retain explicit layout validation", 
   const script = readFileSync(new URL('./apply-configurable-stock-market-timezone-v1.mjs', import.meta.url), 'utf8');
   assert.ok(script.includes('expected = reconcileDashboardMarketStatus(expected, dashboardPanelProjectionSource);'));
   for (const file of ['configurable-stock-market-timezone-v1.yml', 'exchange-calendar-runtime-v1.yml']) {
-    const source = readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+    const source = readFileSync(new URL(`../config/ci/suites/${file}`, import.meta.url), 'utf8');
     assert.ok(source.includes('run: node --test scripts/dashboard-timezone-layout.test.mjs'));
     assert.ok(source.includes('- scripts/helpers/dashboard-timezone-layout.mjs'));
     assert.ok(source.includes('git diff --exit-code'));

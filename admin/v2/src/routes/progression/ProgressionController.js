@@ -95,9 +95,11 @@ export function createProgressionController({
 
   function selectPlayer(playerId) {
     const safeId = safeProgressionPlayerId(playerId);
-    if (safeId === selectedPlayerId) return;
-    selectedPlayerId = safeId;
-    publish();
+    if (safeId !== selectedPlayerId) {
+      selectedPlayerId = safeId;
+      publish();
+    }
+    currentView?.focusEditor?.();
   }
 
   function nextIdempotencyKey() {
@@ -150,9 +152,15 @@ export function createProgressionController({
       });
       pendingIdempotency.delete(fingerprint);
       if (!destroyed) {
-        notify(result?.outcome === "replayed"
-          ? { tone: "success", title: "Correction already recorded", message: "The original audited correction was reused safely." }
-          : { tone: "success", title: "Progression correction applied", message: "The audited correction was committed to the authoritative progression record." });
+        const { beforeValue, afterValue } = result?.correction || {};
+        const recordedChange = Number.isSafeInteger(beforeValue) && Number.isSafeInteger(afterValue)
+          ? `${normalized.correctionType === "experience" ? "XP" : "Reputation"}: ${beforeValue.toLocaleString("en-US")} → ${afterValue.toLocaleString("en-US")}.`
+          : "See correction history for the recorded change.";
+        notify({
+          tone: "success",
+          title: result?.outcome === "replayed" ? "Correction already recorded" : "Progression correction applied",
+          message: recordedChange,
+        });
         scheduleRefresh();
       }
       return { ok: true, result, refreshScheduled: !destroyed };
@@ -165,10 +173,11 @@ export function createProgressionController({
     }
   }
 
-  function render() {
+  function render({ className } = {}) {
     if (destroyed) throw new Error("Progression controller has been destroyed.");
     currentView?.destroy?.();
     currentView = ProgressionRoute({
+      className,
       state,
       filters,
       selectedPlayerId,

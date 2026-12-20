@@ -64,11 +64,11 @@ export function BankingRoute({
     amount.control.setAttribute("step", "0.01");
     const reason = AdminField({
       name: "banking-adjustment-reason",
-      label: "Teacher reason",
+      label: "Reason",
       type: "textarea",
       required: true,
       placeholder: "Why does this student's balance need to be corrected?",
-      hint: "This reason is recorded in Activity History.",
+      hint: "The reason is recorded with the correction.",
     });
     reason.control.setAttribute("maxlength", "300");
     const validation = AdminValidationSummary();
@@ -84,7 +84,7 @@ export function BankingRoute({
     });
     const submit = createElement("button", {
       className: "admin-button",
-      attrs: { type: "submit", form: "", "data-dialog-action": "submit" },
+      attrs: { type: "submit", tabindex: "-1", "aria-hidden": "true", "data-dialog-action": "submit" },
       children: [AdminIcon({ name: "banking", size: 17 }), "Review correction"],
     });
     const footer = createElement("div", {
@@ -93,10 +93,11 @@ export function BankingRoute({
     });
     const dialog = AdminDialog({
       title: `Correct ${player.displayName}'s balance`,
-      description: "Use this only to correct an existing Checking or Savings balance. The correction is recorded in Activity History.",
+      description: "Choose the account and enter the amount to add or subtract.",
       content: form,
       footer,
       size: "medium",
+      panelClassName: "admin-banking-adjustment-panel",
       initialFocus: () => account.control,
       onClose() {
         queueMicrotask(() => {
@@ -104,7 +105,6 @@ export function BankingRoute({
         });
       },
     });
-    submit.removeAttribute("form");
     form.append(submit);
     submit.classList.add("admin-u-visually-hidden");
 
@@ -130,18 +130,27 @@ export function BankingRoute({
       if (errors.length > 0) return;
 
       adjustmentDialog?.confirm?.destroy?.();
-      const currentBalance = Number(selectedAccount.balance);
-      const nextBalance = Number.isFinite(currentBalance) ? currentBalance + numericAmount : null;
+      const currentBalance = selectedAccount.balance;
+      const reviewedAmount = Math.round(numericAmount * 100) / 100;
+      const nextBalance = Number.isFinite(currentBalance) ? currentBalance + reviewedAmount : null;
       const accountLabel = selectedAccount.accountType === "savings" ? "Savings" : "Checking";
+      const terms = Number.isFinite(nextBalance) ? [
+        ["Current posted balance", displayAmount(currentBalance, selectedAccount.currencyCode)],
+        ["Projected posted balance", displayAmount(nextBalance, selectedAccount.currencyCode)],
+      ] : [];
+      terms.push(["Reason", reasonText]);
       const confirm = AdminConfirmDialog({
         title: "Confirm balance correction",
-        message: `Apply ${displayAmount(numericAmount, selectedAccount.currencyCode, { signed: true })} to ${player.displayName}'s ${accountLabel}?`,
-        detail: Number.isFinite(nextBalance)
-          ? `${displayAmount(currentBalance, selectedAccount.currencyCode)} → ${displayAmount(nextBalance, selectedAccount.currencyCode)} · ${reasonText}`
-          : reasonText,
+        message: `Apply ${displayAmount(reviewedAmount, selectedAccount.currencyCode, { signed: true })} to ${player.displayName}'s ${accountLabel}?`,
+        content: createElement("dl", {
+          className: "admin-banking-correction-review",
+          children: terms.map(([label, value]) => createElement("div", { children: [
+            createElement("dt", { text: label }), createElement("dd", { text: value }),
+          ] })),
+        }),
         confirmLabel: "Apply correction",
         tone: "danger",
-        failureMessage: "The balance correction could not be applied. Review the account and try again.",
+        failureMessage: "We couldn’t confirm the correction. Check Activity before submitting a different correction.",
         async onConfirm() {
           const result = await onAdjust(player, selectedAccount, { amount: numericAmount, reason: reasonText });
           if (result?.ok === true) {
@@ -252,7 +261,7 @@ export function BankingRoute({
   const frame = AdminPageFrame({
     eyebrow: "Economy",
     title: "Banking",
-    description: "Review student Checking and Savings balances and account activity. Balance corrections require a reason and confirmation before they are applied.",
+    description: "Review posted balances, account activity, and corrections for this class.",
     actions: refresh,
     content,
   });

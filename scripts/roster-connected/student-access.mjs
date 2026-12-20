@@ -1,4 +1,4 @@
-import { markCheckpoint } from './checkpoints.mjs';
+import { markCheckpoint, recordStudentFailure } from './checkpoints.mjs';
 import { createHash } from 'node:crypto';
 import { runSql, sqlLiteral, assertNoUuid } from './auth-fixture.mjs';
 import { absent, check, equal } from './evidence.mjs';
@@ -24,7 +24,13 @@ export function assertStudentDto(body, row, gameName) {
   keys(body.session,['authenticated','status','expiresAt','absoluteExpiresAt'],'student-session-fields');
   keys(body.player,['displayName','rosterLabel','playerIdentifier','status','currencyCode'],'student-player-fields');
   keys(body.gameSession,['name','status'],'student-game-fields');
-  keys(body.attendance,['status'],'student-attendance-fields');
+  keys(body.attendance,['status','today'],'student-attendance-fields');
+  keys(body.attendance.today,['state','attendanceDate','timezone'],'student-attendance-today-fields');
+  check(body.attendance.today.state==='not_recorded','student-attendance-today-state');
+  check(body.attendance.today.timezone==='Asia/Seoul','student-attendance-today-timezone');
+  const attendanceDate=body.attendance.today.attendanceDate;
+  check(typeof attendanceDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(attendanceDate) &&
+    Number.isFinite(Date.parse(attendanceDate)) && new Date(attendanceDate).toISOString().startsWith(attendanceDate+'T'),'student-attendance-today-date');
   check(body.ok === true && body.session.authenticated === true && body.session.status === 'active','student-authenticated');
   check(validDate(body.session.expiresAt) && Date.parse(body.session.expiresAt)>Date.now() &&
     validDate(body.session.absoluteExpiresAt) && Date.parse(body.session.absoluteExpiresAt)>Date.now(),'student-session-expiry');
@@ -200,7 +206,7 @@ export async function verifyStudentAccess({game, gameName, cohorts, pageFor, pri
         exactGameAndStudent:true,canonical600000Verifier:true,serverRevoked:true,revokedCookieDenied:true,storageValidated:true,elapsedMs});
     };
     try {await Promise.race([work(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('student-auth-deadline')),120_000);})]);}
-    catch {throw new Error('student-access-check-failed');}
+    catch (error) {recordStudentFailure(report, error);throw new Error('student-access-check-failed');}
     finally {clearTimeout(timer);await context.close();}
   }
   report.studentAccess={representativeAccounts:2,totalImportedInCohorts:70,allCredentialsAuthenticated:false,

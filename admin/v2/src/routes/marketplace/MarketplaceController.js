@@ -53,6 +53,7 @@ export function createMarketplaceController({
   let mutationSequence = 0;
   let destroyed = false;
   let currentView = null;
+  let moderationToFocus = null;
   const pendingIdempotency = new Map();
   const activeMutations = new Set();
   const refreshTimers = new Set();
@@ -207,16 +208,29 @@ export function createMarketplaceController({
   function render() {
     if (destroyed) throw new Error("Marketplace controller has been destroyed.");
     currentView?.destroy?.();
-    currentView = MarketplaceRoute({
+    async function moderateAndTrackFocus(moderate, item, action, reason) {
+      const result = await moderate(item, action, reason);
+      if (result.ok && view === currentView && view.element.isConnected) moderationToFocus = item.id;
+      return result;
+    }
+    const view = MarketplaceRoute({
       state,
       filters,
       onFiltersChange: updateFilters,
       onRefresh: load,
-      onModerateListing: moderateListing,
-      onModerateDispute: moderateDispute,
+      onModerateListing: (item, action, reason) => moderateAndTrackFocus(moderateListing, item, action, reason),
+      onModerateDispute: (item, action, reason) => moderateAndTrackFocus(moderateDispute, item, action, reason),
       onUpdatePolicy: savePolicy,
     });
-    return currentView;
+    currentView = view;
+    if (moderationToFocus && ![ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) {
+      queueMicrotask(() => {
+        if (view !== currentView || !view.element.isConnected || !moderationToFocus) return;
+        view.focusModerationTarget(moderationToFocus);
+        moderationToFocus = null;
+      });
+    }
+    return view;
   }
 
   function cancelReadForDeactivation() {
@@ -247,6 +261,7 @@ export function createMarketplaceController({
     savePolicy,
     render,
     deactivate() {
+      moderationToFocus = null;
       cancelReadForDeactivation();
       currentView?.destroy?.();
       currentView = null;
@@ -254,6 +269,7 @@ export function createMarketplaceController({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      moderationToFocus = null;
       requestVersion += 1;
       api.cancelMarketplaceRequest?.();
       refreshTimers.forEach((timer) => globalThis.clearTimeout(timer));

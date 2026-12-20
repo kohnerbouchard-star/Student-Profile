@@ -1,5 +1,5 @@
 import { AdminConfirmDialog, AdminDialog, AdminField, AdminIcon } from "../../components/index.js";
-import { createElement } from "../../components/dom.js";
+import { createElement, createId } from "../../components/dom.js";
 
 
 
@@ -11,8 +11,8 @@ function titleCase(value) {
 
 function amount(value, currency) {
   const number = Number(value);
-  if (!Number.isFinite(number)) return "—";
-  const text = number.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  if (value == null || !Number.isFinite(number)) return "Not available";
+  const text = number.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   return currency ? `${text} ${currency}` : text;
 }
 
@@ -54,22 +54,6 @@ function metric(label, value, detail) {
   });
 }
 
-function domainNote() {
-  return createElement("aside", {
-    className: "admin-marketplace-route__domain-note",
-    attrs: { role: "note" },
-    children: [
-      AdminIcon({ name: "marketplace", size: 18 }),
-      createElement("div", { children: [
-        createElement("strong", { text: "Marketplace is player-to-player trade." }),
-        createElement("p", {
-          text: "Financial Market instruments, securities, price charts, trading sessions, and stock order tickets are not part of this route. Offers are not shown because the current authoritative Marketplace Admin contract does not expose an offers collection or offer mutation.",
-        }),
-      ] }),
-    ],
-  });
-}
-
 function panel(title, description, content) {
   return createElement("section", {
     className: "admin-marketplace-route__panel",
@@ -85,7 +69,51 @@ function panel(title, description, content) {
   });
 }
 
-function openModerationDialog({ kind, item, action, opener, onSubmit, onDispose }) {
+function reviewFields(fields) {
+  return createElement("dl", {
+    className: "admin-marketplace-route__review-context",
+    children: fields.map(([label, value]) => createElement("div", { children: [
+      createElement("dt", { text: label }), createElement("dd", { text: value ?? "Not available" }),
+    ] })),
+  });
+}
+
+function openOrderReceipt({ order, opener, onDispose }) {
+  const money = (value) => amount(value, order.currencyCode);
+  const close = button("Close", "close", () => dialog.close("closed"));
+  const dialog = AdminDialog({
+    title: "Settlement record",
+    content: reviewFields([
+      ["Item", order.itemId], ["Order reference", order.id], ["Listing reference", order.listingId || "Not available"],
+      ["Status", titleCase(order.status)], ["Buyer", order.buyer.displayName], ["Seller", order.seller.displayName],
+      ["Quantity", order.quantity], ["Currency", order.currencyCode || "Not available"], ["Subtotal", money(order.subtotal)],
+      ["Fee", money(order.feeAmount)], ["Tax", money(order.taxAmount)], ["Buyer total", money(order.total)],
+      ["Seller proceeds", money(order.sellerProceeds)], ["Recorded completion", date(order.completedAt)],
+      ["Recorded refund", date(order.refundedAt)],
+    ]),
+    footer: close,
+    className: "admin-marketplace-dialog",
+    onClose() { queueMicrotask(() => onDispose(dialog)); },
+  });
+  dialog.open(opener);
+  return dialog;
+}
+
+const moderationLabels = new Map([
+  ["hold", "Hold listing"], ["approve", "Approve listing"],
+  ["resolve-seller", "Resolve for seller"], ["refund", "Refund buyer"], ["reject", "Reject"],
+]);
+
+const moderationConsequences = new Map([
+  ["hold", "Temporarily remove this listing from purchase."],
+  ["approve", "Allow players to buy this listing when it is active."],
+  ["reject-listing", "Reject this listing and prevent new purchases."],
+  ["reject-dispute", "Close this dispute as rejected."],
+  ["refund", "Request a refund for the buyer on this order."],
+  ["resolve-seller", "Close this dispute in the seller’s favor."],
+]);
+
+function openModerationDialog({ kind, item, order, action, opener, onSubmit, onDispose }) {
   const reason = AdminField({
     name: "reason",
     label: "Administrator reason",
@@ -95,28 +123,33 @@ function openModerationDialog({ kind, item, action, opener, onSubmit, onDispose 
     hint: "Required. Record the specific reason for this moderation decision. Maximum 1,000 characters.",
   });
   reason.control.maxLength = 1_000;
-  reason.control.rows = 5;
+  reason.control.rows = 3;
+  const formId = createId("marketplace-moderation");
   const feedback = createElement("p", { className: "admin-marketplace-route__feedback", attrs: { role: "alert" } });
   feedback.hidden = true;
   const cancel = button("Cancel", "close", () => dialog.close("cancelled"));
+  cancel.dataset.dialogAction = "cancel";
   const confirm = createElement("button", {
     className: "admin-button",
-    attrs: { type: "submit" },
-    dataset: { marketplaceAction: action, tone: ["reject", "refund"].includes(action) ? "danger" : "" },
+    attrs: { type: "submit", form: formId },
+    dataset: { marketplaceAction: action, dialogAction: "confirm", tone: ["reject", "refund"].includes(action) ? "danger" : "" },
     text: action === "resolve-seller" ? "Resolve for seller" : titleCase(action),
   });
   const form = createElement("form", {
     className: "admin-marketplace-route__dialog-form",
+    attrs: { id: formId },
     children: [
-      createElement("p", {
-        className: "admin-u-muted",
-        text: kind === "listing"
-          ? `${item.itemId} · ${item.seller.displayName} · ${titleCase(item.status)}`
-          : `${item.id} · opened by ${item.openedBy.displayName} · ${titleCase(item.status)}`,
-      }),
+      reviewFields(kind === "listing" ? [
+        ["Item", item.itemId], ["Seller", item.seller.displayName], ["Listing reference", item.id],
+        ["Status", titleCase(item.effectiveStatus || item.status)], ["Unit price", amount(item.unitPrice, item.currencyCode)],
+      ] : [
+        ["Dispute reference", item.id], ["Order reference", item.orderId || "Not available"],
+        ...(order ? [["Item", order.itemId], ["Buyer", order.buyer.displayName], ["Seller", order.seller.displayName],
+          ["Recorded buyer total", amount(order.total, order.currencyCode)]] : []),
+        ["Opened by", item.openedBy.displayName], ["Dispute reason", item.reason], ["Status", titleCase(item.status)],
+      ]),
       reason.element,
       feedback,
-      createElement("div", { className: "admin-marketplace-route__dialog-actions", children: [cancel, confirm] }),
     ],
   });
   let dialog;
@@ -124,21 +157,30 @@ function openModerationDialog({ kind, item, action, opener, onSubmit, onDispose 
     event.preventDefault();
     const value = reason.getValue().trim();
     reason.setError(value ? "" : "Enter a reason for this moderation action.");
-    if (!value) return;
+    if (!value) {
+      reason.focus();
+      return;
+    }
     feedback.hidden = true;
     dialog.setBusy(true);
+    reason.control.disabled = true;
+    dialog.panel.focus({ preventScroll: true });
     const result = await onSubmit(value);
     if (result?.ok) dialog.close("committed");
     else {
       dialog.setBusy(false);
+      reason.control.disabled = false;
       feedback.textContent = result?.error?.userMessage || "The Marketplace action could not be completed.";
       feedback.hidden = false;
+      reason.focus();
     }
   });
   dialog = AdminDialog({
-    title: kind === "listing" ? `${titleCase(action)} listing` : `${titleCase(action)} dispute`,
-    description: "The decision is recorded in the Marketplace moderation history for this game.",
+    title: action === "reject" ? `Reject ${kind}` : moderationLabels.get(action),
+    description: moderationConsequences.get(action === "reject" ? `reject-${kind}` : action),
+    className: "admin-marketplace-dialog",
     content: form,
+    footer: createElement("div", { className: "admin-marketplace-route__dialog-actions", children: [cancel, confirm] }),
     initialFocus: reason.control,
     onClose() { queueMicrotask(() => onDispose(dialog)); },
   });
@@ -255,7 +297,7 @@ function openPolicyDialog({ model, opener, onSubmit, onDispose }) {
     const review = AdminConfirmDialog({
       title: "Review Marketplace policy changes",
       message: "Apply these Marketplace operating changes?",
-      detail: "Disabling Marketplace features can immediately change what players can do.",
+      content: createElement("p", { className: "admin-marketplace-policy-review", text: "These rules apply to player trades in this class." }),
       changes: changed.map(([label, before, after]) => ({ label, before: String(before), after: String(after) })),
       confirmLabel: "Apply policy changes",
       tone: changed.some(([label, before, after]) => /Marketplace|Cross-country|Disputes/.test(label) && before === true && after === false)
@@ -277,7 +319,7 @@ function openPolicyDialog({ model, opener, onSubmit, onDispose }) {
   });
   dialog = AdminDialog({
     title: "Marketplace policy",
-    description: "Edit the supported Marketplace operating rules. Rates are entered as percentages and converted internally.",
+    className: "admin-marketplace-dialog",    description: "Edit the trading rules for this class.",
     content: form,
     size: "large",
     initialFocus: fields[0].control,
@@ -313,9 +355,9 @@ export {
   status,
   button,
   metric,
-  domainNote,
   panel,
   openModerationDialog,
+  openOrderReceipt,
   openPolicyDialog,
   listingActions,
   disputeActions,
