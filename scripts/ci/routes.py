@@ -101,6 +101,12 @@ def plan(catalog, family, event, payload, branch, files):
                 # one-off FX rehearsal. Never infer acceptance from a skipped job.
                 if key.endswith('__durable-database') and event != 'pull_request':
                     continue
+                if suite == 'task9-disposable-mixed-qualification':
+                    pr = payload.get('pull_request', {})
+                    if not (pr.get('number') == 1131 and
+                            pr['head']['ref'] == 'test/task9-disposable-mixed-qualification-20261210' and
+                            pr['head']['repo']['full_name'] == payload['repository']['full_name']):
+                        continue
                 if suite == 'fx-temporal-cutover-qualification':
                     pr = payload.get('pull_request', {})
                     if not (pr.get('number') == 1005 and pr.get('draft') and

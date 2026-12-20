@@ -1,5 +1,10 @@
 # Campaign production cutover
 
+**Historical procedure.** The dedicated workflow was retired. Do not execute
+the steps below or use their receipts to authorize another release. Follow
+the [current release runbook](release-pipeline.md#one-release-owner) for
+qualification, deployment and compatible recovery.
+
 Only Campaign is in scope. The existing [protected production preflight](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/47026950839) verified the exact current v1 database and deployed v9 worker. The signed clean-staging run returned HTTP 200 with no eligible commands and cleaned up its test credential. The [disposable worker CI](https://github.com/kohnerbouchard-star/Student-Profile/actions/runs/46526161226) covers behavior that the empty staging run cannot.
 
 1. On `main`, run **Campaign Production Cutover** using the default **qualify-bundles**. It must compile both pinned worker payloads with Supabase's `bundleOnly=1` mode and verify v9 remains active. That mode does not install a function or write to Postgres. The rollback payload uses only Git blobs matching the exact formerly exported production source; those blobs must be available in the checkout or the run stops before pausing anything.
