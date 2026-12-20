@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.backup-health-evidence-pr-1166.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1166,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/backup-restore-runbook.md",
+    "docs/operations/contracts/player-cross-cutting/pr-1166.json",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/backup-evidence.mjs",
+    "scripts/release-pipeline/backup-evidence.test.mjs",
+    "scripts/release-pipeline/github.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/backup-restore-runbook.md",
+    "docs/operations/contracts/player-cross-cutting/pr-1166.json",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/backup-evidence.mjs",
+    "scripts/release-pipeline/backup-evidence.test.mjs",
+    "scripts/release-pipeline/github.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate"
+  ]
+}
