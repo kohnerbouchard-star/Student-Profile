@@ -214,8 +214,12 @@ function withAttendanceTodayContract(name, source) {
   const original = "  keys(body.attendance,['status'],'student-attendance-fields');";
   const approved = [
     "  keys(body.attendance,['status','today'],'student-attendance-fields');",
-    "  keys(body.attendance.today,['state'],'student-attendance-today-fields');",
-    "  check(body.attendance.today.state==='unavailable','student-attendance-today-state');",
+    "  keys(body.attendance.today,['state','attendanceDate','timezone'],'student-attendance-today-fields');",
+    "  check(body.attendance.today.state==='not_recorded','student-attendance-today-state');",
+    "  check(body.attendance.today.timezone==='Asia/Seoul','student-attendance-today-timezone');",
+    "  const attendanceDate=body.attendance.today.attendanceDate;",
+    "  check(typeof attendanceDate==='string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(attendanceDate) &&",
+    "    Number.isFinite(Date.parse(attendanceDate)) && new Date(attendanceDate).toISOString().startsWith(attendanceDate+'T'),'student-attendance-today-date');",
   ].join('\n');
   assert.equal(source.split(original).length, 2);
   return source.replace(original, approved);

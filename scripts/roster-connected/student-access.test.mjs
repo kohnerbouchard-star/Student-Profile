@@ -18,9 +18,12 @@ const future=new Date(Date.now()+3600_000).toISOString();
 const dto=()=>({ok:true,session:{authenticated:true,status:'active',expiresAt:future,absoluteExpiresAt:future},
   player:{displayName:row.displayName,rosterLabel:null,playerIdentifier:row.playerIdentifier,status:'active',currencyCode:'USD'},
   gameSession:{name:'Synthetic Game',status:'active'},balances:[{accountType:'checking',balance:0,currencyCode:'USD'}],
-  attendance:{status:'not_configured',today:{state:'unavailable'}},availableActions:['dashboard.view','ledger.view','STORE_PURCHASE'],csrfToken:'X'.repeat(43)});
-test('student DTO requires the exact unconfigured Attendance projection', () => {
-  for (const today of [undefined, {state:'recorded'}, {state:'unavailable', extra:true}]) {
+  attendance:{status:'not_configured',today:{state:'not_recorded',attendanceDate:'2026-12-20',timezone:'Asia/Seoul'}},availableActions:['dashboard.view','ledger.view','STORE_PURCHASE'],csrfToken:'X'.repeat(43)});
+test('student DTO requires an exact unrecorded class day', () => {
+  const valid = dto().attendance.today;
+  assert.doesNotThrow(() => assertStudentDto(dto(), row, 'Synthetic Game'));
+  for (const today of [undefined, {state:'unavailable'}, {...valid,state:'recorded'},
+    {...valid,timezone:'UTC'}, {...valid,attendanceDate:'2026-02-30'}, {...valid,extra:true}]) {
     const body = dto();
     if (today === undefined) delete body.attendance.today;
     else body.attendance.today = today;
