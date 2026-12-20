@@ -49,8 +49,11 @@
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Release Pipeline CI",
-    "Roster Connected E2E",
+    "Release pipeline source gate",
+    "Domain validation gate",
+    "Browser validation gate",
+    "Security validation gate",
+    "Paired-source disposable roster integration (not hosted capacity)",
     "business-multicurrency-treasury-v1",
     "admin-business-supervision-source",
     "business-player-store-fx-final-v2-source",
@@ -58,15 +61,18 @@
     "Loan Review Transition Qualification",
     "Verify C4 source, public contracts, and retained application boundaries",
     "Certify Banking FX clearing source",
-    "Beta Security Contract"
+    "Beta Security Contract / verify"
   ],
   "criticalJobChecks": [
     "player-terminal-verify",
     "player-edge-trusted-ip-entrypoint-contract",
     "player-production-secret-provision-contract",
     "player-api-read-resilience",
-    "Release Pipeline CI",
-    "Roster Connected E2E",
+    "Release pipeline source gate",
+    "Domain validation gate",
+    "Browser validation gate",
+    "Security validation gate",
+    "Paired-source disposable roster integration (not hosted capacity)",
     "business-multicurrency-treasury-v1",
     "admin-business-supervision-source",
     "business-player-store-fx-final-v2-source",
@@ -74,6 +80,6 @@
     "Loan Review Transition Qualification",
     "Verify C4 source, public contracts, and retained application boundaries",
     "Certify Banking FX clearing source",
-    "Beta Security Contract"
+    "Beta Security Contract / verify"
   ]
 }

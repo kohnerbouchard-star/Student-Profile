@@ -19,6 +19,12 @@ test("PR 1163 locks staging database preparation to its reviewed files", async (
   const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1163, baseRef: "main", manifestPath };
   assert.equal(verifyAuthority(input).allowedPathCount, 16);
   assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  const rules = JSON.parse(await readFile("config/ci/main-checks.json", "utf8"));
+  for (const { context } of rules.rules[0].parameters.required_status_checks) {
+    assert.ok(manifest.criticalJobChecks.includes(context));
+    assert.ok(manifest.requiredChecks.includes(context));
+  }
+  assert.ok(manifest.criticalJobChecks.includes("Paired-source disposable roster integration (not hosted capacity)"));
   for (const path of [".github/workflows/promote-production.yml", "config/release/environments.json"])
     assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
 });
