@@ -19,7 +19,6 @@ on:
       - 'api/password-reset.js'
       - 'auth/reset-password.*'
       - 'scripts/password-recovery-mfa-browser.test.mjs'
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -46,11 +45,3 @@ jobs:
           backend/supabase/functions/admin-api/adminSecurityGuard.test.ts
           backend/supabase/functions/admin-api/edgeStaffSessionMfaPolicy.test.ts
           backend/src/domains/auth/api/staffLoginHttpHandler.test.ts
-  unavailable:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Reject live execution until operator bindings are reviewed
-        run: |
-          echo 'Live account recovery is disabled. No credentials are bound to this workflow.'
-          exit 1
