@@ -1,5 +1,13 @@
 # Campaign served-worker source qualification
 
+## Current entry point
+
+Domain validation selects the Campaign served-worker suite on pull requests to main that touch the harness or its suite. Database checks runs the disposable job. The workflow has no hosted environment, dispatch trigger or deployment authority. Vercel Git deployment is disabled globally.
+
+The unchanged-backend check compares the event's immutable main base and the exact checked-out PR head. It checks the working tree after installation, including new untracked source files. Any drift in backend/src, backend/supabase/functions or backend/supabase/config.toml blocks this harness-only change. Keep harness changes separate from backend edits. The original November reference predates subsequently accepted backend changes. Using that fixed reference would block a clean harness-only change on today's main.
+
+## Historical qualification notes
+
 Separate owner branch fix/campaign-served-worker-20261126, based on exact
 b62f10ffda169fd6f884cc3a254c136fbd6b862d. PR1064 suffix qualification is unchanged.
 Kohner authorized the isolated runner acquisition and disposable test in

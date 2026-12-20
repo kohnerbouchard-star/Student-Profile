@@ -3738,7 +3738,7 @@
       }
     },
     "jobs": {
-      "source": [
+      "database": [
         "campaign-served-worker__disposable-worker"
       ]
     }

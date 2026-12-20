@@ -99,13 +99,11 @@ source = replaceExactlyOnce(
   source,
   "Banking/Loans matched currency balances",
   `async function bankingBalances(page) {
-  const checking = page.locator('[data-player-banking-balance^="checking:"] h3').first();
-  const savings = page.locator('[data-player-banking-balance^="savings:"] h3').first();
-  await checking.waitFor({ state: "visible", timeout: 30_000 });
-  await savings.waitFor({ state: "visible", timeout: 30_000 });
+  const checkingCard = page.locator('[data-player-banking-balance^="checking:"]').first();
+  const savingsCard = page.locator('[data-player-banking-balance^="savings:"]').first();
   return {
-    checking: numberFromText(await checking.textContent()),
-    savings: numberFromText(await savings.textContent()),
+    checking: await postedBalance(checkingCard),
+    savings: await postedBalance(savingsCard),
   };
 }`,
   `async function bankingBalances(page) {
@@ -137,12 +135,10 @@ source = replaceExactlyOnce(
   const savingsCard = page.locator(
     \`[data-player-banking-balance="savings:\${currencyCode}"]\`,
   ).first();
-  await checkingCard.waitFor({ state: "visible", timeout: 30_000 });
-  await savingsCard.waitFor({ state: "visible", timeout: 30_000 });
   return {
     currencyCode,
-    checking: numberFromText(await checkingCard.locator("h3").textContent()),
-    savings: numberFromText(await savingsCard.locator("h3").textContent()),
+    checking: await postedBalance(checkingCard),
+    savings: await postedBalance(savingsCard),
   };
 }`,
 );

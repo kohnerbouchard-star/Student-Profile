@@ -94,6 +94,7 @@ class Routing(unittest.TestCase):
             self.assertIn('business-player-store-cutover-v2__verify-player-terminal-and-chromium',browser['browser'])
             self.assertIn('roster-connected-e2e__paired-roster', browser['connected'])
             self.assertIn('loan-review-transition-qualification__loan-review',domain['database'])
+            self.assertIn('campaign-served-worker__disposable-worker',domain['database'])
             self.assertFalse(any('materialize-inventory' in key for keys in domain.values() for key in keys))
         for suite in STORE:
             self.assertIn('player_chromium',self.catalog[suite]['jobs']['browser'])
