@@ -77,6 +77,14 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
   function update() {
     const state = controller.getState();
     const busy = ["loading", "saving"].includes(state.status);
+    const previousFocus = root.ownerDocument.activeElement;
+    const restoreRefreshFocus = root.contains(previousFocus)
+      && previousFocus.matches("[data-lifecycle-refresh], [data-lifecycle-refresh-progress]");
+    const refresh = button("Refresh status", () => { closeReview(); void controller.load(); }, { disabled: busy });
+    refresh.dataset.lifecycleRefresh = "";
+    const progress = state.status === "loading"
+      ? createElement("p", { attrs: { role: "status", tabindex: -1 }, dataset: { lifecycleRefreshProgress: "" }, text: "Checking game status…" })
+      : null;
     root.setAttribute("aria-busy", String(busy));
     root.dataset.lifecycleState = state.status;
     const content = [
@@ -85,11 +93,12 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
           createElement("span", { className: "admin-overview__panel-kicker", text: "Teacher controls" }),
           createElement("h2", { text: "Game status" }),
         ] }),
-        button("Refresh status", () => { closeReview(); void controller.load(); }, { disabled: busy }),
+        refresh,
       ] }),
       createElement("p", { text: "See whether this class is open, paused, or ended." }),
     ];
-    if (busy) content.push(createElement("p", { attrs: { role: "status" }, text: state.status === "saving" ? "Applying change…" : "Checking game status…" }));
+    if (progress) content.push(progress);
+    if (state.status === "saving") content.push(createElement("p", { attrs: { role: "status" }, text: "Applying change…" }));
     if (state.lifecycle) {
       const model = state.lifecycle;
       const canPlay = model.state === "active" && model.operationalStatus === "active";
@@ -129,6 +138,7 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       createElement("p", { text: `Class revision ${state.lifecycle.version}` }),
     ] }));
     root.replaceChildren(...content);
+    if (restoreRefreshFocus && root.isConnected) (progress || refresh).focus({ preventScroll: true });
   }
   function setGameName(name) {
     const next = String(name || "").trim().slice(0, 160);
