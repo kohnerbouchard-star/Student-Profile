@@ -2,7 +2,11 @@
 
 ## Status
 
-Design and implementation contract. Production promotion remains blocked until the database, Edge Function, and staged Vercel evidence all pass for the exact same current `main` commit.
+**Historical design.** The separate attestation and promotion workflows
+described below have been retired. Git auto-deployment is disabled on all
+branches. Follow the [release runbook](release-pipeline.md#one-release-owner)
+for protected deployment, staging evidence, promotion and compatible recovery.
+Do not switch a Vercel deployment independently of the database and Edge checks.
 
 ## Control objective
 

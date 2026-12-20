@@ -1,14 +1,16 @@
 # Staging readiness preflight
 
-This gate answers one narrow question: does a proposed immutable `main` commit
-have current, repository-verifiable evidence for an isolated staging rehearsal?
-It does not deploy anything, query a live service, rotate credentials, approve a
-release, or manufacture missing evidence.
+The separate **Staging Readiness Preflight** workflow and its npm commands
+were retired. Current staging qualification follows the
+[release runbook](release-pipeline.md#qualification-and-immutable-evidence).
+**Deploy Staging** authenticates the exact successful main CI attempt and
+native reference before protected review. Use **Verify Release** for a
+supported inspection of a specific release.
 
-The validator fails closed. A missing file, stale timestamp, digest mismatch,
-uncontained legacy runtime, shared environment identity, migration mismatch,
-unknown Edge Function, missing secret **name**, absent recovery rehearsal, or
-source commit mismatch blocks the preflight.
+## Historical rehearsal checklist
+
+The following manifest and capture order document the former gate.
+They cannot replace current release receipts or authorize any hosted change.
 
 ## Evidence boundary
 
@@ -60,35 +62,6 @@ expire after 90 days. The deployment manifest itself expires after 24 hours.
 7. Rehearse the artifact rollback target and the isolated full restore. Record
    observed RPO/RTO and require both to meet their objectives.
 8. Obtain the named staging approval only after the evidence is complete.
-
-## Local validation
-
-Use the repository-pinned Node and npm versions, then run:
-
-```sh
-npm ci
-npm run test:deployment-readiness
-npm run preflight:staging -- \
-  --manifest docs/operations/evidence/staging-deployment-YYYY-MM-DD.json \
-  --expected-commit <40-character-main-commit>
-```
-
-Success prints a small JSON readiness summary containing identifiers and secret
-names only. Failure prints every blocking condition and exits nonzero.
-
-## Protected workflow
-
-Run **Staging Readiness Preflight** manually with the committed manifest path and
-immutable release commit. The job requires the GitHub `staging` environment and
-proves that the selected commit is an ancestor of current `main` and that every
-follow-up change is confined to `docs/operations/evidence/**`. It then checks the
-current repository tree against the selected commit's artifacts and evidence.
-The workflow reads repository contents only; it does not receive deployment
-credentials and cannot mutate infrastructure.
-
-The validator-test job also runs on pull requests that change the preflight,
-operations evidence, or package script. A green validator test is proof only
-that the gate behaves correctly. It is not proof that staging is ready.
 
 ## Blocked-state response
 

@@ -563,6 +563,19 @@ test("PR 1165 binds browser acceptance to validation only", async () => {
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
 });
 
+test("PR 1167 limits validation and runbook changes to the reviewed files", async () => {
+  const manifestPath = authorityPathForPullRequest(1167);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1167, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 33);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
 test("PR 1168 binds World, Arrival, Inventory and Progression focus readiness to validation only", async () => {
   const manifestPath = authorityPathForPullRequest(1168);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));

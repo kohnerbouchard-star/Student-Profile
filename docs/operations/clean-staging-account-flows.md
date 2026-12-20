@@ -1,13 +1,23 @@
 # Clean staging account flows
 
-- Target Supabase project: ECON SIM STAGING CLEAN (`hyagywlfurjjscsfxhkr`). Use this project only. Do not copy production auth users, mail secrets, or templates.
-- Confirm that the intended protected Preview belongs to the Vercel project `econovaria-staging-clean` and reports the clean staging project ref. Set `ECONOVARIA_BROWSER_ORIGIN` to that exact Preview origin. Set the staging Auth site URL and exact email redirect allowlist to the staging app and required callback paths. Do not use a wildcard or the staging project's unverified public alias.
-- Configure a staging-only mail sender and test recipient. The staged verification endpoint's `ECONOVARIA_EMAIL_VERIFICATION_RETURN_URL` and the email verification link configuration must stay on the staging flow. Check the live signup mail settings before enabling either `bootstrap-api` or `classroom-api`, both of which can initiate signup. Use only test identities.
-- Deploy the isolated recovery handler only after that configuration is verified. If target configuration is absent or invalid, clean staging intentionally refuses recovery without returning a token or linking to production. Preserve the existing production handler and its configuration.
-- Verify signup → email verification → sign-in, and separately password reset → fresh sign-in and MFA, with a synthetic Staff account. Check the actual email host, browser return host, Supabase project ref, and final authorization. A deployed function or a passing health check does not complete this test.
+## Current release and verification
 
-This change prepares the recovery source; it does not deploy functions, change Auth settings, send mail, or perform recovery.
+Use the [protected release runbook](release-pipeline.md#one-release-owner) and
+the [configured staging targets](../../config/release/environments.json).
+Only **Deploy Staging** can release staging Edge code. The
+[account recovery suite](../../config/ci/suites/staging-account-recovery.yml)
+runs synthetic and disposable checks through Domain validation. It cannot
+operate on a hosted account.
 
+- Verify the protected deployment, source SHA, clean Supabase project and exact generated HTTPS origin. The isolated staging Vercel project uses its production target. Reject branch aliases, wildcard redirects and unverified public aliases.
+- Check `ECONOVARIA_BROWSER_ORIGIN`, the Auth site URL, redirect allowlist, staging sender and `ECONOVARIA_EMAIL_VERIFICATION_RETURN_URL` against that deployment. Keep production users, templates and mail secrets out of staging. Missing or invalid settings must block recovery.
+- Follow the [temporary first enrollment](release-pipeline.md#temporary-first-enrollment) handoff for a dedicated test Staff identity. Verify signup, email confirmation and sign-in separately from password reset, fresh sign-in and MFA. Record the source, project, return origin and sanitized outcomes. Health checks alone cannot prove these journeys.
+
+## Historical PR #1077 evidence
+
+The dated records below describe the earlier branch and workflow audit.
+Their trigger lists, opt-outs and release jobs have been superseded by the
+[workflow inventory](release-workflow-inventory.md). Keep them for comparison only.
 
 ## 2026-12-03 source reconciliation
 

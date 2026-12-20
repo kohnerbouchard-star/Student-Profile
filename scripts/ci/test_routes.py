@@ -17,7 +17,16 @@ class Routing(unittest.TestCase):
     def test_reproducible_and_complete(self):
         for path, generated in files().items():
             self.assertEqual(path.read_text(), generated, str(path))
-        self.assertEqual(len(list(W.glob('*.yml'))), 14)
+        policy = json.loads((ROOT/'config/release/workflow-dispositions.json').read_text())['workflows']
+        workflows = {str(p.relative_to(ROOT)) for p in W.iterdir() if p.suffix in ('.yml', '.yaml')}
+        self.assertEqual(workflows, {row['path'] for row in policy if not row['removed']})
+        self.assertEqual(len(workflows), 14)
+        historical = {Path(row['path']).stem for row in policy
+                      if row.get('retirementClass') == 'validation-consolidation'}
+        self.assertEqual(historical - set(self.catalog), {'sync-exchange-calendar-config-v1'})
+        self.assertTrue(all(p.suffix == '.yml' for p in S.iterdir() if p.is_file()))
+        self.assertTrue(all(any(record['jobs'].values()) for record in self.catalog.values()))
+        self.assertEqual(set(self.catalog) - historical, {'task9-disposable-mixed-qualification'})
         self.assertEqual(len(self.catalog), 104)
         self.assertEqual(len(self.workers['marketplace']), 1)
         for group, jobs in self.workers.items():
@@ -146,12 +155,49 @@ class Routing(unittest.TestCase):
             self.assertIn('player_chromium',self.catalog[suite]['jobs']['browser'])
         steps = str(self.workers['browser']['player_chromium']['steps'])
         for command in ('manual-pr-context','verify-player-cross-cutting-authority','npm run browser',
-                        'npm run runtime-integration','business-banking-surface','npm run verify'):
+                        'npm run verify'):
             self.assertIn(command,steps)
         replay = str(self.workers['database']['store_replay']['steps'])
         self.assertEqual(replay.count('supabase db reset --workdir backend --local'),2)
         self.assertIn('player-contract-public-key-resolution-migration',replay)
         self.assertIn('redact-econovaria-ci-log',replay)
+
+    def test_shared_player_runs_each_retained_surface_once_before_chromium(self):
+        job = self.workers['browser']['player_chromium']
+        steps = job['steps']
+        verify, = [s for s in steps if s.get('id') == 'player-terminal-verify']
+        self.assertEqual(verify['working-directory'], 'player-terminal')
+        self.assertEqual(verify['shell'], 'bash')
+        self.assertFalse({'if', 'continue-on-error', 'env'} & verify.keys())
+        self.assertEqual(verify['run'].splitlines(), [
+            'set -o pipefail',
+            'npm run verify 2>&1 | tee "$RUNNER_TEMP/player-terminal-verify.log"'])
+        self.assertLess(steps.index(verify), next(i for i, s in enumerate(steps)
+                                                 if s.get('name') == 'Install Chromium'))
+
+        # Follow the actual fail-fast package scripts. A script in the
+        # manifest alone is insufficient if verify no longer invokes it.
+        scripts = json.loads((ROOT/'player-terminal/package.json').read_text())['scripts']
+        chain = scripts['verify'].split(' && ')
+        commands = []
+        for step in chain:
+            self.assertRegex(step, r'^npm run [a-z0-9:-]+$')
+            commands.extend(scripts[step.removeprefix('npm run ')].split(' && '))
+        runs = '\n'.join(step.get('run', '') for step in steps)
+        self.assertEqual(runs.count('npm run verify'), 1)
+        for name, command in {
+            'check': 'node tools/check-source.mjs',
+            'adapter': 'node tests/student-profile-adapter.mjs',
+            'capability-manifest-current': 'node --experimental-strip-types tests/current-capability-manifest.mjs',
+            'runtime-integration': 'node tests/student-profile-runtime-integration.mjs',
+            'loans-lifecycle': 'node tests/business-banking-surface.mjs',
+        }.items():
+            with self.subTest(script=name):
+                self.assertEqual(chain.count('npm run ' + name), 1)
+                self.assertEqual(scripts[name].split(' && ')[0], command)
+                self.assertEqual(commands.count(command), 1)
+                self.assertNotIn('npm run ' + name, runs)
+                self.assertNotIn(command, runs)
 
     def test_review_state_does_not_repeat_the_regression_run(self):
         historical = {k for k,v in self.catalog.items() if 'types' in v['events'].get('pull_request', {})}
@@ -172,6 +218,33 @@ class Routing(unittest.TestCase):
                                      env=env,capture_output=True,text=True,check=True)
                 self.assertEqual(run.stdout.splitlines(), ['test']*tests + ['run security:verify'])
 
+    def test_removed_writers_and_recovery_stub_have_no_inputs_or_execution(self):
+        self.assertNotIn('sync-exchange-calendar-config-v1', self.catalog)
+        for suite, jobs in [('business-workforce-payroll-v2', {'authority-contract', 'backend-typecheck'}),
+                            ('staging-account-recovery', {'contracts'})]:
+            doc = yaml.load((S/(suite + '.yml')).read_text(), Loader=Loader)
+            self.assertEqual(set(doc['jobs']), jobs)
+            self.assertEqual(set(self.catalog[suite]['jobs']['source']), {suite + '__' + j for j in jobs})
+        self.assertEqual(set(self.catalog['staging-account-recovery']['events']), {'pull_request'})
+        self.assertIn('workflow_dispatch', self.catalog['business-workforce-payroll-v2']['events'])
+
+    def test_group_gate_requires_exact_results_even_if_a_whole_caller_is_missing(self):
+        for family in ('domain', 'browser'):
+            gate = caller(family, self.catalog, self.workers)['jobs']['result']
+            step, = gate['steps']
+            names = set(gate['needs']) - {'scope'}
+            selected = 'source' if family == 'domain' else 'connected'
+            outputs = {name: ('["job"]' if name == selected else '[]') for name in names}
+            valid = {name: {'result': 'success' if name == selected else 'skipped'} for name in names}
+            valid['scope'] = {'result': 'success', 'outputs': outputs}
+            for results, ok in [(valid, True), ({k:v for k,v in valid.items() if k != selected}, False),
+                                ({**valid, 'extra': {'result':'success'}}, False),
+                                ({**valid, selected:{'result':'skipped'}}, False),
+                                ({**valid, 'scope': {'result':'failure', 'outputs':outputs}}, False)]:
+                env = dict(os.environ, RESULTS=json.dumps(results))
+                proc = subprocess.run(['bash','-e','-c',step['run']],env=env,capture_output=True)
+                self.assertEqual(proc.returncode == 0, ok, results)
+
     def test_do_not_grant_status_write_to_execution(self):
         jobs = caller('domain',self.catalog,self.workers)['jobs']
         self.assertEqual(jobs['marketplace']['permissions'],{'contents':'read'})
@@ -180,7 +253,7 @@ class Routing(unittest.TestCase):
         self.assertIn('needs.marketplace.result',str(jobs['marketplace_status']))
 
     def test_gate_cannot_turn_missing_skipped_cancelled_or_extra_jobs_green(self):
-        for expected, actual, ok in [(['a'],{'a':'success','b':'skipped'},True), (['a'],{},False),
+        for expected, actual, ok in [(['a'],{'a':'success','b':'skipped'},True), (['a'],{},False), (['a','a'],{'a':'success'},False),
                                     (['a'],{'a':'skipped'},False), (['a'],{'a':'cancelled'},False),
                                     (['a'],{'a':'failure'},False), (['a'],{'a':'success','b':'success'},False)]:
             env = dict(os.environ, EXPECTED=json.dumps(expected),

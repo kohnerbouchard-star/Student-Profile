@@ -97,19 +97,15 @@ remain unless the affected jobs are reconciled first.
 
 ## Deployment controls
 
-Pull requests and pushes to `main` run contract tests only. Staging deployment
-is available only through `workflow_dispatch`, requires the exact phrase:
+The dedicated license workflow and its scheduler switch are retired.
+Use the [protected release pipeline](../operations/release-pipeline.md#one-release-owner)
+for any reviewed staging release. A successful Release Pipeline CI run on
+current `main` can start **Deploy Staging**. The protected review, exact
+source and artifact checks still apply. Keep issuance disabled until the
+separate activation prerequisites below are verified. Third-party Actions
+must remain pinned to immutable commits.
 
-```text
-DEPLOY LICENSE ISSUANCE TO STAGING
-```
-
-and targets the staging project reference. The workflow disables the worker
-scheduler before any optional activation. Scheduler activation is a separate,
-default-off boolean control. Every third-party GitHub Action is pinned to an
-immutable commit SHA.
-
-No production deployment job exists.
+No production deployment job exists for license issuance alone.
 
 ## Required provider adapter
 
