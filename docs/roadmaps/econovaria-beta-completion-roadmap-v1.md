@@ -1,5 +1,7 @@
 # Econovaria Complete Development Roadmap
 
+**20 December · RP-07 and RP-09 IN_PROGRESS.** #1162 merged at e65a37ab1. [#1163](https://github.com/kohnerbouchard-star/Student-Profile/pull/1163) implements protected staging database preparation at b4ed6abe9. [Release ledger](econovaria-release-pipeline-overhaul-v1.md) records the eight pending migrations and the missing hosted traffic controller. No hosted application or enrollment has been proved.
+
 **20 December · RP-09 IN_PROGRESS.** [Draft #1162](https://github.com/kohnerbouchard-star/Student-Profile/pull/1162) starts at 8e6dbda65 on merged #1161. See the release ledger for temporary first enrollment. Protected setup, real fixtures, traffic enforcement and full staging qualification remain outstanding.
 
 ## RP-09 clean staging BFF target correction — 18 December 2026
@@ -127,6 +129,8 @@ The historical controller record described #296 as closed without merge, #298 as
 The [protected qualification record](econovaria-audit-remediation-2026-12-08.md#protected-qualification-and-merge-progress) records the merged tasks, protected staging receipts and remaining checks. Both Task 03 migrations and its manufacturing timer passed clean staging.
 
 ## Scope Intake
+
+- **RP-07 and RP-09, 20 December.** Prepare the eight pending migrations on disposable clean staging before first enrollment. Preserve caller and worker protections and normal authenticated release checks. This adds a manual mode to Deploy Staging only.
 
 - **`RELEASE-PIPELINE-OVERHAUL-20261214` / RP-07 and RP-09 — Backup and recovery policy correction (2026-12-18).** `IN_PROGRESS`, implementation on existing [PR #1159](https://github.com/kohnerbouchard-star/Student-Profile/pull/1159), `docs/backup-recovery-plan-20261218`, from main `febbafc4819de6f1d47f93854202a9a57201d55c`. Owner requested documentation first, then source implementation, and explicitly confirmed staging data is disposable. Scope includes canonical release/capture/evidence source and tests, central environment and migration policy, the existing recovery/native-CI workflows, one forward internal-trigger permission migration, and five existing plan/runbook documents. No replacement release executor, roadmap, hosted database application, provider credential change, schedule activation or production promotion. The [current checkpoint](econovaria-release-pipeline-overhaul-v1.md#18-december-backup-and-recovery-correction) records the new mode boundaries and ordered remaining qualification. Keep source implementation, merge, capture/restore activation and hosted acceptance separate; unrelated application/frontend owners remain unchanged.
 
