@@ -6343,7 +6343,8 @@
         ],
         "paths": [
           "config/ci/suites/task9-disposable-mixed-qualification.yml",
-          "scripts/task9-native-mixed-load.py"
+          "scripts/task9-native-mixed-load.py",
+          "scripts/ci/task9_reset.py"
         ]
       }
     },

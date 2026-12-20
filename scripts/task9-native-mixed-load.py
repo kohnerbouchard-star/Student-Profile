@@ -16,6 +16,7 @@ import tempfile
 import threading
 import time
 import traceback
+from ci.task9_reset import reset_database
 
 FROZEN = "c4caaef8150196cf58f1c044bfff34b9c06e4b64"
 TOKEN = secrets.token_hex(3)
@@ -310,7 +311,8 @@ try:
     if args.driver_head:
         assert re.fullmatch(r"[0-9a-f]{40}", args.driver_head) and args.driver_head == driver_head
         assert Path(__file__).resolve() == repo / "scripts/task9-native-mixed-load.py"
-        command(["git", "-C", str(repo), "diff", "--exit-code", "HEAD", "--", "scripts/task9-native-mixed-load.py"])
+        command(["git", "-C", str(repo), "diff", "--exit-code", "HEAD", "--",
+                 "scripts/task9-native-mixed-load.py", "scripts/ci/task9_reset.py"])
     receipt["driverHead"] = driver_head
     assert command([supabase, "--version"]).splitlines()[-1] == "2.109.1"
     paths = command(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", FROZEN, "backend/supabase/migrations"]).splitlines()
@@ -358,10 +360,9 @@ try:
             command([supabase, "start", "--workdir", "backend", "--exclude",
                      "realtime,imgproxy,studio,mailpit,postgres-meta,edge-runtime,logflare,vector,supavisor,gotrue,storage-api"],
                     cwd=sandbox, seconds=480)
-            container = assert_owner()
             stage = "migration-replay"
-            command([supabase, "db", "reset", "--workdir", "backend", "--local"], cwd=sandbox, seconds=300)
-            assert_owner()
+            container = reset_database(command, assert_owner, supabase, sandbox)
+            receipt["resetReplacementVerified"] = True
             witness = sql("select current_database(),inet_server_port(),count(*) from public.game_sessions;")
             assert witness == "postgres|5432|0", "Database identity or clean fixture did not match"
             sql("""select cron.alter_job(jobid, active=>false) from cron.job
@@ -373,6 +374,7 @@ try:
             sql("select cron.alter_job(jobid, active=>false) from cron.job where active;")
             applied = sql("select version from supabase_migrations.schema_migrations order by version;").splitlines()
             assert sorted(applied) == sorted(migration_versions), "Migration ledger did not match the frozen replay"
+            assert assert_owner() == container, "Database changed during replay verification"
             receipt["migrationsApplied"] = len(applied)
             stage = "seed-payroll-fx"
             service_key = disposable_service_token()

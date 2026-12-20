@@ -98,6 +98,7 @@ class Routing(unittest.TestCase):
             return key in plan(self.catalog, 'domain', event, payload, branch, {change})['database']
 
         self.assertTrue(scheduled())
+        self.assertTrue(scheduled('scripts/ci/task9_reset.py'))
         self.assertTrue(scheduled('config/ci/suites/' + suite + '.yml'))
         self.assertFalse(scheduled('README.md'))
         self.assertFalse(scheduled(branch='other'))
