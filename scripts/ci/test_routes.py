@@ -68,6 +68,15 @@ class Routing(unittest.TestCase):
         self.assertTrue(matches(['docs/a'], ['**', '!docs/**', 'docs/a']))
         self.assertFalse(matches(['readmeXmd'], ['readme.md']))
 
+    def test_admin_share_and_connected_journey_owners(self):
+        shared = {'admin/dist/admin-overview-boot.js', 'admin/game-session-mount-lifecycle.js',
+                  'admin/game-session-controls.js'}
+        for path in shared | {'scripts/player-multiplayer-browser-acceptance-core.mjs'}:
+            result = plan(self.catalog, 'browser', 'pull_request', {'action':'synchronize'}, 'main', {path})
+            self.assertIn('player-multiplayer-load-e2e__connected-player-runtime', result['connected'], path)
+            if path in shared:
+                self.assertIn('admin-game-session-controls__verify', result['browser'], path)
+
     def test_rename_and_deletion(self):
         diff = b'R100\0.github/workflows/foo.yml\0config/ci/suites/foo.yml\0D\0old\0R091\0a\0b\0M\0config/ci/suites/bar.yml\0'
         self.assertEqual(normalize_diff(diff), {'old','a','b','config/ci/suites/bar.yml','.github/workflows/bar.yml'})
