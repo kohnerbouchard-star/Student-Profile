@@ -78,7 +78,7 @@ test("complete evidence requires exact immutable identities and passing checks",
 
 
 test("normal restore CI executes only the isolated disposable query fixture", () => {
-  const workflow = readFileSync(".github/workflows/backup-restore-contract.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/backup-restore-contract.yml", "utf8");
   const manifest = JSON.parse(readFileSync("package.json", "utf8"));
   assert.equal(manifest.scripts["test:restore-integrity"], "node scripts/restore-integrity-fixture.mjs");
   assert.equal((workflow.match(/scripts\/restore-integrity-fixture\*/gu) || []).length, 2);

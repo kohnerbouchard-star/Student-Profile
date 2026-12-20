@@ -13,8 +13,12 @@ const files = Object.freeze({
   bankingWorkflow: ".github/workflows/banking-fx-clearing-v1.yml",
 });
 
+// The historical PR allowlist still identifies the original path.
+const suiteInput = path => path === files.bankingWorkflow
+  ? "config/ci/suites/banking-fx-clearing-v1.yml" : path;
+
 const source = Object.fromEntries(
-  Object.entries(files).map(([key, path]) => [key, readFileSync(path, "utf8")]),
+  Object.entries(files).map(([key, path]) => [key, readFileSync(suiteInput(path), "utf8")]),
 );
 const authority = JSON.parse(source.authority);
 

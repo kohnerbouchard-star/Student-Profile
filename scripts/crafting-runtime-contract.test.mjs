@@ -181,9 +181,9 @@ test("equipment slot changes use concurrency-safe idempotency", () => {
 });
 
 test("Crafting workflow is read-only and temporary transport is absent", async () => {
-  const workflow = await readFile(new URL("../.github/workflows/crafting-item-runtime.yml", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../config/ci/suites/crafting-item-runtime.yml", import.meta.url), "utf8");
   assert.doesNotMatch(workflow, /pull_request_target|contents:\s*write|git\s+(push|commit|merge)|update-ref/i);
-  const githubFiles = await walk(new URL("../.github/", import.meta.url));
+  const githubFiles = (await Promise.all(["../.github/", "../config/ci/suites/"].map(relative => walk(new URL(relative, import.meta.url))))).flat();
   const prohibited = githubFiles.filter((path) =>
     /crafting.*(payload|transport|materializ|generator|reconstruct|snapshot|finaliz)|(payload|transport|materializ|generator|reconstruct|snapshot|finaliz).*crafting/i.test(path)
   );

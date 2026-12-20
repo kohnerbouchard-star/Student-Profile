@@ -11,7 +11,7 @@ const source = {
   quoteClock: read("backend/supabase/migrations/20260827111600_multicurrency_stock_buy_quote_clock_v1.sql"),
   quoteAssertions: read("backend/supabase/migrations/20260827111700_multicurrency_stock_buy_quote_assertions_v1.sql"),
   quotePurge: read("backend/supabase/migrations/20260827111800_multicurrency_stock_buy_quote_purge_registry_v1.sql"),
-  workflow: read(".github/workflows/multicurrency-stock-funding-v1.yml"),
+  workflow: read("config/ci/suites/multicurrency-stock-funding-v1.yml"),
 };
 const authority = JSON.parse(
   read("docs/operations/contracts/player-cross-cutting/pr-676.json"),

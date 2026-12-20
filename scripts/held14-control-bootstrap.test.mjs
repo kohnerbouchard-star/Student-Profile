@@ -20,6 +20,13 @@ import {
   verifyBootstrap,
 } from "./verify-held14-control-bootstrap.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Historical admission records bind the original path in their fixture tree.
+function fixtureInput(file) {
+  const source = file.startsWith(".github/workflows/")
+    ? file.replace(".github/workflows/", "config/ci/suites/")
+    : file;
+  return path.join(ROOT, source);
+}
 const REPO = "kohnerbouchard-star/Student-Profile";
 function fixture(t, mutate = () => {}) {
   const cwd = mkdtempSync(path.join(tmpdir(), "held14-bootstrap-test-"));
@@ -57,7 +64,7 @@ function fixture(t, mutate = () => {}) {
     ".github/workflows/economic-balance-exploit-lab.yml",
   ];
   for (const file of fields) {
-    put(file, readFileSync(path.join(ROOT, file), "utf8"));
+    put(file, readFileSync(fixtureInput(file), "utf8"));
   }
   put(
     REGISTRY,
@@ -245,7 +252,7 @@ test("actual Lab workflow invokes the one-control bootstrap and fails a source-P
     "scripts/held14-admission-contracts.mjs",
   ], { cwd: f.cwd });
   const text = readFileSync(
-    path.join(ROOT, ".github/workflows/economic-balance-exploit-lab.yml"),
+    fixtureInput(".github/workflows/economic-balance-exploit-lab.yml"),
     "utf8",
   );
   const step = text.slice(text.indexOf("      - name: Enforce ")).split(
