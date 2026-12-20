@@ -62,8 +62,12 @@ const files = Object.freeze({
   workflow: ".github/workflows/business-multicurrency-treasury-v1.yml",
 });
 
+// The historical PR allowlist still identifies the original path.
+const suiteInput = path => path === files.workflow
+  ? "config/ci/suites/business-multicurrency-treasury-v1.yml" : path;
+
 const source = Object.fromEntries(
-  Object.entries(files).map(([key, path]) => [key, key === "backendCapabilityManifest" ? readEdgeRuntimeSource(path, "utf8") : readFileSync(path, "utf8")]),
+  Object.entries(files).map(([key, path]) => [key, key === "backendCapabilityManifest" ? readEdgeRuntimeSource(path, "utf8") : readFileSync(suiteInput(path), "utf8")]),
 );
 const procurementPage = businessProcurementSource();
 const installedPage = readInstalledBusinessPageSource();

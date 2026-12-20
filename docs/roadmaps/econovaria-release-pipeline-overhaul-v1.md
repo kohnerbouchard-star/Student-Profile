@@ -1,5 +1,9 @@
 # Econovaria release pipeline overhaul v1
 
+## Actions consolidation · 20 December 2026
+
+[Draft PR #1164](https://github.com/kohnerbouchard-star/Student-Profile/pull/1164) extends RP-00, RP-03 and RP-04 from e65a37ab. [Workflow consolidation](../operations/ci-validation.md) is IN_PROGRESS pending hosted validation. The release inventory records the prior workflow identities. The compiler maps feature checks to four reusable workers. Staging verifies completed source evidence before approval. Focused Player CSS and browser assertions address the failures observed on the baseline. No migrations, routes or RPCs change. RP-07 and RP-09 remain open. Verify both fixture journeys and real ingress separately. Coordinate staging preparation in #1163 and refresh the Roster pins if the base advances.
+
 **20 December · RP-09 IN_PROGRESS.** [Draft #1162](https://github.com/kohnerbouchard-star/Student-Profile/pull/1162) starts at 8e6dbda65. The existing Deploy Staging workflow, CLI, enrollment, adapters, schema checks and bootstrap-api implement temporary setup. No migration, new workflow, RPC or application route. The 46 observed v35 files matched 3c92c1543ed5c5cd247f782673e131eebedde6cb. Local origin, compatibility and no-write tests passed. See PR checks for CI. Next verify protected setup, enroll genuine fixtures and qualify controller coverage before the full release. No hosted setup or production proof claimed.
 
 **Authority:** repository-wide completion remains governed by [the beta completion roadmap](econovaria-beta-completion-roadmap-v1.md). This document is the detailed scope, task ledger, and resume checkpoint for `RELEASE-PIPELINE-OVERHAUL-20261214`.

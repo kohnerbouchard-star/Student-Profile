@@ -14,6 +14,10 @@ export const CANONICAL_WORKFLOWS = Object.freeze([
   '.github/workflows/release-recovery.yml',
   BACKUP_WORKFLOW,
 ]);
+export const VALIDATION_WORKFLOWS = Object.freeze([
+  'domain-validation', 'browser-validation', 'browser-checks', 'connected-checks', 'database-checks', 'source-checks',
+].map(name => '.github/workflows/' + name + '.yml'));
+const validationDestinations = new Set(['.github/workflows/domain-validation.yml', '.github/workflows/browser-validation.yml']);
 const dispositions = new Set(['validation', 'operational', 'retired']);
 const unquote = value => value.replace(/^(['"])(.*)\1$/, '$2');
 const unique = values => [...new Set(values)].sort();
@@ -69,10 +73,25 @@ export function validateDispositionPolicy(policy, files) {
   for (const entry of indexed.values()) {
     if (entry.removed) assert.ok(!current.has(entry.path), `Retired workflow was restored as a bypass: ${entry.path}`);
     else assert.ok(current.has(entry.path), `Inventoried workflow is missing; record the retirement migration explicitly: ${entry.path}`);
+    if (entry.retirementClass === 'validation-consolidation') {
+      assert.ok(entry.baseline && entry.removed && entry.owner === 'ci-validation' &&
+        entry.formerOwner !== policy.canonicalWorkflowOwner && ['validation','operational'].includes(entry.formerDisposition),
+        'Validation consolidation cannot reassign retired release authority.');
+      const sync = entry.path === '.github/workflows/sync-exchange-calendar-config-v1.yml';
+      for (const replacement of entry.replacement) {
+        assert.ok(current.has(replacement) && (sync ? replacement === '.github/workflows/branch-hygiene.yml' :
+          validationDestinations.has(replacement)), 'Invalid validation replacement.');
+      }
+      continue;
+    }
     for (const replacement of entry.replacement) {
       assert.ok(replacement !== BACKUP_WORKFLOW && CANONICAL_WORKFLOWS.includes(replacement), `Replacement is not a canonical release owner: ${entry.path}`);
       assert.ok(current.has(replacement), `Replacement workflow is missing: ${replacement}`);
     }
+  }
+  for (const file of VALIDATION_WORKFLOWS) {
+    assert.equal(indexed.get(file)?.owner, 'ci-validation', 'Missing validation owner.');
+    assert.equal(indexed.get(file)?.disposition, 'validation', 'Missing validation workflow.');
   }
   for (const file of CANONICAL_WORKFLOWS) {
     assert.equal(indexed.get(file)?.owner, policy.canonicalWorkflowOwner, `Canonical workflow has conflicting ownership: ${file}`);
@@ -146,7 +165,7 @@ export function renderWorkflowInventory(inventory) {
     '| Entry point | Immutable input and result |',
     '| --- | --- |',
     '| `release-pipeline-ci.yml` | Full repository tests, backend typechecks/smoke, and credential scanning run alongside disposable Supabase replay and PostgreSQL 17 migration/maintenance engine checks. Both database jobs are mandatory for every main candidate and relevant PR change. The exact-source database reference is uploaded separately; inapplicable PR database checks are explicitly NOT_NEEDED. |',
-    '| `deploy-staging.yml` | Main push/manual dispatch builds `github.sha`; protected staging waits for the same-source release CI, then applies, deploys, and verifies. The manifest and receipt share an immutable attempt-specific staging artifact. |',
+    '| `deploy-staging.yml` | A successful main push CI completion or manual dispatch authenticates the exact main commit and native artifact before approval. Protected staging rechecks the binding before applying, deploying and verifying. The manifest and receipt share an immutable attempt-specific staging artifact. |',
     '| `promote-production.yml` | A successful staging run ID is verified through the GitHub API before downloading its immutable artifact ID. Protected production consumes the same manifest, verifies live state and both personas, then explicitly promotes that Vercel deployment. |',
     '| `release-verify.yml` | A trusted environment release run supplies the manifest; inspection has read-only repository permission and invokes only the read-only CLI operation. |',
     '| `release-recovery.yml` | The manual `controls` operation authenticates a signed independent restore report. The separate `recover` operation verifies both current and predecessor runs before restoring a compatible runtime and retaining the live schema. |',

@@ -57,7 +57,7 @@ test('exact waiter and blocker identities are required', () => {
   }
 });
 test('workflow restores after failures and independently checks restoration', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../config/ci/suites/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
   const section = workflow.slice(workflow.indexOf('      - name: REF025 disposable race phase'), workflow.indexOf('      - name: REF025 separate income phase'));
   assert.equal((section.match(/if: always\(\)/g) || []).length, 2);
   assert(section.indexOf('--attest') < section.indexOf('supabase db reset'));
@@ -199,7 +199,7 @@ test('Child4 retains predecessor required checks and exact eligibility-only path
   for (const flag of ['productionDeploymentAllowed', 'productionMutationAllowed', 'secretValuesAllowed']) assert.equal(current[flag], false);
 });
 test('both actual workflow failure chains restore independently and gate the next phase', () => {
-  const workflow = readFileSync(new URL('../.github/workflows/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
+  const workflow = readFileSync(new URL('../config/ci/suites/banking-fx-clearing-v1.yml', import.meta.url), 'utf8');
   const step = name => workflow.split(`      - name: ${name}\n`)[1].split('      - name: ')[0];
   const condition = name => step(name).match(/^        if: (.+)$/mu)[1];
   const admission = condition('REF025 separate income phase');

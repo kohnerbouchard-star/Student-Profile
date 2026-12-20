@@ -8,7 +8,7 @@ for (const gate of ["s.status<>'complete'", "store_receipt_count>0", "cur.curren
 for (const gate of ["enable row level security", "force row level security", "is_game_data_purge_delete_authorized_v1", "BUSINESS_IPO_COMMAND_REQUIRED", "business_controller_matches_request_v1", "ipo_primary_subscription_out", "ipo_primary_subscription"]) assert.ok(foundation.includes(gate), gate);
 // Forward copies keep prior economic logic; only operator checks, read-only
 // management projection and generic IPO bypass denial are changed.
-const workflow = readFileSync(".github/workflows/business-primary-ipo.yml", "utf8");
+const workflow = readFileSync("config/ci/suites/business-primary-ipo.yml", "utf8");
 for (const gate of ["for PASS in 1 2", "supabase db reset", "supabase db advisors", "--fail-on error", "github.event.pull_request.head.sha", "player-business-ipo.spec.mjs", "player-business-workspace.spec.mjs"]) assert.ok(workflow.includes(gate), gate);
 const database = readFileSync("scripts/business-primary-ipo-database.mjs", "utf8");
 for (const gate of ["createPrimaryIpoFixture", "closeIpoOperatingHistory", "pollForDatabaseWait", "BUSINESS_IPO_ALLOCATION_UNAVAILABLE", "BUSINESS_GOVERNANCE_TERMS_IMMUTABLE", "BUSINESS_IPO_IDEMPOTENCY_CONFLICT", "read_owned_business_governance_v2", "otherBefore"]) assert.ok(database.includes(gate), gate);

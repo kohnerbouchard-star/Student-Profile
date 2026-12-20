@@ -70,19 +70,30 @@ test("World onboarding and travel lifecycle is keyboard-operable", async ({ page
     await option.focus();
     await page.keyboard.press("Space");
   }
-  await page.getByRole("button", { name: "Review and confirm class" }).click();
+  await expect(questions.locator('input:checked')).toHaveCount(6);
+  await page.getByRole("button", { name: "Submit answers", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "Analyst" })).toBeVisible();
 
-  await page.locator('form[data-world-form="travelQuote"] select[name="toLocationId"]').selectOption("loc_valerion_capital_v1");
-  await page.getByRole("button", { name: "Calculate authoritative quote" }).click();
-  await expect(page.getByText("AUTHORITATIVE QUOTE", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Confirm travel" }).click();
+  const destination = page.locator('form[data-world-form="travelQuote"] select[name="toLocationId"]');
+  await destination.selectOption("loc_valerion_capital_v1");
+  const destinationLabel = (await destination.locator("option:checked").innerText()).split(" · ")[0];
+  expect(destinationLabel).toMatch(/Valerion/i);
+  await page.getByRole("button", { name: "Get a travel quote", exact: true }).press("Enter");
+  const quote = page.locator('form[data-world-form="travelExecute"]');
+  await expect(quote.getByRole("heading", { name: "Review travel quote", exact: true })).toBeVisible();
+  await expect(quote).toContainText(destinationLabel);
+  await expect(quote).toContainText("Quoted cost");
+  await expect(quote).toContainText("Expires");
+  await expect(quote.locator('input[name="quoteId"]')).toHaveValue(/^trq_[0-9a-f]{32}$/);
+  await quote.getByRole("button", { name: "Confirm travel", exact: true }).press("Enter");
   await expect(page.getByText("ACTIVE JOURNEY")).toBeVisible();
-  await page.getByRole("button", { name: "Complete eligible arrival" }).click();
-  await expect(page.getByText("loc_valerion_capital_v1", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Complete eligible arrival", exact: true }).press("Enter");
+  await expect(page.locator("#world-travel-title")).toHaveText(destinationLabel);
+  await expect(page.locator(".player-world-journey")).toHaveCount(0);
+  await expect(destination.locator('option[value="loc_valerion_capital_v1"]')).toHaveCount(0);
 
   await page.locator('form[data-world-form="residencyRequest"] select[name="countryId"]').selectOption("valerion");
-  await page.getByRole("button", { name: "Request residency review" }).click();
+  await page.getByRole("button", { name: "Request residency review", exact: true }).press("Enter");
   await expect(page.getByText("Request pending")).toBeVisible();
 
   const overflow = await horizontalOverflow(page);
@@ -177,7 +188,8 @@ test("C3E immediate Stock ticket replaces the retired limit-order interface", as
   await expect(buy.locator("[data-player-market-remaining-total]")).toBeVisible();
   await expect(buy.getByRole("button", { name: "Get a buy quote", exact: true })).toBeVisible();
   await expect(sell.getByRole("button", { name: /Review sale/i })).toBeVisible();
-  await expect(page.getByText("REVIEW REQUIRED", { exact: true })).toBeVisible();
+  await expect(buy.getByText("Review a buy quote first", { exact: true })).toBeVisible();
+  await expect(buy.getByText("The quote shows the price, what each account will pay, and when the quote expires.", { exact: true })).toBeVisible();
 });
 
 test("Market listings contain long company names and their metadata", async ({ page }) => {

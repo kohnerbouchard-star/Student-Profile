@@ -70,7 +70,7 @@ const files = {
   ciLogRedactorTests: "scripts/redact-econovaria-ci-log.test.mjs",
   edgeRuntimeIsolation: "scripts/local-edge-runtime-isolation.mjs",
   edgeRuntimeIsolationTests: "scripts/local-edge-runtime-isolation.test.mjs",
-  workflow: ".github/workflows/business-player-store-cutover-v2.yml",
+  workflow: "config/ci/suites/business-player-store-cutover-v2.yml",
 };
 
 const source = Object.fromEntries(

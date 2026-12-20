@@ -88,7 +88,8 @@
   .player-terminal-bell-drawer {
     inset-inline-end: max(12px, env(safe-area-inset-right));
     width: min(380px, calc(100% - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
-    max-block-size: calc(100dvh - var(--player-topbar-size) - 4.5rem - .25rem - env(safe-area-inset-bottom));
+    /* Reserve the same space as the shell for the two-row mobile navigation. */
+    max-block-size: calc(100dvh - var(--player-topbar-size) - 104px - env(safe-area-inset-bottom));
   }
 }
 .player-terminal-modal[data-player-story-cutscene],.player-story-cutscene{border-color:rgba(168,85,247,.35);background:radial-gradient(circle at 50% 0,rgba(168,85,247,.12),transparent 40%),rgba(4,12,24,.98);box-shadow:0 2rem 7rem rgba(0,0,0,.7)}

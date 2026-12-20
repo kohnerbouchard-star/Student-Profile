@@ -52,7 +52,7 @@ test("wrong source, Docker endpoint, project, image, stopped server, stale serve
   }
 });
 test("qualification workflow is PR-only, secret-free and runs focused/full-schema tests", () => {
-  const workflow = readFileSync(".github/workflows/password-reset-transition-qualification.yml", "utf8");
+  const workflow = readFileSync("config/ci/suites/password-reset-transition-qualification.yml", "utf8");
   assert.match(workflow, /on:\n  pull_request:\n    branches: \[main\]/);
   assert.doesNotMatch(workflow, /secrets\.|workflow_dispatch:|pull_request_target:|^  push:|^  schedule:|environment:|continue-on-error:|--linked|--project-ref|functions deploy|db push|docker (?:system|volume|image) prune/m);
   assert.match(workflow, /contents: read/);

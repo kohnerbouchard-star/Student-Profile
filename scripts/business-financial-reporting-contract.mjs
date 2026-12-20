@@ -33,7 +33,7 @@ assert.doesNotMatch(body, /to_jsonb\s*\(|\.metadata|\.request_hash|\.idempotency
 
 const test = readFileSync(new URL("scripts/business-financial-reporting-database.mjs", root), "utf8");
 for (const evidence of ["begin read only", "BUSINESS_NOT_FOUND", "permission denied", "9007199254740993.123456789123456789", "BUSINESS_OPERATING_PERIOD_EVIDENCE_IMMUTABLE", "bounded.truncated", "public.close_claimed_business_operating_period_v1"]) assert.ok(test.includes(evidence), evidence);
-const workflow = readFileSync(new URL(".github/workflows/business-financial-reporting.yml", root), "utf8");
+const workflow = readFileSync(new URL("config/ci/suites/business-financial-reporting.yml", root), "utf8");
 for (const gate of ["for PASS in 1 2", "supabase db reset", "business-financial-reporting-database.mjs", "supabase db advisors", "--fail-on error", "github.event.pull_request.head.sha"]) assert.ok(workflow.includes(gate), gate);
 console.log(`Phase 14A1 source contract passes: ${fileURLToPath(new URL(files[0], directory))}`);
 

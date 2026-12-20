@@ -22,7 +22,7 @@ test('vendor rejects absent hashes, modified bytes and unresolved code dependenc
  }finally{await rm(out,{recursive:true,force:true});}}
 });
 test('source-only PR job and exact branch disable cannot deploy',async()=>{
- const workflow=await readFile('.github/workflows/campaign-served-worker.yml','utf8');
+ const workflow=await readFile('config/ci/suites/campaign-served-worker.yml','utf8');
  assert.match(workflow,/pull_request:/);assert.doesNotMatch(workflow,/workflow_dispatch|pull_request_target|secrets\.|environment:|functions deploy|push:/);
  assert.equal(JSON.parse(await readFile('vercel.json')).git.deploymentEnabled['fix/campaign-served-worker-20261126'],false);
  const run=await readFile('scripts/campaign-served/run.sh','utf8');

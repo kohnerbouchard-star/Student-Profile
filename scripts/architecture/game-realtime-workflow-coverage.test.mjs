@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-const workflows = new URL("../../.github/workflows/", import.meta.url);
+const workflows = new URL("../../config/ci/suites/", import.meta.url);
 
 test("game-public realtime retains former Dashboard workflow path coverage", () => {
   for (const name of [

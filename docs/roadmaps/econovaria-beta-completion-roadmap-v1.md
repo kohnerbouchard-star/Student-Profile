@@ -1,5 +1,9 @@
 # Econovaria Complete Development Roadmap
 
+## Actions consolidation · 20 December 2026
+
+[Draft PR #1164](https://github.com/kohnerbouchard-star/Student-Profile/pull/1164) extends RP-00, RP-03 and RP-04 from e65a37ab. [Workflow consolidation](../operations/ci-validation.md) is IN_PROGRESS pending hosted validation. The release inventory records the prior workflow identities. The compiler maps feature checks to four reusable workers. Staging verifies completed source evidence before approval. Focused Player CSS and browser assertions address the failures observed on the baseline. No migrations, routes or RPCs change. RP-07 and RP-09 remain open. Verify both fixture journeys and real ingress separately. Coordinate staging preparation in #1163 and refresh the Roster pins if the base advances.
+
 **20 December · RP-09 IN_PROGRESS.** [Draft #1162](https://github.com/kohnerbouchard-star/Student-Profile/pull/1162) starts at 8e6dbda65 on merged #1161. See the release ledger for temporary first enrollment. Protected setup, real fixtures, traffic enforcement and full staging qualification remain outstanding.
 
 ## RP-09 clean staging BFF target correction — 18 December 2026

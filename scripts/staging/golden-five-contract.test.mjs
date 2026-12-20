@@ -12,7 +12,7 @@ const SCRIPT_PATHS = Object.freeze([
 const TEXT_PATHS = Object.freeze([
   ...SCRIPT_PATHS,
   ".github/workflows/deploy-staging.yml",
-  ".github/workflows/staging-golden-five-contract.yml",
+  "config/ci/suites/staging-golden-five-contract.yml",
   ".devcontainer/devcontainer.json",
 ]);
 

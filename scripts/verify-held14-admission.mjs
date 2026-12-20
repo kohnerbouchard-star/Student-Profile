@@ -36,6 +36,8 @@ export const INVENTORY =
   "docs/architecture/inventories/econovaria-architecture-inventory-v2.json";
 export const GENERATOR =
   "scripts/architecture/build-architecture-inventory.mjs";
+export const GENERATOR_HELPER =
+  "scripts/architecture/persistence-call-candidates.mjs";
 export const PREDECESSOR =
   "docs/operations/contracts/player-cross-cutting/pr-978.json";
 export const RETAINED_EVIDENCE =
@@ -190,7 +192,13 @@ function verifyInventory(base, head, cwd) {
     execFileSync("tar", ["-x", "-C", temp], { input: archive });
     mkdirSync(path.join(temp, path.dirname(INVENTORY)), { recursive: true });
     const generator = path.join(temp, "trusted-inventory-generator.mjs");
-    writeFileSync(generator, blob(base, GENERATOR, cwd));
+    const generatorSource = blob(base, GENERATOR, cwd);
+    writeFileSync(generator, generatorSource);
+    // Archived baselines predate the extracted helper. For newer baselines,
+    // take the dependency from the same base as the trusted generator.
+    if (generatorSource.includes('"./persistence-call-candidates.mjs"')) {
+      writeFileSync(path.join(temp, path.basename(GENERATOR_HELPER)), blob(base, GENERATOR_HELPER, cwd));
+    }
     execFileSync(process.execPath, [generator], { cwd: temp, stdio: "pipe" });
     same(
       readFileSync(path.join(temp, INVENTORY), "utf8"),

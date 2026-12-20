@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
 import {
-  POLICY_PATH, DOCUMENT_PATH, CANONICAL_WORKFLOWS, BACKUP_WORKFLOW,
+  POLICY_PATH, DOCUMENT_PATH, CANONICAL_WORKFLOWS, BACKUP_WORKFLOW, VALIDATION_WORKFLOWS,
   auditWorkflowInventory, describeWorkflow, renderWorkflowInventory, validateDispositionPolicy,
 } from './workflow-inventory.mjs';
 
@@ -16,10 +16,10 @@ const copy = () => structuredClone(policy);
 test('every existing workflow has an explicit owner and disposition, including the 203-file audit baseline', () => {
   const inventory = auditWorkflowInventory({ root });
   assert.equal(inventory.originalWorkflowCount, 203);
-  assert.equal(inventory.workflowCount, 112);
-  assert.equal(inventory.retiredWorkflowCount, 97);
+  assert.equal(inventory.workflowCount, 14);
+  assert.equal(inventory.retiredWorkflowCount, 201);
   assert.equal(Object.values(inventory.counts).reduce((total, count) => total + count, 0), inventory.workflowCount + inventory.retiredWorkflowCount);
-  assert.deepEqual(inventory.workflows.filter(entry => !entry.baseline).map(entry => entry.path).sort(), [...CANONICAL_WORKFLOWS].sort());
+  assert.deepEqual(inventory.workflows.filter(entry => !entry.baseline).map(entry => entry.path).sort(), [...CANONICAL_WORKFLOWS, ...VALIDATION_WORKFLOWS].sort());
 });
 
 test('backup automation is operational with no deployment authority or additional credential consumers', () => {
@@ -31,7 +31,7 @@ test('backup automation is operational with no deployment authority or additiona
   assert.deepEqual(workflows.filter(entry => entry.secretBindings.includes('RELEASE_BACKUP_DB_URL')).map(entry => entry.path),
     [BACKUP_WORKFLOW]);
   const asRelease = copy();
-  asRelease.workflows.find(entry => entry.removed).replacement = [BACKUP_WORKFLOW];
+  asRelease.workflows.find(entry => entry.removed && !entry.retirementClass).replacement = [BACKUP_WORKFLOW];
   assert.throws(() => validateDispositionPolicy(asRelease, files), /not a canonical release owner/);
   const asFixture = copy();
   asFixture.workflows.find(entry => entry.path === BACKUP_WORKFLOW).disposition = 'validation';
@@ -40,7 +40,7 @@ test('backup automation is operational with no deployment authority or additiona
 
 test('unclassified additions, silent deletion, duplicate ownership, and missing replacement fail closed', () => {
   assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/unreviewed-release.yml']), /Unclassified workflow/);
-  assert.throws(() => validateDispositionPolicy(policy, files.filter(file => !file.endsWith('admin-api-check.yml'))), /Inventoried workflow is missing/);
+  assert.throws(() => validateDispositionPolicy(policy, files.filter(file => !file.endsWith('connected-checks.yml'))), /Inventoried workflow is missing/);
   assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/production-git-release.yml']), /restored as a bypass/);
   const duplicate = copy(); duplicate.workflows.push(structuredClone(duplicate.workflows[0]));
   assert.throws(() => validateDispositionPolicy(duplicate, files), /Duplicate workflow disposition/);
@@ -89,4 +89,12 @@ test('human inventory is reproducible from checked-in ownership and live source 
   assert.match(document, /SOURCE_INVENTORY_ONLY/);
   assert.match(document, /PR #1141/);
   assert.match(document, /does not claim a successful staging release/);
+});
+
+test('validation retirements cannot redirect callers to live release or backup operations', () => {
+  for (const file of CANONICAL_WORKFLOWS) {
+    const edited = copy();
+    edited.workflows.find(entry => entry.retirementClass).replacement = [file];
+    assert.throws(() => validateDispositionPolicy(edited, files), /Invalid validation replacement/);
+  }
 });

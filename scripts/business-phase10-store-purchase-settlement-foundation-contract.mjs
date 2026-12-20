@@ -16,7 +16,7 @@ const files = {
   types:
     "scripts/business-phase10-store-purchase-settlement-foundation-types.mjs",
   workflow:
-    ".github/workflows/business-store-purchase-settlement-foundation-v2.yml",
+    "config/ci/suites/business-store-purchase-settlement-foundation-v2.yml",
   withdrawalFoundation:
     "backend/supabase/migrations/20260824120000_store_offer_withdrawal_foundation_v2.sql",
   withdrawalRequest:

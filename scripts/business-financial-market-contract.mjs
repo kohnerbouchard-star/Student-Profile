@@ -13,7 +13,7 @@ for(const token of ['consumed.event_key is null','limit p_limit','for update','p
 assert.doesNotMatch(market,/last_consumed_at|watermark|update\s+public\.game_session_stock_assets\s+set\s+current_price/iu);
 for(const token of ['private.create_stock_buy_quote_at_v1','private.settle_stock_buy_quote_at_v1','private.settle_stock_sell_at_v1','STOCK_BUSINESS_WHOLE_SHARES_REQUIRED','STOCK_BUSINESS_SHARES_UNAVAILABLE','after_funding','after_holding','after_order','after_trade','after_evidence'])assert.ok(settlement.includes(token),token);
 assert.match(registry,/GAME_PURGE_CURSOR_RECONCILIATION_REQUIRED/u);
-const workflow=readFileSync('.github/workflows/business-financial-market.yml','utf8');
+const workflow=readFileSync('config/ci/suites/business-financial-market.yml','utf8');
 for(const token of ['for PASS in 1 2','supabase db reset','supabase db advisors','--fail-on error','github.event.pull_request.head.sha','player-business-market.spec.mjs','player-business-ipo.spec.mjs'])assert.ok(workflow.includes(token),token);
 const database=readFileSync('scripts/business-financial-market-database.mjs','utf8');
 for(const token of ['createPrimaryIpoFixture','closeIpoOperatingHistory','pollForDatabaseWait','after_funding','after_holding','after_order','after_trade','after_evidence','verifyPrimaryIpoPurge','otherBefore'])assert.ok(database.includes(token),token);

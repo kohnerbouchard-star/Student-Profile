@@ -83,7 +83,7 @@ const [
     "backend/supabase/functions/game-data-purger/runtimeBinding.test.ts",
     "utf8",
   ),
-  readFile(".github/workflows/business-store-sales-convergence-v2.yml", "utf8"),
+  readFile("config/ci/suites/business-store-sales-convergence-v2.yml", "utf8"),
   Promise.all([readFile(".github/workflows/deploy-staging.yml", "utf8"), readFile(".github/workflows/promote-production.yml", "utf8")]).then(([staging, production]) => ({ staging, production })),
   readFile(
     "docs/operations/contracts/player-cross-cutting/pr-680.json",

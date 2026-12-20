@@ -9,29 +9,71 @@
     {
       "path": ".github/workflows/admin-api-check.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-api-check",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-api-check",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin API Check",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "93fd26ce4d4c89d72f3f9925818cc146821873542d962e02d53539c9ba3ddfad"
+      }
     },
     {
       "path": ".github/workflows/admin-auth-boundary.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-auth-boundary",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-auth-boundary",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Auth Boundary",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "4e1079e21d2f67549f3187046af8c6225afa9193704428ef7645de644dd78b43"
+      }
     },
     {
       "path": ".github/workflows/admin-auth-email-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-auth-email-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-auth-email-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Auth Email Contract",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "df4118e2aa1357933a68e3029554d8f0b3e93c90583228fbcab11be5da65ce9d"
+      }
     },
     {
       "path": ".github/workflows/admin-auth-email-production-promote.yml",
@@ -152,56 +194,141 @@
     {
       "path": ".github/workflows/admin-browser-e2e.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-browser-e2e",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-browser-e2e",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Browser E2E",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "8caf4d6170032654c3d7c3a1bd3ecfa008805fc617b94053719e54e384ae7738"
+      }
     },
     {
       "path": ".github/workflows/admin-bundle-audit.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-bundle-audit",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-bundle-audit",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Bundle Contract Audit",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "d7a90a2d28a523a08ff8d5641a0c69f497f77a3226d71d268ab144b1098a7f78"
+      }
     },
     {
       "path": ".github/workflows/admin-business-supervision.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-business-supervision",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-business-supervision",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Business Supervision",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "d3d9a09f3ec494907fcfdcc047a5ad70fb546b703fb1343679b33c809a1fb740"
+      }
     },
     {
       "path": ".github/workflows/admin-game-lifecycle-controls-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-game-lifecycle-controls-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-game-lifecycle-controls-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Game Lifecycle Controls",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "9dc6bec52a4688458e9ea94a4f9c16bbd78e93dd9cc722a22ed0512edb67781d"
+      }
     },
     {
       "path": ".github/workflows/admin-game-session-controls.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-game-session-controls",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-game-session-controls",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Game Session Controls",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "5493b01dbfdadfa8bb673381977028e84d7ecfd8bd4dd6bc6e53d561cb343c27"
+      }
     },
     {
       "path": ".github/workflows/admin-mfa-browser.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-mfa-browser",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-mfa-browser",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin MFA Browser",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "d0c217331355611aa349d43e13e45c9d617cb4f1fec84d3df7aa4793fcfec8b9"
+      }
     },
     {
       "path": ".github/workflows/admin-password-recovery-release.yml",
@@ -231,110 +358,274 @@
     {
       "path": ".github/workflows/admin-scroll-integrity.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-scroll-integrity",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-scroll-integrity",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Scroll Integrity",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "82e245ff6a25141f7288fb2223192d22b1d8a58bfb23f5832b09be30cb1f66b7"
+      }
     },
     {
       "path": ".github/workflows/admin-shell-smoke.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-shell-smoke",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-shell-smoke",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin Shell Smoke",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "dd847e39b74ed10a95418ac9a6cb9d8048b99158c604b4cb4feeb917578d021e"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-attendance.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-attendance",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-attendance",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Attendance",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "42765d5c278164f39a9d96373cc3ed6295957b6fbb54b593dbc53aef7c772120"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-banking.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-banking",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-banking",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Banking",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "13299539357cc362625353b208916875b8fab14b318705c4712e4cc1a15e45d3"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-contracts.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-contracts",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-contracts",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Contracts",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "50fa075de83eeca6bf03d37233e1f08c42d1e9f2d050257357a980fa21e518a5"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-crafting.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-crafting",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-crafting",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Crafting",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "34c676ec3ca0189dc58e293928874127305534e500cf1b95151494a76f84b52e"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-loans.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-loans",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-loans",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Loans",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "28a590a3be81027123ee0b11c2227f22ab2524e5f3da23abb135fcc290af9bed"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-local-launcher-browser.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-local-launcher-browser",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-local-launcher-browser",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Local Launcher Browser",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "43741b9ff51beb3dcf1c24bff4106008f93fea0b477bd6654bd4c5d43f91937a"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-market.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-market",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-market",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Market",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "70feb2bb9ad318325ad227a23f519336b5ca4818add7c7e667ac73abb17986ef"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-messages.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-messages",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-messages",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Messages",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "1ca9509017b30822feeb5613276619a4c081cdc79acc1aeed1e325eda44da8bc"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-news-events.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-news-events",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-news-events",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 News & Events",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "a20d6b39dda525b7b472f0c3d5efca2190dd4a3a0af268fa889cc464c060cfa7"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-players.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-players",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-players",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Players",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "eec7239d08aa2bb5aca69f04a476c6c78515da78b6a1ac935c1b85fb2ecdd5e8"
+      }
     },
     {
       "path": ".github/workflows/admin-v2-production-cutover.yml",
@@ -364,65 +655,167 @@
     {
       "path": ".github/workflows/admin-v2-settings-check.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:admin-v2-settings-check",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:admin-v2-settings-check",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Admin V2 Settings Check",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "84c78a0eb900a55b19e8096ee316a42a2186a1f545668af90e65934e9143c68d"
+      }
     },
     {
       "path": ".github/workflows/auth-browser-review-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:auth-browser-review-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:auth-browser-review-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Auth Browser Review Contract",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "32f1c3c1d3e21e27ea129c6a2d3452b3ce0413268417e86b66cf5a1867a45ddc"
+      }
     },
     {
       "path": ".github/workflows/backend-typecheck.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:backend-typecheck",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:backend-typecheck",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Backend Typecheck",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "b8da9d3720d248fd73bfcd1bc33588c087036d674af3f30626c8a448c81b2c1e"
+      }
     },
     {
       "path": ".github/workflows/backup-restore-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:backup-restore-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:backup-restore-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Backup and Restore Contract",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "8b55e8d94fe2922e4beb612b77b896f5609ea3db0f22dc9d77c65d4aaedc764c"
+      }
     },
     {
       "path": ".github/workflows/banking-fx-clearing-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:banking-fx-clearing-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:banking-fx-clearing-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "banking-fx-clearing-v1",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "851367c848b7674013710a487f73a04411bddb458471c144784789d6f88b141b"
+      }
     },
     {
       "path": ".github/workflows/beta-e2e-pilot.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:beta-e2e-pilot",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:beta-e2e-pilot",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Beta Pilot Contract",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "bdb5ccb46445a917f52cd049c8c1f1662aa2bf7bc268cae822ae650382485efc"
+      }
     },
     {
       "path": ".github/workflows/beta-security-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:beta-security-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:beta-security-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Beta Security Contract",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "348973e3dd63359ff0a99ff4a5c82dd5c722a884d9a04db4e57b5d802a05099b"
+      }
     },
     {
       "path": ".github/workflows/branch-hygiene.yml",
@@ -436,236 +829,620 @@
     {
       "path": ".github/workflows/business-banking-runtime.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-banking-runtime",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-banking-runtime",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Banking Runtime",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "9902511b73a988dc9c0a8e9ed92a518b702a5a958f84f323996762df9f9c9045"
+      }
     },
     {
       "path": ".github/workflows/business-common-equity.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-common-equity",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-common-equity",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Common Equity",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "b8b1ec5d0d8c62642ba9d903312fec42c60c0d021915cfd25bf86ffb9dbec65d"
+      }
     },
     {
       "path": ".github/workflows/business-economy-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-economy-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-economy-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Economy V2",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "ff48204eded6c926ba3711c82b2cc2531cfed94de6f4a6d0346690c9e8309f72"
+      }
     },
     {
       "path": ".github/workflows/business-equipment-capacity-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-equipment-capacity-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-equipment-capacity-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Equipment Capacity V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "d6f2eda58d4e176d070f3bd5efe209f4ec33101bbf29db14f2d29d9723f6a695"
+      }
     },
     {
       "path": ".github/workflows/business-financial-market.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-financial-market",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-financial-market",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Financial Market",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "2a10f32eed16888451a7962943a870ae6819883a478310c19c7a6cd81b7de4f7"
+      }
     },
     {
       "path": ".github/workflows/business-financial-reporting.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-financial-reporting",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-financial-reporting",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Financial Reporting",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "f7edefd0b7624be7a0154a69afe144635d8f4b32aaf825c07210d2418938c361"
+      }
     },
     {
       "path": ".github/workflows/business-manufacturing-classroom-load-isolation-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-manufacturing-classroom-load-isolation-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-manufacturing-classroom-load-isolation-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Manufacturing Classroom Load Isolation V2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "5757ab6e023c23bc4832820726f2b5e656a699693eff5f081fef435994f9f6b2"
+      }
     },
     {
       "path": ".github/workflows/business-manufacturing-completion-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-manufacturing-completion-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-manufacturing-completion-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Manufacturing Completion V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "e13ab56612aa970a33266ed85002c64793f881c2abf10454d077a054fc498ac9"
+      }
     },
     {
       "path": ".github/workflows/business-manufacturing-recovery-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-manufacturing-recovery-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-manufacturing-recovery-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Manufacturing Recovery V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "e921e33b2977b27b550480e8919854a9b04442d6e19a9d180eb927c4e294aae1"
+      }
     },
     {
       "path": ".github/workflows/business-manufacturing-resource-hold-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-manufacturing-resource-hold-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-manufacturing-resource-hold-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Manufacturing Resource Hold V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "953336b22c5b4d56867f68074d6e0bb82ffc1d34d52b374e8a2158ba7c8b5672"
+      }
     },
     {
       "path": ".github/workflows/business-multicurrency-treasury-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-multicurrency-treasury-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-multicurrency-treasury-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "business-multicurrency-treasury-v1",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "77b7b6261fab126b9967c577404788f60dd39611aceb01ddd40375ea1cda1461"
+      }
     },
     {
       "path": ".github/workflows/business-player-store-cutover-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-player-store-cutover-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-player-store-cutover-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Player Store Cutover V2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "3c4438ec1185623c6c81bb81a02f6ff9c9d45f396615c427c5ab5ff3a97f07dc"
+      }
     },
     {
       "path": ".github/workflows/business-player-store-fx-final-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-player-store-fx-final-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-player-store-fx-final-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "business-player-store-fx-final-v2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "ccec226439b9c2a52af7bf1f3b7597dbc986639825c3a9b6cd0db436dd18fcc4"
+      }
     },
     {
       "path": ".github/workflows/business-primary-ipo.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-primary-ipo",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-primary-ipo",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Primary IPO",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "69a61379d923fd32c5be3c2722ca60fe4d04c423e63a1c1b3cabe276cf1b403d"
+      }
     },
     {
       "path": ".github/workflows/business-store-atomic-settlement-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-atomic-settlement-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-atomic-settlement-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Atomic Settlement V2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "d1bfe8619b1b8d3fc24fe40513feaeb8d95a7cd7cc7efd0b32ab53791378ad8e"
+      }
     },
     {
       "path": ".github/workflows/business-store-listing-inventory-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-listing-inventory-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-listing-inventory-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Listing Inventory V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "0ea977bf84400d4dcdba0593458261456d9f5c9c3ae65d4e80a0a90eac80c5df"
+      }
     },
     {
       "path": ".github/workflows/business-store-offer-aware-quotes-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-offer-aware-quotes-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-offer-aware-quotes-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Offer-Aware Quotes V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "321185a6330ef21240e23673a66611d2ac41aef027327b2896fd772df12e126b"
+      }
     },
     {
       "path": ".github/workflows/business-store-purchase-settlement-foundation-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-purchase-settlement-foundation-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-purchase-settlement-foundation-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Purchase Settlement Foundation V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "f692845e369c627733558cc1da01b88c96d5f03f49a83300a8f2278df95535b0"
+      }
     },
     {
       "path": ".github/workflows/business-store-sales-convergence-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-sales-convergence-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-sales-convergence-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "business-store-sales-convergence-v2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "374de223546a68a152fdbb38978be5436e05a36d5625d6a36255bf2633b2a935"
+      }
     },
     {
       "path": ".github/workflows/business-store-seller-offers-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-seller-offers-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-seller-offers-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Seller Offers V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "d45ea4aeb9a732374c9c27e6b9c4dd583103c19638d0bc9b5926fb2fc81b2fcd"
+      }
     },
     {
       "path": ".github/workflows/business-store-withdrawal-safety-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-store-withdrawal-safety-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-store-withdrawal-safety-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Store Withdrawal Safety V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "4ce2b537bec99276685e16331a0ec6004d1efa83b1f8b2a231a77056d812b307"
+      }
     },
     {
       "path": ".github/workflows/business-timed-manufacturing-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-timed-manufacturing-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-timed-manufacturing-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Timed Manufacturing V2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "3a042c28457d36250aca52269e1152ebaab2a9fb6346b7e41d14062ce82b17c5"
+      }
     },
     {
       "path": ".github/workflows/business-workforce-hiring-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-workforce-hiring-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-workforce-hiring-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Workforce Hiring V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "6681f0930b8cbb2cf9d5bfd40a2da2068b4b68968d258eaafb60610b5aedd210"
+      }
     },
     {
       "path": ".github/workflows/business-workforce-payroll-v2.yml",
       "baseline": true,
-      "disposition": "operational",
-      "owner": "existing-operation:business-workforce-payroll-v2",
-      "replacement": [],
-      "reason": "Retain feature source contracts and bounded architecture-inventory maintenance on its specific feature branch. It has no hosted environment or provider credentials.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-operation:business-workforce-payroll-v2",
+      "formerDisposition": "operational",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Workforce Payroll V2",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "a5472498ad4bd8ca203b4bfb249fc344969130ca1d01b3dd387b97e4c48e877a"
+      }
     },
     {
       "path": ".github/workflows/business-workforce-production-payroll-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:business-workforce-production-payroll-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:business-workforce-production-payroll-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Business Workforce Production Payroll V2",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "1142ef1a634063d9e0e90461f70250ddffd1769c2895b4e2041851334f65c8b6"
+      }
     },
     {
       "path": ".github/workflows/button-action-coverage.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:button-action-coverage",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:button-action-coverage",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Button Action Coverage",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "39adec55aa8aa7f49335b05903701180adf224254bdcab98070dbe07511d33ce"
+      }
     },
     {
       "path": ".github/workflows/campaign-production-cutover.yml",
@@ -717,56 +1494,137 @@
     {
       "path": ".github/workflows/campaign-served-worker.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:campaign-served-worker",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:campaign-served-worker",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Campaign Served Worker",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "f392f8fca1292e2e0853e505dd68788beb7284ad4ffbe24078fc9bde8d5d953b"
+      }
     },
     {
       "path": ".github/workflows/canonical-fx-authority-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:canonical-fx-authority-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:canonical-fx-authority-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Canonical FX Authority V1",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "6f8de50e4531080866bf392ed53775fd615f25ec0366d897ed1b6e4d26ae2ce8"
+      }
     },
     {
       "path": ".github/workflows/configurable-stock-market-timezone-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:configurable-stock-market-timezone-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:configurable-stock-market-timezone-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Required Game Market Timezone",
+        "triggers": [
+          "push",
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "3f3f547128e72f142390d2c322ed157e0fab2da739d7384f685ebca206fd1279"
+      }
     },
     {
       "path": ".github/workflows/crafting-activation-calibration-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:crafting-activation-calibration-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:crafting-activation-calibration-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Crafting Activation Calibration V2",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "7cb15c4556e47037770920bf12e949e95e7264a16c0c399e745499627b14d696"
+      }
     },
     {
       "path": ".github/workflows/crafting-activation-connected-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:crafting-activation-connected-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:crafting-activation-connected-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Crafting Activation Connected V2",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "8fcf7735694d85f79c099a244ece2ab82a5f47491ff18ed5488eb7dab143b5b5"
+      }
     },
     {
       "path": ".github/workflows/crafting-item-runtime.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:crafting-item-runtime",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:crafting-item-runtime",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Crafting Item Runtime",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "6228271302cf471f81fcbd58bb053b19153aa97f27c5efc1914ffd39af77cb68"
+      }
     },
     {
       "path": ".github/workflows/database-backup.yml",
@@ -885,29 +1743,73 @@
     {
       "path": ".github/workflows/economic-asset-core-v2.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:economic-asset-core-v2",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:economic-asset-core-v2",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Economic Asset Core V2",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "32638ad6e792531b9da27cc6d3c9e4f006c0a1d537894da27b609bf2e8999e29"
+      }
     },
     {
       "path": ".github/workflows/economic-balance-exploit-lab.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:economic-balance-exploit-lab",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:economic-balance-exploit-lab",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Economic Balance and Exploit Lab",
+        "triggers": [
+          "push",
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "5a9f4d6e1175e0807e634c84e7a467852c6dcab7893f734b9ff8852cb4af0662"
+      }
     },
     {
       "path": ".github/workflows/economic-core-request-claims.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:economic-core-request-claims",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:economic-core-request-claims",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Economic Core Request Claims",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "a62710dcc80518e947dc7119f01bab373c233255f3b05d746f25b114e0c3bf07"
+      }
     },
     {
       "path": ".github/workflows/econovaria-custom-domain-activation.yml",
@@ -1102,65 +2004,167 @@
     {
       "path": ".github/workflows/environment-neutral-browser.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:environment-neutral-browser",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:environment-neutral-browser",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Environment Neutral Browser",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "5039911e564772e297a24a0f5ff0946b773fc57ba312ccb5067e161164eb5fd6"
+      }
     },
     {
       "path": ".github/workflows/exchange-calendar-runtime-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:exchange-calendar-runtime-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:exchange-calendar-runtime-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Exchange Calendar Runtime",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "f253c0995b9028f1a74fe9e61560c2aa66127e3af9aa8ddeb373c8d8b9ee2b76"
+      }
     },
     {
       "path": ".github/workflows/full-financial-markets-expansion.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:full-financial-markets-expansion",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:full-financial-markets-expansion",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Full Financial Markets Expansion",
+        "triggers": [
+          "push",
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "a77ccaa2d72ca54d2f0934b9bbeb83a0ec7186f1c5fd376b02558087bc9d293d"
+      }
     },
     {
       "path": ".github/workflows/fx-temporal-cutover-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:fx-temporal-cutover-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:fx-temporal-cutover-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "FX Temporal Cutover Qualification",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "3ba2e4e4799d376b9c40945a94df801cbcdfb2597350fc9429105077ab7f48ab"
+      }
     },
     {
       "path": ".github/workflows/game-creation-provisioning.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:game-creation-provisioning",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:game-creation-provisioning",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Game Creation Provisioning",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "31428f2af5c22cd17a99dcaba884b9343f39f2b1b40292b2ea0a892514241bf4"
+      }
     },
     {
       "path": ".github/workflows/incident-readiness.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:incident-readiness",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:incident-readiness",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Incident Readiness",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "bc8c687dd438f9429fb3bce6adcff345682fe186124f965779fd4db3e6477d3e"
+      }
     },
     {
       "path": ".github/workflows/legacy-runtime-retirement-audit.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:legacy-runtime-retirement-audit",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:legacy-runtime-retirement-audit",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Legacy Runtime Retirement Audit",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "eefd22982507eb0f971eafe7f8dd961a6443e0497bc2da994edbe2097cc464d2"
+      }
     },
     {
       "path": ".github/workflows/license-issuance-queue-staging.yml",
@@ -1260,38 +2264,92 @@
     {
       "path": ".github/workflows/loan-review-transition-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:loan-review-transition-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:loan-review-transition-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Loan Review Transition Qualification",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "75e522ba7e6910ca20a3e8a9834d6dad6119e484cb728aa3eb38d7fcd78d46e3"
+      }
     },
     {
       "path": ".github/workflows/loans-lifecycle-read-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:loans-lifecycle-read-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:loans-lifecycle-read-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Loans Lifecycle Read",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "da635dad62541f1e14a31f6291783dfcf7fced7e424479a5ec2a1b041ffa2c3c"
+      }
     },
     {
       "path": ".github/workflows/manufacturing-timer-disposable.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:manufacturing-timer-disposable",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:manufacturing-timer-disposable",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Manufacturing Timer Disposable",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "f2e9057bbae23b08740f8bdea9f1b1b98c6b76f7cce0415785e20b51cdcb3bc7"
+      }
     },
     {
       "path": ".github/workflows/marketplace-preconvergence.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:marketplace-preconvergence",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:marketplace-preconvergence",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Marketplace Preconvergence",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "fbb03cf25db1eea024303d34ecdf388e5e246012789c35d26a57f05341c1d6a9"
+      }
     },
     {
       "path": ".github/workflows/messaging-isolated-staging.yml",
@@ -1320,47 +2378,121 @@
     {
       "path": ".github/workflows/multicurrency-funding-core-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:multicurrency-funding-core-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:multicurrency-funding-core-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "multicurrency-funding-core-v1",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "6b96637547f147f23f20f867c224dd9b4028514bb4bc7b994f685b79091ec621"
+      }
     },
     {
       "path": ".github/workflows/multicurrency-marketplace-funding-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:multicurrency-marketplace-funding-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:multicurrency-marketplace-funding-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "multicurrency-marketplace-funding-v1",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "feb64497c7817ed4dcbbfe9d2e418eb8a184eec7c8f7d20c5eab270aae8a47e5"
+      }
     },
     {
       "path": ".github/workflows/multicurrency-stock-funding-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:multicurrency-stock-funding-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:multicurrency-stock-funding-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "multicurrency-stock-funding-v1",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "20e417cf9cbcb1e23bef9c8ec38ab911f7443565aef5ce431983cdb5158d30c2"
+      }
     },
     {
       "path": ".github/workflows/multicurrency-store-funding-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:multicurrency-store-funding-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:multicurrency-store-funding-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "multicurrency-store-funding-v1",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "bfaf45680d92204fb5696342a7e5e46ccb95637c9cdc9f6586cc8949252015fb"
+      }
     },
     {
       "path": ".github/workflows/observability-performance.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:observability-performance",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:observability-performance",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Observability and Performance",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "b7f928f20db3de25c6eb1ea9127baeba9853d31cbd1b0bcbb121187724489c69"
+      }
     },
     {
       "path": ".github/workflows/one-time-production-mfa-handle-key.yml",
@@ -1388,11 +2520,24 @@
     {
       "path": ".github/workflows/password-reset-transition-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:password-reset-transition-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:password-reset-transition-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Password Reset Transition Qualification",
+        "triggers": [
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "e1ed8210216d10c05ebd3e55bf8bae8d4164a46f10a5507895cd34d4ff3d47f8"
+      }
     },
     {
       "path": ".github/workflows/phase15-controlled-production.yml",
@@ -1474,20 +2619,48 @@
     {
       "path": ".github/workflows/player-button-click-safety.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-button-click-safety",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-button-click-safety",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Button Click Safety",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "09030e54e6f44dfc87ad7da335dd9aa5b27f7e0eb9e17bf8fa90cbd02fdfd792"
+      }
     },
     {
       "path": ".github/workflows/player-credential-runtime-readiness.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-credential-runtime-readiness",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-credential-runtime-readiness",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Credential Runtime Readiness",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "278a152f1e03702dde579d37e46e26bf89ae44a4d9f6ba6e35d382c6c42f2d0d"
+      }
     },
     {
       "path": ".github/workflows/player-dashboard-stock-tick-production-release.yml",
@@ -1515,47 +2688,117 @@
     {
       "path": ".github/workflows/player-local-currency-authority.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-local-currency-authority",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-local-currency-authority",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Local Currency Authority",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "9c8653d8153499b411eba0ae7d235b0867ac35616f948fa1b3380f7ee006dd3e"
+      }
     },
     {
       "path": ".github/workflows/player-multiplayer-load-e2e.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-multiplayer-load-e2e",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-multiplayer-load-e2e",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Multiplayer and Load E2E",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "bfa8592a55b6fdf279215e8618facb7cd125fab2117c3232b9f987f21eb90dfb"
+      }
     },
     {
       "path": ".github/workflows/player-response-privacy.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-response-privacy",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-response-privacy",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Response Privacy",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "ae2556270e15b1a9bb8735fa20205050a1d06e658572705d64d4cef9f1cb2e59"
+      }
     },
     {
       "path": ".github/workflows/player-roster-import.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-roster-import",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-roster-import",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Roster Import",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "c742bfbe59681aaa2a31c5fc60eb149359a0da181581ca1788268b7e84cf8603"
+      }
     },
     {
       "path": ".github/workflows/player-runtime-cutover-verify.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-runtime-cutover-verify",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-runtime-cutover-verify",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Runtime Cutover Verify",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "1612523920c77ac20947a9a1c6852190daa198e1d0f4662f2c9185c05017515e"
+      }
     },
     {
       "path": ".github/workflows/player-terminal-ui-convergence-release.yml",
@@ -1606,11 +2849,25 @@
     {
       "path": ".github/workflows/player-terminal-verify.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:player-terminal-verify",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:player-terminal-verify",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Player Terminal Verify",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "aea634d0be04944bd72268c7c9400ad8cd62dbac901143bb252a0ae62e580701"
+      }
     },
     {
       "path": ".github/workflows/pr361-staging-game-provisioning-repair.yml",
@@ -2455,11 +3712,26 @@
     {
       "path": ".github/workflows/progression-runtime-v1.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:progression-runtime-v1",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:progression-runtime-v1",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Progression Runtime",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "1836e1ca7aa5f593d3c6fa7c0b5cb54227cda0f8d1209451e065a520e284149b"
+      }
     },
     {
       "path": ".github/workflows/promote-production.yml",
@@ -2473,38 +3745,94 @@
     {
       "path": ".github/workflows/ref-009-contract-reward-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:ref-009-contract-reward-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:ref-009-contract-reward-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "REF-009 Contract Reward Qualification",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "6178afc47c5466265318a5150d4fed57f1b55049410571c4e6777a7fc4b070e2"
+      }
     },
     {
       "path": ".github/workflows/ref-010-access-reset-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:ref-010-access-reset-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:ref-010-access-reset-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "REF-010 Access Reset Qualification",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "85012984433f1cb9c11daf58ff183d5260278e9174dcf1fbe92dbbe727795c0b"
+      }
     },
     {
       "path": ".github/workflows/ref-014-settings-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:ref-014-settings-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:ref-014-settings-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "REF-014 Settings Qualification",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "ca35a8cbae25ac574c98bd2db8776985ae86de94442aad5c3178751a68a2b18a"
+      }
     },
     {
       "path": ".github/workflows/ref-018-attendance-qualification.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:ref-018-attendance-qualification",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:ref-018-attendance-qualification",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "REF-018 and REF-022 Staff Mutation Qualification",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "34a660f2e25bac44619f2a823d4c766ef487508930efabfda98052c64d7fe0ee"
+      }
     },
     {
       "path": ".github/workflows/release-artifact-build.yml",
@@ -2815,38 +4143,96 @@
     {
       "path": ".github/workflows/repository-quality.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:repository-quality",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:repository-quality",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Repository Quality",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "bd419185695bbb682abf7cfda04cbce9ab09c198a0d5ddf163befd1770a37e1f"
+      }
     },
     {
       "path": ".github/workflows/roster-connected-e2e.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:roster-connected-e2e",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:roster-connected-e2e",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Roster Connected E2E",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "1551bf27d0609cf0007f4d92fa6b753f5c326f977908793c9a5a4337130835be"
+      }
     },
     {
       "path": ".github/workflows/runtime-interaction-wiring.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:runtime-interaction-wiring",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:runtime-interaction-wiring",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Runtime Interaction Wiring",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "167fed0f16236b387c44d7841539a3a71d318eb51dc6d5353f9ed3f910823e3d"
+      }
     },
     {
       "path": ".github/workflows/runtime-stabilization-onboarding.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:runtime-stabilization-onboarding",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml",
+        ".github/workflows/browser-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:runtime-stabilization-onboarding",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Runtime Stabilization Onboarding",
+        "triggers": [
+          "workflow_dispatch",
+          "pull_request"
+        ],
+        "environmentBindings": [],
+        "sha256": "070297482bcfc7bd0db406c752589d1a114d384860a79fb20ebc547e000505de"
+      }
     },
     {
       "path": ".github/workflows/seed-executable-beta-pack.yml",
@@ -2876,11 +4262,25 @@
     {
       "path": ".github/workflows/staging-account-recovery.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:staging-account-recovery",
-      "replacement": [],
-      "reason": "Retains synthetic security contracts; manual live recovery explicitly exits until its separate operator bindings are reviewed.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:staging-account-recovery",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Staging System Account Recovery",
+        "triggers": [
+          "pull_request",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "de1c0bef7c45998f268f3159bf0fec4f5c9e54658fed6b0c1e65a065218f8390"
+      }
     },
     {
       "path": ".github/workflows/staging-admin-permission-grants-repair.yml",
@@ -2932,11 +4332,25 @@
     {
       "path": ".github/workflows/staging-golden-five-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:staging-golden-five-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:staging-golden-five-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Staging Golden Five Contract",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "5474469ac6416ef064499b1fea51b83899958b2e57b3e5139ebdbe0009883a97"
+      }
     },
     {
       "path": ".github/workflows/staging-migration-replay.yml",
@@ -3171,11 +4585,25 @@
     {
       "path": ".github/workflows/story-replay-safety.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:story-replay-safety",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:story-replay-safety",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Story Replay Safety",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "9eb5c769ce16bc1fb37096e7bac94e26f2eb610e3c5641dc2b14aabd85e32df1"
+      }
     },
     {
       "path": ".github/workflows/supply-chain-security.yml",
@@ -3189,11 +4617,25 @@
     {
       "path": ".github/workflows/sync-exchange-calendar-config-v1.yml",
       "baseline": true,
-      "disposition": "operational",
-      "owner": "existing-operation:sync-exchange-calendar-config-v1",
-      "replacement": [],
-      "reason": "Retain bounded calendar-source synchronization on its specific feature branch. It has no hosted environment or provider credentials.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/branch-hygiene.yml"
+      ],
+      "reason": "Retire the absent exchange-calendar branch writer. Branch hygiene retains cleanup only.",
+      "removed": true,
+      "formerOwner": "existing-operation:sync-exchange-calendar-config-v1",
+      "formerDisposition": "operational",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Sync Exchange Calendar Config",
+        "triggers": [
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "78737a7c77f292329b68699f546b6d243dca11afbdd50c289921b38bb57b15af"
+      }
     },
     {
       "path": ".github/workflows/time001-production-timed-services-release.yml",
@@ -3244,11 +4686,26 @@
     {
       "path": ".github/workflows/vercel-deployment-contract.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:vercel-deployment-contract",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:vercel-deployment-contract",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Vercel Deployment Contract",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "3df3901ae72a40f910f55552188ec774260b502aa5306d0122c3c2824f0bddd4"
+      }
     },
     {
       "path": ".github/workflows/vercel-git-production-verify.yml",
@@ -3275,20 +4732,49 @@
     {
       "path": ".github/workflows/workflow-action-pinning.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:workflow-action-pinning",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:workflow-action-pinning",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "Workflow Action Pinning",
+        "triggers": [
+          "pull_request",
+          "push"
+        ],
+        "environmentBindings": [],
+        "sha256": "0e19585b40155df86aafe23be801e13618d75a386164228747670e965ea5439f"
+      }
     },
     {
       "path": ".github/workflows/world-runtime.yml",
       "baseline": true,
-      "disposition": "validation",
-      "owner": "existing-contract:world-runtime",
-      "replacement": [],
-      "reason": "Retain existing feature/source validation; it is not a canonical hosted deployment owner.",
-      "removed": false
+      "disposition": "retired",
+      "owner": "ci-validation",
+      "replacement": [
+        ".github/workflows/domain-validation.yml"
+      ],
+      "reason": "Replaced by the selected validation jobs in the generated workflow catalog.",
+      "removed": true,
+      "formerOwner": "existing-contract:world-runtime",
+      "formerDisposition": "validation",
+      "retirementClass": "validation-consolidation",
+      "lastObserved": {
+        "name": "World Runtime",
+        "triggers": [
+          "pull_request",
+          "push",
+          "workflow_dispatch"
+        ],
+        "environmentBindings": [],
+        "sha256": "79ee7df0a4053bfd79ca6b898ddc340d20c77f1cd1ac96af961005fe5952c841"
+      }
     },
     {
       "path": ".github/workflows/world-staging-provision.yml",
@@ -3312,6 +4798,60 @@
         ],
         "sha256": "c16d149f60104af99622487d96da5e04116ec3a14370fe0884f262afed67bc4a"
       }
+    },
+    {
+      "path": ".github/workflows/browser-checks.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/browser-validation.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/connected-checks.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/database-checks.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/domain-validation.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
+    },
+    {
+      "path": ".github/workflows/source-checks.yml",
+      "baseline": false,
+      "disposition": "validation",
+      "owner": "ci-validation",
+      "replacement": [],
+      "reason": "Generated validation jobs and selection gates run without access to hosted release environments.",
+      "removed": false
     }
   ],
   "policy": "single-canonical-release-pipeline",

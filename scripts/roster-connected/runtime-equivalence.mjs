@@ -116,7 +116,7 @@ export async function verifyRuntime(root) {
     const actual = projected(head);
     check(JSON.stringify(actual) === JSON.stringify(expected), 'runtime-head-projection-drift');
     await verifyDisk(root,git,head);
-    verifyWorkflowCoverage(await readFile(join(root,'.github/workflows/roster-connected-e2e.yml'),'utf8'));
+    verifyWorkflowCoverage(await readFile(join(root,'config/ci/suites/roster-connected-e2e.yml'),'utf8'));
     check(String(git('rev-parse','HEAD')).trim() === headSha,'runtime-head-changed');
     const policy = {defaultClassification:'runtime',metadataPaths:METADATA_PATHS,harnessPaths:HARNESS_PATHS,
       generatedDependencyRoots:GENERATED_DEPENDENCY_ROOTS,overlayPaths:OVERLAY_PATHS,apiRosterLines:API_ROSTER_LINES,apiExportSeam:API_EXPORT_SEAM,modeApiRelation:MODE_API_RELATION,workflowPaths:WORKFLOW_PATHS};
