@@ -62,13 +62,35 @@ test("Arrival rejection shows the saved draft and a reachable next action", asyn
   await selectAnswers(panel.getByRole("group"), page, isMobile);
 
   const submit = panel.getByRole("button", { name: "Submit answers" });
-  await submit.evaluate(button => button.scrollIntoView({ block: "center" }));
+  // Submit with the keyboard while the long form is still scrolling. The
+  // replacement heading can be visible for a frame before the scroll ends.
+  if (!isMobile) {
+    await submit.evaluate(button => {
+      button.focus({ preventScroll: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
+    await expect(submit).toBeFocused();
+  }
+  const scroll = await submit.evaluateHandle((button, mobile) => {
+    const state = { settled: mobile };
+    if (!mobile) document.addEventListener("scrollend", function onEnd() {
+      if (button.isConnected) return;
+      state.settled = true;
+      document.removeEventListener("scrollend", onEnd);
+    });
+    button.scrollIntoView({ block: "center", behavior: mobile ? "auto" : "smooth" });
+    return state;
+  }, isMobile);
   try {
     if (isMobile) await submit.tap();
-    else await submit.press("Enter");
+    else {
+      await submit.press("Enter");
+      await expect.poll(() => scroll.evaluate(state => state.settled)).toBe(true);
+    }
     await expectReachableFocus(panel.getByRole("heading", { name: "Submitting answers" }));
   } finally {
     release({ status: 400, json: { error: { code: "arrival_answers_invalid", message: "Fixture-only diagnostic" } } });
+    await scroll.dispose();
   }
 
   const feedback = panel.getByRole("alert");

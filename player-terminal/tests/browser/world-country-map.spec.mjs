@@ -27,6 +27,7 @@ test("World preserves map position, destination, and reviewed trip terms", async
   await page.keyboard.press("Enter");
   const inspector = page.getByRole("dialog", { name: "Northreach" });
   await expect(inspector.getByText("Northport")).toBeVisible();
+  await expect(inspector.getByLabel("Close", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(inspector).toHaveCount(0);
   await expect(opener).toBeFocused();
@@ -58,6 +59,10 @@ test("World displays readable countries while travel is unavailable", async ({ p
   const fixture = await openWorldMapFixture(page, baseURL, { countries: [eldoran], travelUnavailable: true });
   const map = page.locator('[data-player-country-map="world"]');
   await expect(page.getByRole("heading", { name: "Travel isn’t available" })).toBeVisible();
+  // Countries render before the optional runtime read settles and replaces the map.
+  await expect.poll(() => page.evaluate(() => globalThis.Econovaria.playerWorldRuntime.getState().state)).toBe("ready");
+  const reads = fixture.reads;
+  expect(reads).toBeGreaterThan(0);
   const opener = map.getByRole("button", { name: "Open Eldoran details" });
   await expect(map.getByRole("group", { name: "Interactive country map" }).getByRole("button")).toHaveCount(1);
   await expect(page.locator("[data-world-form]")).toHaveCount(0);
@@ -68,8 +73,11 @@ test("World displays readable countries while travel is unavailable", async ({ p
   else await page.mouse.click(x + width / 2, y + height / 2);
   const inspector = page.getByRole("dialog", { name: "Eldoran" });
   await expect(inspector.getByText("Eldor City")).toBeVisible();
+  await expect(inspector.getByLabel("Close", { exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(inspector).toHaveCount(0);
   await expect(opener).toBeFocused();
+  expect(fixture.reads).toBe(reads);
   expect(fixture.writes).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("world-countries-read-only.png"), scale: "css" });
 });
