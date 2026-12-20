@@ -381,6 +381,7 @@ const ROUTE_BUILDERS = Object.freeze({
     };
   },
   inventory: () => ({ method: "GET", path: "/players/me/inventory" }),
+  inventoryRedemptions: () => ({ method: "GET", path: queryPath("/players/me/inventory/redemptions", { limit: 25 }) }),
   inventoryUse: ({ path, params = {}, payload = {} }) => ({
     method: "POST",
     path: `/players/me/inventory/${encodeURIComponent(requiredText(params.inventoryItemId || params.itemId || payload.itemId || resolvedPathValue(path, /^\/inventory\/([^/]+)\/redemptions$/), "itemId", "inventoryUse"))}/redemptions`,

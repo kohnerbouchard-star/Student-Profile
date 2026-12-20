@@ -64,26 +64,13 @@ function summary(model) {
   });
 }
 
-function contractNotice(model) {
-  const metadata = [];
-  if (model.contract.exposesProvenance) metadata.push("provenance");
-  if (model.contract.exposesType) metadata.push("type");
+function queueScope() {
   return createElement("aside", {
     className: "admin-inventory-route__contract-note",
-    attrs: { role: "note", "aria-label": "Canonical inventory contract boundary" },
+    attrs: { role: "note" },
     children: [
-      createElement("strong", { text: "Redemption review · current page" }),
-      createElement("p", {
-        text: "Search and summary counts apply only to the currently loaded server page. Requested quantities are redemption requests, not a second owned-item balance ledger.",
-      }),
-      createElement("p", {
-        text: model.contract.exposesBusinessRelationship
-          ? "Owner relationships are shown only when the authoritative response supplies them."
-          : "The current Admin response exposes the player relationship, but not arbitrary owned balances or business ownership links.",
-      }),
-      metadata.length
-        ? createElement("small", { text: `Additional item metadata exposed here: ${metadata.join(", ")}.` })
-        : createElement("small", { text: "Seeded/custom provenance is not inferred when the response does not provide it." }),
+      createElement("p", { text: "Search and counts cover only the requests shown on this page." }),
+      createElement("p", { text: "Player stock balances are unavailable in this queue." }),
     ],
   });
 }
@@ -104,7 +91,7 @@ function playerCell(row) {
     className: "admin-inventory-route__identity",
     children: [
       createElement("strong", { text: row.player.displayName }),
-      createElement("small", { text: detail || "Player relationship" }),
+      detail ? createElement("small", { text: detail }) : null,
     ],
   });
 }
@@ -119,6 +106,25 @@ function itemCell(row) {
     children: [
       createElement("strong", { text: row.item.name }),
       createElement("small", { text: metadata || "Item metadata unavailable" }),
+    ],
+  });
+}
+
+function redemptionHistory(row) {
+  if (!(row.requestNote || row.resolutionNote || row.reviewedAt || row.fulfilledAt)) return statusBadge(row.status);
+  return createElement("div", {
+    className: "admin-inventory-route__record-status",
+    children: [
+      statusBadge(row.status),
+      createElement("details", {
+        children: [
+          createElement("summary", { text: "Request history" }),
+          row.requestNote ? createElement("p", { text: `Player note: ${row.requestNote}` }) : null,
+          row.reviewedAt ? createElement("p", { text: `Reviewed ${displayDate(row.reviewedAt)}` }) : null,
+          row.resolutionNote ? createElement("p", { text: `Review note: ${row.resolutionNote}` }) : null,
+          row.fulfilledAt ? createElement("p", { text: `Fulfilled ${displayDate(row.fulfilledAt)}` }) : null,
+        ],
+      }),
     ],
   });
 }
@@ -160,7 +166,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
   const search = AdminField({
     name: "search",
     compact: true,
-    label: "Search current page",
+    label: "Search requests on this page",
     type: "search",
     value: filters.query,
     placeholder: "Player, item, category on this page",
@@ -171,7 +177,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
   const status = AdminField({
     name: "status",
     compact: true,
-    label: "Redemption state",
+    label: "Request status",
     type: "select",
     value: filters.status,
     options: STATUS_OPTIONS,
@@ -184,7 +190,8 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
 
   let activeDialog = null;
   const table = AdminDataTable({
-    caption: "Canonical inventory redemption records",
+    wrapRecords: true,
+    caption: "Redemption requests",
     rowKey: (row) => row.rowKey,
     columns: [
       { key: "player", label: "Player", rowHeader: true, render: (_value, row) => playerCell(row) },
@@ -195,7 +202,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
         align: "end",
         render: (value) => Number(value).toLocaleString("en-US"),
       },
-      { key: "status", label: "State", render: (value) => statusBadge(value) },
+      { key: "status", label: "Status", render: (_value, row) => redemptionHistory(row) },
       { key: "requestedAt", label: "Requested", render: displayDate },
       {
         key: "actions",
@@ -215,8 +222,8 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No redemption records match",
-      message: "Change the search or redemption-state filter.",
+      title: model.redemptions.length ? "No requests match" : "No requests on this page",
+      message: "Change the search, status, or page to find other requests.",
       compact: true,
     }),
   });
@@ -263,7 +270,7 @@ function resolvedInventory({ model, filters, state, onQueryChange, onStatusChang
 
   const root = createElement("div", {
     className: "admin-inventory-route__resolved",
-    children: [summary(model), contractNotice(model), controls, table.element, pagination],
+    children: [summary(model), queueScope(), controls, table.element, pagination],
   });
 
   return {
@@ -322,7 +329,7 @@ export function InventoryRoute({
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       content = AdminStaleState({
-        message: state.error?.userMessage || "Showing the last resolved inventory redemption data.",
+        message: ["Showing the last loaded requests.", state.error?.userMessage].filter(Boolean).join(" "),
         retry: { label: "Refresh", onClick: onRefresh },
         content: resolved.element,
       });
@@ -333,7 +340,7 @@ export function InventoryRoute({
           createElement("p", {
             className: "admin-inventory-route__refresh-state",
             attrs: { role: "status", "aria-live": "polite" },
-            text: "Refreshing canonical inventory redemption data…",
+            text: "Refreshing redemption requests…",
           }),
           resolved.element,
         ],
@@ -346,7 +353,7 @@ export function InventoryRoute({
   const page = AdminPageFrame({
     eyebrow: "Inventory operations",
     title: "Inventory",
-    description: "Supervise the canonical inventory redemption workflow without creating a second inventory source of truth.",
+    description: "Review item redemption requests.",
     actions: refreshButton,
     content,
   });

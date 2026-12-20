@@ -82,6 +82,7 @@ interface EdgeSupabaseFilterBuilder<Row = EdgeSupabaseRow>
     EdgeSupabaseSelectBuilder<Row>,
     PromiseLike<EdgeSupabaseQueryResponse<unknown[]>> {
   eq(column: string, value: unknown): EdgeSupabaseFilterBuilder<Row>;
+  lte(column: string, value: unknown): EdgeSupabaseFilterBuilder<Row>;
   in(
     column: string,
     values: readonly unknown[],

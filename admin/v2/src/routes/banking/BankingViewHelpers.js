@@ -13,9 +13,9 @@ export function displayNumber(value) {
 }
 
 export function displayAmount(value, currencyCode, { signed = false } = {}) {
-  if (!Number.isFinite(Number(value))) return "—";
+  if (value == null || !Number.isFinite(Number(value))) return "—";
   const number = Number(value);
-  const amount = Math.abs(number).toLocaleString(undefined, { maximumFractionDigits: 2 });
+  const amount = Math.abs(number).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const sign = signed ? (number > 0 ? "+" : number < 0 ? "−" : "") : (number < 0 ? "−" : "");
   const code = String(currencyCode || "").trim().toUpperCase();
   return `${sign}${amount}${code ? ` ${code}` : ""}`;
@@ -51,7 +51,7 @@ export function capabilityNote() {
     children: [
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
-        text: "Checking and Savings transfers appear here after students complete them. Teacher corrections change an existing balance only and are recorded in Activity History.",
+        text: "Posted balances include recorded transactions. Holds can reduce what a player can spend. Balance corrections appear in Activity.",
       }),
     ],
   });

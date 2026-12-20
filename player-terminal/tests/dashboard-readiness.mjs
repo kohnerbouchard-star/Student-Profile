@@ -5,7 +5,7 @@ import { normalizeTerminalBootstrap, mergeTerminalRead } from "../src/api/read-m
 import { renderDashboardPage } from "../src/pages/dashboard-page.js";
 
 const seed = () => normalizeTerminalBootstrap({}, null);
-const ready = (arrival) => ({ ...seed(), resourceStatus: { worldRuntime: { state: "ready" } }, worldRuntime: { arrival } });
+const ready = (arrival) => ({ ...seed(), capabilities: { routes: { world: true } }, resourceStatus: { worldRuntime: { state: "ready" } }, worldRuntime: { arrival } });
 const actions = (html) => html.match(/<div class="player-terminal-next-actions">(.*?)<\/div><\/section>/s)?.[1] || "";
 test("Dashboard requests World runtime once as an optional resource", () => {
   const plan = resourcesForRoute("dashboard");
@@ -18,6 +18,11 @@ test("required Arrival is the first action, with no economic lockout", () => {
   assert.match(html, /Complete Arrival Class/);
   assert.match(html, /No class permanently blocks economic activity/);
   assert.match(html, /data-route="contracts"/);
+});
+test("Arrival guidance cannot link to a disabled World route", () => {
+  const data = ready({ required: true, questionnaire: {} });
+  data.capabilities.routes.world = false;
+  assert.doesNotMatch(renderDashboardPage(data), /Complete Arrival Class|data-route="world"/);
 });
 test("missing questionnaire directs to configuration rather than inventing a ready form", () => {
   const html = renderDashboardPage(ready({ required: true, questionnaire: null, assignment: null }));
@@ -32,7 +37,7 @@ for (const arrival of [{ required: false }, { required: true, assignment: { clas
     assert.doesNotMatch(html, /Complete Arrival Class/);
   });
 }
-for (const [status, expected] of [[{ state: "unknown" }, "Arrival status unknown"], [{ state: "loading" }, "Checking Arrival status"], [{ state: "unavailable" }, "Arrival status unavailable"], [{ state: "unavailable", code: "CAPABILITY_UNAVAILABLE" }, "Arrival runtime not supported"]]) {
+for (const [status, expected] of [[{ state: "unknown" }, "Arrival status unknown"], [{ state: "loading" }, "Checking Arrival status"], [{ state: "unavailable" }, "Arrival status unavailable"], [{ state: "unavailable", code: "CAPABILITY_UNAVAILABLE" }, "Arrival status isn’t available"]]) {
   test(`readiness distinguishes ${JSON.stringify(status)} and ignores cached Arrival`, () => {
     const data = ready({ required: true, questionnaire: {} });
     data.resourceStatus.worldRuntime = status;

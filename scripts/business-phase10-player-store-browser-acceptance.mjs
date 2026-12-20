@@ -2313,10 +2313,14 @@ async function assertBuyerUiConvergence(session, fixture, after) {
   assert(bankingText.includes(String(amount(after.buyerChecking))), "Buyer Banking did not converge to committed Checking.");
 
   await openRoute(session, "inventory", '[data-page="inventory"]');
-  const inventoryCard = session.page.locator(".player-terminal-inventory-card", { hasText: fixture.itemName }).first();
-  await inventoryCard.waitFor({ state: "visible", timeout: 30_000 });
-  const inventoryText = await inventoryCard.innerText();
-  assert(inventoryText.includes(`${after.buyerQuantity}×`), "Buyer Inventory did not converge to committed ownership.");
+  const inventoryCard = session.page.locator(".player-terminal-inventory-card").filter({
+    has: session.page.getByRole("heading", { name: fixture.itemName, exact: true }),
+  });
+  const expectedOwned = await session.page.evaluate((quantity) => Number(quantity).toLocaleString(), after.buyerQuantity);
+  const owned = inventoryCard.locator(".player-terminal-inventory-meta span").filter({
+    has: session.page.getByText("OWNED", { exact: true }),
+  }).getByText(expectedOwned, { exact: true });
+  await owned.waitFor({ state: "visible", timeout: 30_000 });
   await assertSameDocument(session, "Buyer");
   evidence.browser.buyerConvergedWithoutReload = true;
 }
@@ -2386,7 +2390,7 @@ async function completeSeededCompatibilityPurchase(session, fixture, foreignAcco
     "Retained seeded quote did not preserve explicit all-foreign funding intent.",
   );
   evidence.browser.retainedSeededAllForeignFundingSelected = true;
-  await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+  await modal.getByText("PURCHASE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
   const quoteText = await modal.innerText();
   assert(quoteText.includes(fundingQuote.quoteKey) && quoteText.includes(fundingQuote.fixingKey), "Retained seeded quote omitted immutable funding evidence.");
 
@@ -2650,7 +2654,7 @@ async function main() {
     );
     evidence.browser.businessAllForeignFundingSelected = true;
     const sourceBalancesBefore = await fundingSourceBalances(fixture1, fundingQuote);
-    await modal.getByText("AUTHORITATIVE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+    await modal.getByText("PURCHASE QUOTE", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     await modal.getByText("CONFIRMATION REQUIRED", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
     const quoteModalText = await modal.innerText();
     assert(quoteModalText.includes(quote.quoteKey) && quoteModalText.includes(fixture1.businessName), "Rendered quote did not retain exact seller and quote identity.");
@@ -2760,7 +2764,7 @@ async function main() {
         "Delayed Business settlement route did not reach its upstream response.",
       );
       assert(settlementUpstreamStatus === 200, `Delayed Business settlement upstream returned ${settlementUpstreamStatus}.`);
-      await modal.getByText("SETTLEMENT IN PROGRESS", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
+      await modal.getByText("PURCHASE IN PROGRESS", { exact: true }).waitFor({ state: "visible", timeout: 30_000 });
       assert(await modal.getAttribute("aria-busy") === "true", "Processing dialog is not marked busy.");
       const processingClose = modal.locator('[data-player-local-action="close-modal"][aria-label="Close"]');
       const processingEdit = modal.locator("[data-player-store-edit]");

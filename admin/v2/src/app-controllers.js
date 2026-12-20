@@ -34,12 +34,12 @@ import { createProgressionApiClient } from "./routes/progression/ProgressionClie
 import { createProgressionController } from "./routes/progression/ProgressionController.js";
 import { createSettingsApi } from "./routes/settings/SettingsApi.js";
 import { createSettingsController } from "./routes/settings/SettingsController.js";
-import { createStoreController } from "./routes/store/StoreController.js";
+import { createStoreController, normalizeStoreReadModel } from "./routes/store/StoreController.js";
 import { createWorldManagementController } from "./routes/world-management/WorldManagementController.js";
 
 export function createAppControllers({
   transport, selectedGameId, hasPermission, renderOverviewChange, updateOverviewShell,
-  updateNotificationCount, renderControllerChange, notify,
+  updateNotificationCount, renderControllerChange, notify, isScanActorCurrent,
 }) {
   const api = createAdminApiClient({ fetchImpl: transport });
   const attendanceApi = createAttendanceApi({ fetchImpl: transport });
@@ -67,6 +67,7 @@ export function createAppControllers({
     api: attendanceApi,
     selectedGameId,
     hasPermission,
+    isScanActorCurrent,
     onChange: () => renderControllerChange("attendance"),
     notify: notify,
   });
@@ -137,6 +138,12 @@ export function createAppControllers({
     selectedGameId,
     hasPermission,
     onChange: () => renderControllerChange("contracts"),
+    loadRewardItems: hasPermission("store.manage") ? async ({ signal }) => {
+      const result = await api.readStore({ gameId: selectedGameId, signal });
+      return normalizeStoreReadModel(result).items.filter((item) =>
+        item.resourceId && item.status === "active" && item.stockQuantity > 0
+      );
+    } : null,
     notify: notify,
   });
   const worldManagement = createWorldManagementController({

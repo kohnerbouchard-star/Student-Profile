@@ -113,8 +113,14 @@ export function installStorePurchaseFlow({ mount, terminal, config }) {
       root.setAttribute("aria-hidden", "true");
     }
     const quantity = modal.querySelector("[data-player-store-quantity]");
-    if (quantity) quantity.focus({ preventScroll: true });
-    else if (transaction.processing === true) {
+    if (quantity) {
+      quantity.focus({ preventScroll: true });
+      const body = quantity.closest(".player-terminal-modal-body");
+      const fieldBottom = quantity.getBoundingClientRect().bottom;
+      const bodyBottom = body.getBoundingClientRect().bottom;
+      // Reveal the focused field and its outline without moving the page under the dialog.
+      body.scrollTop += Math.max(0, fieldBottom - bodyBottom + 4);
+    } else if (transaction.processing === true) {
       modal.querySelector('[aria-labelledby="storePurchaseModalTitle"]')
         ?.focus({ preventScroll: true });
     } else focusFirstInteractive(modal);

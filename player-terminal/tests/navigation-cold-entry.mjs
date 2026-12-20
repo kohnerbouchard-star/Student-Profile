@@ -35,13 +35,31 @@ for (const category of ["Missing", "Retired category"]) test(`empty News categor
   const html = renderNewsPage(previewData, { newsCategory: category, newsId: previewData.news.items[0].id });
   assert.match(html, /No stories in this category/);
   for (const item of previewData.news.items) assert.ok(!html.includes(item.title));
-  assert.doesNotMatch(html, /PLAYER ANALYSIS|EXPECTED EFFECTS/);
+  assert.doesNotMatch(html, /Story context|Reported estimates/);
 });
 test("News stale selection chooses the first story in the selected category", () => {
   const item = previewData.news.items.at(-1);
   const html = renderNewsPage(previewData, { newsCategory: item.category, newsId: "missing" });
   const selected = previewData.news.items.find((entry) => entry.category === item.category);
-  assert.ok(html.includes(`<h3>${selected.title}</h3>`));
+  assert.ok(html.includes(`tabindex="-1" data-player-scroll-focus>${selected.title}</h3>`));
+});
+test("News distinguishes an empty feed, a read failure, cached stories and a denied feed", () => {
+  const news = { ...previewData.news, items: [] };
+  const transient = { state: "unavailable", status: 503 };
+  const data = (feed, status) => ({
+    ...previewData, news: feed, resourceStatus: { news: status }
+  });
+  assert.match(renderNewsPage(data(news, { state: "ready" }), {}), /No stories yet/);
+  assert.match(renderNewsPage(data(news, transient), {}), /Couldn’t load the news/);
+  const stale = renderNewsPage(data(previewData.news, transient), {});
+  assert.match(stale, /Showing the last loaded stories/);
+  assert.ok(stale.includes(previewData.news.items[0].title));
+  for (const denied of [{ state: "unavailable", status: 403 }, { state: "unavailable", code: "CAPABILITY_UNAVAILABLE" }]) {
+    const html = renderNewsPage(data(previewData.news, denied), {});
+    assert.match(html, /News is unavailable for this class/);
+    assert.ok(!html.includes(previewData.news.items[0].title));
+    assert.doesNotMatch(html, /Refresh news/);
+  }
 });
 for (const marketFirst of [true, false]) test(`News ticker links survive ${marketFirst ? "Market" : "News"} completing first`, () => {
   let data = normalizeTerminalBootstrap({}, null);

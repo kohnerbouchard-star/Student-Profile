@@ -1,5 +1,6 @@
 .progression-v2-route,
 .progression-v2-content,
+.progression-v2-records,
 .progression-v2-panel,
 .progression-v2-correction-panel {
   min-inline-size: 0;
@@ -35,7 +36,6 @@
 .progression-v2-summary-card__note,
 .progression-v2-kicker,
 .progression-v2-player-id,
-.progression-v2-count,
 .progression-v2-panel__note,
 .progression-v2-form-actions p {
   color: var(--admin-color-text-muted);
@@ -44,8 +44,7 @@
 
 .progression-v2-summary-card__label,
 .progression-v2-kicker,
-.progression-v2-player-id,
-.progression-v2-count {
+.progression-v2-player-id {
   font-family: var(--admin-font-mono);
   letter-spacing: 0.055em;
   text-transform: uppercase;
@@ -61,7 +60,7 @@
 
 .progression-v2-filters {
   display: grid;
-  grid-template-columns: minmax(16rem, 2fr) minmax(13rem, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   gap: var(--admin-space-4);
   padding: var(--admin-space-4);
   border: 1px solid var(--admin-color-line);
@@ -102,7 +101,7 @@
 
 .progression-v2-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.75fr) minmax(20rem, 0.8fr);
+  grid-template-columns: minmax(0, 1.75fr) minmax(0, 0.8fr);
   align-items: start;
   gap: var(--admin-space-5);
 }
@@ -135,13 +134,9 @@
   font-size: var(--admin-text-lg);
 }
 
-.progression-v2-count {
-  white-space: nowrap;
-}
-
 .progression-v2-player-cell {
   display: grid;
-  min-inline-size: 11rem;
+  min-inline-size: 0;
   gap: 0.1rem;
 }
 
@@ -213,7 +208,7 @@
   gap: var(--admin-space-4);
 }
 
-@media (max-width: 1120px) {
+@container progression (max-width: 58rem) {
   .progression-v2-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -227,8 +222,9 @@
   }
 }
 
-@media (max-width: 760px) {
-  .progression-v2-summary,
+@container progression (max-width: 35rem) {
+  .progression-v2-summary { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+
   .progression-v2-filters,
   .progression-v2-form {
     grid-template-columns: minmax(0, 1fr);
@@ -252,10 +248,6 @@
     flex-direction: column;
   }
 
-  .progression-v2-panel .admin-data-table__scroll {
-    max-inline-size: calc(100vw - 2 * var(--admin-space-5));
-  }
-
   .progression-v2-form-actions .admin-button {
     inline-size: 100%;
     justify-self: stretch;
@@ -271,4 +263,132 @@
   .progression-v2-form-error {
     border-color: CanvasText;
   }
+}
+
+.progression-v2-route {
+  container: progression / inline-size;
+}
+
+.progression-v2-panel {
+  container: progression-records / inline-size;
+}
+
+.progression-v2-correction-panel h2 {
+  scroll-margin-block-start: calc(var(--admin-topbar-size) + var(--admin-space-4));
+}
+
+.progression-v2-correction-panel h2,
+.progression-v2-route .admin-page-frame__eyebrow,
+.progression-v2-route .admin-button,
+.progression-v2-confirm .admin-confirm-dialog__detail,
+.progression-v2-confirm .admin-confirm-dialog__change {
+  overflow-wrap: anywhere;
+}
+
+.progression-v2-route .admin-button,
+.progression-v2-panel .admin-data-table__heading {
+  white-space: normal;
+}
+
+.progression-v2-panel .admin-data-table__scroll {
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+.progression-v2-panel .admin-data-table__table {
+  min-inline-size: 0;
+  table-layout: fixed;
+}
+
+.progression-v2-panel .admin-data-table__heading:first-child { inline-size: 19%; }
+.progression-v2-panel .admin-data-table__heading:nth-child(4) { inline-size: 21%; }
+
+@container progression-records (max-width: 58rem) {
+  .progression-v2-panel .admin-data-table__scroll { border: 0; }
+
+  .progression-v2-panel .admin-data-table__table,
+  .progression-v2-panel tbody { display: block; }
+
+  .progression-v2-panel thead {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .progression-v2-panel .admin-data-table__row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--admin-space-3);
+    margin-block-end: var(--admin-space-3);
+    padding: var(--admin-space-3);
+    border: 1px solid var(--admin-color-line);
+    border-block-start: 2px solid var(--admin-color-cyan);
+    background: var(--admin-color-surface-2);
+  }
+
+  .progression-v2-panel .admin-data-table__cell {
+    display: grid;
+    justify-items: start;
+    align-content: start;
+    gap: var(--admin-space-1);
+    padding: 0;
+    border: 0;
+    max-inline-size: none;
+    text-align: start;
+  }
+
+  .progression-v2-panel [data-column="player"],
+  .progression-v2-panel [data-column="reputation"],
+  .progression-v2-panel [data-column="reason"],
+  .progression-v2-panel [data-column="action"] { grid-column: 1 / -1; }
+
+  .progression-v2-panel td::before {
+    color: var(--admin-color-text-muted);
+    font-size: var(--admin-text-xs);
+  }
+
+  .progression-v2-panel [data-column="level"]::before { content: "Level"; }
+  .progression-v2-panel [data-column="experience"]::before { content: "XP"; }
+  .progression-v2-panel [data-column="reputation"]::before { content: "Reputation"; }
+  .progression-v2-panel [data-column="achievementCount"]::before { content: "Achievements"; }
+  .progression-v2-panel [data-column="skillCount"]::before { content: "Skills"; }
+  .progression-v2-panel [data-column="availableSkillPoints"]::before { content: "Available points"; }
+  .progression-v2-panel [data-column="change"]::before { content: "Correction"; }
+  .progression-v2-panel [data-column="values"]::before { content: "Before → after"; }
+  .progression-v2-panel [data-column="reason"]::before { content: "Reason"; }
+  .progression-v2-panel [data-column="createdAt"]::before { content: "Recorded"; }
+}
+
+.progression-v2-confirm .admin-dialog__body {
+  container: progression-confirm / inline-size;
+}
+
+.progression-v2-confirm__reason {
+  display: grid;
+  gap: var(--admin-space-1);
+  overflow-wrap: anywhere;
+}
+
+.progression-v2-confirm__reason dt {
+  font-weight: 600;
+}
+
+.progression-v2-confirm__reason dd {
+  margin: 0;
+}
+
+.progression-v2-confirm .admin-confirm-dialog__change dd {
+  flex-wrap: wrap;
+}
+
+.progression-v2-confirm .admin-confirm-dialog__actions .admin-button {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container progression-confirm (max-width: 22rem) {
+  .progression-v2-confirm .admin-confirm-dialog__change { grid-template-columns: minmax(0, 1fr); }
 }

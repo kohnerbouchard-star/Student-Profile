@@ -91,6 +91,12 @@ function panelRows(result, key, aliases) {
   return null;
 }
 
+const ACCESS_FAILURES = new Set(["SESSION_REQUIRED", "MFA_REQUIRED", "GAME_CONTEXT_REQUIRED", "PERMISSION_DENIED"]);
+
+export function isMarketAccessFailure(error) {
+  return ACCESS_FAILURES.has(error?.code);
+}
+
 function safeError(error) {
   return isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
 }
@@ -295,7 +301,12 @@ function normalizeChart(result) {
   }).filter(Boolean));
 }
 
-function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
+function normalizeMarketHistory(result) {
+  const panel = panelStatus(result, "chart");
+  return { panel, observations: panel.status === "ready" ? normalizeChart(result) : null };
+}
+
+function normalizeMarketDetail(result, rowKey, fallbackInstrument, previous) {
   const fulfilled = ["profile", "chart", "financials"]
     .filter((key) => panel(result, key)?.status === "fulfilled");
   if (fulfilled.length === 0) {
@@ -314,14 +325,17 @@ function normalizeMarketDetail(result, rowKey, fallbackInstrument) {
     ? normalizedProfile
     : fallbackInstrument || null;
   const financials = detailObject(result, "financials", ["fundamentals", "financials"]);
+  const { panel: chartPanel, observations } = normalizeMarketHistory(result);
+  const cachedChart = chartPanel.error?.retryable ? previous?.chart : null;
+  const chart = observations ?? cachedChart ?? [];
   return deepFreeze({
     rowKey,
     profile,
-    chart: normalizeChart(result),
+    chart,
     fundamentals: normalizeFundamentals(financials || profile?.fundamentals),
     panels: {
       profile: panelStatus(result, "profile"),
-      chart: panelStatus(result, "chart"),
+      chart: cachedChart?.length ? { ...chartPanel, status: "stale" } : chartPanel,
       financials: panelStatus(result, "financials"),
     },
   });
@@ -332,6 +346,7 @@ export {
   isRecord,
   normalizeMarketBatch,
   normalizeMarketDetail,
+  normalizeMarketHistory,
   safeError,
   safeFilterText,
   safeText,

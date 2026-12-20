@@ -54,14 +54,14 @@ export function renderActionCard({ title, detail = "", meta = "", iconName = "ch
 }
 
 export function renderChoiceQuestion(question, { namePrefix = "contractChoice", selected = {} } = {}) {
-  const questionId = safeText(question?.id || question?.questionId || question?.key);
+  const questionId = safeText(question?.questionKey || question?.id || question?.questionId || question?.key);
   const prompt = safeText(question?.prompt || question?.question || question?.title, "Choose an answer");
   const detail = safeText(question?.detail || question?.description);
   const options = safeList(question?.options || question?.choices);
   const name = `${namePrefix}-${questionId || "question"}`;
   return `<fieldset class="player-terminal-v2-choice-question" data-player-choice-question="${escapeHtml(questionId)}"><legend>${escapeHtml(prompt)}</legend>${detail ? `<p>${escapeHtml(detail)}</p>` : ""}<div class="player-terminal-v2-choice-grid">${options.map((option, index) => {
     const optionObject = option && typeof option === "object" && !Array.isArray(option) ? option : { label: option };
-    const optionId = safeText(optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
+    const optionId = safeText(optionObject.optionKey || optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
     const label = safeText(optionObject.label || optionObject.text || optionObject.title || optionId);
     const explanation = safeText(optionObject.detail || optionObject.description);
     const checked = String(selected?.[questionId] || "") === optionId;

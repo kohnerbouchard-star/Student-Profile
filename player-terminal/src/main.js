@@ -18,6 +18,7 @@ import { installMessageReadFlow } from "./features/messages/message-read-flow.js
 import { installNotificationInboxFlow } from "./features/notifications/notification-inbox-flow.js";
 import { installStoryDeliveryFlow } from "./features/notifications/story-delivery-flow.js";
 import { installStorePurchaseFlow } from "./features/store/store-purchase-flow.js";
+import { installCountryMapViewport } from "./features/world/country-map-viewport.js";
 import { installWorldRuntimeFlow } from "./features/world/world-runtime-flow.js";
 import { installFormDraftPreserver } from "./forms/form-draft-preserver.js";
 import { installPlayerLogoutController } from "./integrations/player-logout-controller.js";
@@ -38,6 +39,7 @@ const formDrafts = installFormDraftPreserver(mount, {
 const messageIntents = installMessageIntentAdapter({ mount, drafts: formDrafts });
 
 const terminal = createPlayerTerminal({ mount, config });
+const countryMap = installCountryMapViewport({ mount, terminal });
 const storyDecisions = installStoryDecisionFlow({ mount, terminal, config });
 const messageReads = installMessageReadFlow({ mount, terminal, config });
 const sessionSafeExit = installPlayerSessionSafeExit({ terminal, config, mount });
@@ -89,6 +91,7 @@ terminal.destroy = () => {
   formDrafts.destroy();
   toastHost.destroy();
   countryFocus.destroy();
+  countryMap.destroy();
   skipLink.destroy();
   stopCoreTerminal();
 };

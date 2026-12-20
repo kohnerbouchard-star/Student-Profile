@@ -272,3 +272,96 @@ body.admin-v2-modal-open {
     gap: var(--admin-space-1);
   }
 }
+
+
+.admin-navigation__finder {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin-block-end: var(--admin-space-4);
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-navigation[data-collapsed="true"] .admin-navigation__finder {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.admin-navigation[data-collapsed="true"] .admin-navigation__finder > span {
+  display: none;
+}
+
+.admin-workspace-finder .admin-dialog__description {
+  overflow-wrap: anywhere;
+}
+
+.admin-workspace-finder__status {
+  margin-block: var(--admin-space-3);
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-sm);
+}
+
+.admin-workspace-finder__results {
+  display: grid;
+  gap: var(--admin-space-4);
+}
+
+.admin-workspace-finder__results h3 {
+  margin-block-end: var(--admin-space-2);
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-sm);
+}
+
+.admin-workspace-finder__results ul {
+  display: grid;
+  gap: var(--admin-space-1);
+}
+
+.admin-workspace-finder__link {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-block-size: 44px;
+  align-items: center;
+  gap: var(--admin-space-3);
+  padding: var(--admin-space-2) var(--admin-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--admin-radius-sm);
+  color: var(--admin-color-text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.admin-workspace-finder__link:hover,
+.admin-workspace-finder__link[aria-current="page"] {
+  border-color: var(--admin-color-line-strong);
+  background: var(--admin-color-surface-2);
+}
+
+.admin-workspace-finder__link[aria-current="page"] {
+  border-inline-start-color: var(--admin-color-cyan);
+}
+
+.admin-workspace-finder__help {
+  margin-block-start: var(--admin-space-4);
+  color: var(--admin-color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.admin-workspace-finder__help summary {
+  cursor: pointer;
+}
+
+.admin-workspace-finder__help p {
+  margin-block-start: var(--admin-space-2);
+}
+
+.admin-route-notice {
+  margin: 0;
+  padding: var(--admin-space-3) var(--admin-space-4);
+  border: 1px solid var(--admin-color-line-strong);
+  border-radius: var(--admin-radius-sm);
+  overflow-wrap: anywhere;
+}

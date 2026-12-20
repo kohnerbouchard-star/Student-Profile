@@ -28,14 +28,14 @@ export function number(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value.toLocaleString() : "0";
 }
 
-export function statusBadge(value) {
+export function statusBadge(value, label) {
   const status = ["active", "upcoming", "past", "failed", "paused"].includes(String(value))
     ? String(value)
     : "unknown";
   return createElement("span", {
     className: "admin-news-events__status",
     dataset: { status },
-    text: titleCase(status),
+    text: label || titleCase(status),
   });
 }
 

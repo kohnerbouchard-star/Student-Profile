@@ -13,13 +13,13 @@ export function readValidTimeZone(value: unknown, fallbackTimeZone: string): str
   }
 }
 
-export function readLocalDateForTimeZone(timeZone: string): string {
+export function readLocalDateForTimeZone(timeZone: string, date = new Date()): string {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).formatToParts(new Date());
+  }).formatToParts(date);
 
   const year = parts.find((part) => part.type === "year")?.value;
   const month = parts.find((part) => part.type === "month")?.value;

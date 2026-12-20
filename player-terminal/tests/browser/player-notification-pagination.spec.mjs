@@ -1,3 +1,4 @@
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 const FIXTURE_PATH = "/notification-pagination-fixture";
@@ -5,11 +6,17 @@ const PROCESSED_AT = "2026-11-22T02:00:00.000Z";
 const OUTCOME_UNCONFIRMED = /Mark read outcome not confirmed/;
 const deliveryId = (index) => `ndl_${String(index).padStart(32, "0")}`;
 
-async function mount(page, { read = true, write = true, expectedRows = 20 } = {}) {
+async function mount(page, { read = true, write = true, expectedRows = 20, longRecord = null, textScale = 100 } = {}) {
   const localFixture = new URL(FIXTURE_PATH, "http://127.0.0.1:4173");
   await page.route("**/*", (route) => {
     const target = new URL(route.request().url());
     if (target.origin !== localFixture.origin) return route.abort("blockedbyclient");
+    if (longRecord) {
+      if (["/src/main.js", "/src/recovery/player-recovery-bootstrap.js"].includes(target.pathname)) {
+        return route.fulfill({ contentType: "application/javascript", body: "" });
+      }
+      return route.continue();
+    }
     if (target.pathname !== localFixture.pathname) return route.continue();
     return route.fulfill({
       contentType: "text/html",
@@ -49,9 +56,10 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
       </head><body><div id="fixture"></div></body></html>`,
     });
   });
-  await page.goto(`${FIXTURE_PATH}#dashboard`);
+  await page.goto(longRecord ? "/index.html?notification-layout-fixture#dashboard" : `${FIXTURE_PATH}#dashboard`);
+  if (textScale !== 100) await page.addStyleTag({ content: `html { font-size: ${textScale}%; }` });
   await page.clock.install({ time: new Date(PROCESSED_AT) });
-  await page.evaluate(async ({ processedAt, read, write }) => {
+  await page.evaluate(async ({ processedAt, read, write, longRecord }) => {
     const { createPlayerTerminal } = await import("/src/app.js");
     const { buildPlayerTerminalConfig } = await import("/src/config/player-terminal.config.js");
     const { previewData } = await import("/src/data/preview-data.js");
@@ -80,8 +88,8 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
       deliveryId: `ndl_${ids(offset + 1)}`,
       notificationId: `ntf_${ids(offset + 1)}`,
       sourceType: "attendance",
-      title: `Fixture alert ${offset + 1}`,
-      summary: "Synthetic unread notification.",
+      title: offset === 0 && longRecord ? longRecord.title : `Fixture alert ${offset + 1}`,
+      summary: offset === 0 && longRecord ? longRecord.summary : "Synthetic unread notification.",
       status: "unread",
     }));
     const fixture = {
@@ -137,11 +145,11 @@ async function mount(page, { read = true, write = true, expectedRows = 20 } = {}
         return structuredClone(data[context.endpointKey]);
       },
     });
-    const mount = document.querySelector("#fixture");
+    const mount = document.querySelector(longRecord ? "#playerTerminal" : "#fixture");
     fixture.terminal = createPlayerTerminal({ mount, config });
     fixture.inbox = installNotificationInboxFlow({ mount, terminal: fixture.terminal, config });
     window.notificationPagination = fixture;
-  }, { processedAt: PROCESSED_AT, read, write });
+  }, { processedAt: PROCESSED_AT, read, write, longRecord });
   await expect.poll(() => page.evaluate(() => window.notificationPagination.terminal.getState().status)).toBe("ready");
   await expect(page.locator('#player-main-content [data-page="dashboard"]')).toBeVisible();
   expect(await page.evaluate(() => window.notificationPagination.reads)).toEqual([]);
@@ -178,7 +186,7 @@ test("a validated GET-only manifest opens Player Alerts without mark-read author
 test("a validated manifest without either descriptor cannot read or mark Player Alerts", async ({ page }) => {
   const drawer = await mount(page, { read: false, write: false, expectedRows: 0 });
   await expect(drawer.getByText("Notifications are unavailable for this session.", { exact: true })).toBeVisible();
-  await expect(drawer.getByRole("button", { name: "Refresh newest alerts", exact: true })).toBeDisabled();
+  await expect(drawer.getByRole("button", { name: "Refresh alerts", exact: true })).toBeDisabled();
   await expect(drawer.getByRole("button", { name: "Mark loaded alerts read", exact: true })).toBeDisabled();
   expect(await page.evaluate(() => ({
     reads: window.notificationPagination.reads, writes: window.notificationPagination.writes,
@@ -269,7 +277,7 @@ test("an incomplete 50-alert receipt retains all 60 loaded notices through a fai
   const initial = [null, "next-20", "next-40"];
   expect(await transcript()).toEqual({ cursors: initial, writes: [write] });
 
-  const refresh = drawer.getByRole("button", { name: "Refresh newest alerts", exact: true });
+  const refresh = drawer.getByRole("button", { name: "Refresh alerts", exact: true });
   await page.evaluate(() => { window.notificationPagination.readFailuresRemaining = 2; });
   await refresh.click();
   await expect.poll(async () => (await transcript()).cursors.length).toBeGreaterThanOrEqual(4);
@@ -291,4 +299,106 @@ test("an incomplete 50-alert receipt retains all 60 loaded notices through a fai
   await expect(drawer).not.toContainText("last checked");
   await expect(refresh).toBeFocused();
   expect(await transcript()).toEqual({ cursors: [...initial, null, null, null], writes: [write] });
+});
+
+for (const [width, height] of [[360, 568], [390, 844], [768, 960], [1440, 900]]) {
+  for (const textScale of [100, 200]) {
+    test(`long alert records fit the installed drawer at ${width} × ${height} and ${textScale}% text`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      const longRecord = { title: "Attendance".repeat(11), summary: "MakeupAttendanceWindow".repeat(16) };
+      const drawer = await mount(page, { longRecord, textScale });
+      const record = drawer.getByRole("article").first();
+      const refresh = drawer.getByRole("button", { name: "Refresh alerts" });
+      const mark = drawer.getByRole("button", { name: "Mark loaded alerts read" });
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(`${16 * textScale / 100}px`);
+      const metrics = await drawer.evaluate((host) => {
+        const rect = host.getBoundingClientRect();
+        const nav = document.querySelector(".player-terminal-mobile-nav");
+        return {
+          left: rect.left, right: rect.right, bottom: rect.bottom,
+          availableBottom: nav?.checkVisibility() ? nav.getBoundingClientRect().top : innerHeight,
+          width: host.clientWidth, content: host.scrollWidth,
+          rowWidth: host.querySelector("article > div").clientWidth,
+          rowContent: host.querySelector("article > div").scrollWidth,
+          firstTitleTop: host.querySelector("article strong").getBoundingClientRect().top,
+        };
+      });
+      expect(metrics.rowContent, JSON.stringify(metrics)).toBeLessThanOrEqual(metrics.rowWidth + 1);
+      expect(metrics.content).toBeLessThanOrEqual(metrics.width + 1);
+      expect(metrics.left).toBeGreaterThanOrEqual(0);
+      expect(metrics.right).toBeLessThanOrEqual(width);
+      expect(metrics.bottom).toBeLessThanOrEqual(metrics.availableBottom + 1);
+      expect(metrics.firstTitleTop, JSON.stringify(metrics)).toBeLessThan(metrics.bottom - 12);
+      for (const action of [refresh, mark]) {
+        const rect = await action.boundingBox();
+        expect(rect && rect.y + rect.height <= metrics.bottom + 1).toBe(true);
+        expect(await action.evaluate((button) => {
+          const { x, y, width, height } = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+        })).toBe(true);
+      }
+      await expect(record).toContainText(longRecord.title);
+      await expect(record).toContainText(longRecord.summary);
+      const evidence = process.env.PLAYER_NOTICE_EVIDENCE;
+      if (width === 360 && textScale === 200 && evidence && testInfo.project.name === "chromium-desktop") {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.screenshot({ path: path.join(evidence, "player-notifications-360x568-200.png") });
+      }
+      await expect(drawer).toBeFocused();
+      await page.keyboard.press("PageDown");
+      await expect.poll(() => drawer.evaluate((host) => host.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("Tab");
+      await expect(refresh).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(mark).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(drawer.getByRole("button", { name: "Load more" })).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(page.getByRole("button", { name: /^Open notifications/ })).toBeFocused();
+      expect(await page.evaluate(() => window.notificationPagination.writes)).toEqual([]);
+    });
+  }
+}
+
+test("a short forced-colors drawer keeps alerts visible over the dashboard", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 340 });
+  await page.emulateMedia({ forcedColors: "active" });
+  const drawer = await mount(page, { longRecord: {
+    title: "Attendance".repeat(11),
+    summary: "MakeupAttendanceWindow".repeat(16),
+  } });
+  await page.evaluate(() => document.fonts.ready.then(() => {}));
+  const { active, firstTitleTop, drawerBottom, backdrop, canvas } = await drawer.evaluate((node) => {
+    const sample = document.createElement("span");
+    sample.style.backgroundColor = "Canvas";
+    node.append(sample);
+    const canvas = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return {
+      active: matchMedia("(forced-colors: active)").matches,
+      firstTitleTop: node.querySelector("article strong").getBoundingClientRect().top,
+      drawerBottom: node.getBoundingClientRect().bottom,
+      backdrop: getComputedStyle(node).backgroundColor,
+      canvas,
+    };
+  });
+  expect(active).toBe(true);
+  expect(backdrop).toBe(canvas);
+  expect(firstTitleTop).toBeLessThan(drawerBottom - 12);
+  for (const name of ["Refresh alerts", "Mark loaded alerts read"]) {
+    const action = drawer.getByRole("button", { name, exact: true });
+    await page.keyboard.press("Tab");
+    await expect(action).toBeFocused();
+    expect(await action.evaluate(node => {
+      const style = getComputedStyle(node);
+      const { x, y, width, height } = node.getBoundingClientRect();
+      return style.outlineStyle !== "none" && parseFloat(style.outlineWidth) >= 2
+        && node.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })).toBe(true);
+  }
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Open notifications/ })).toBeFocused();
 });

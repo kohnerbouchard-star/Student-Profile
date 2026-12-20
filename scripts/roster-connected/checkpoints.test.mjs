@@ -3,7 +3,7 @@ import { absent } from './evidence.mjs';
 import assert from 'node:assert/strict';
 import {
   MAIN_CHECKPOINTS, CALLBACK_CHECKPOINTS, markCheckpoint, sealCheckpoints,
-  validateCheckpointSnapshot, serviceLogCheckpoint,
+  validateCheckpointSnapshot, serviceLogCheckpoint, recordStudentFailure,
 } from './checkpoints.mjs';
 
 // Synthetic values only. No host, database, browser, or network observations.
@@ -316,4 +316,18 @@ test('fixed service checkpoints retain full-value absence failure without exposi
     assert.ok(!JSON.stringify(snapshot).includes(CANARY));assert.deepEqual(Reflect.ownKeys(snapshot),['main','callback']);
     assert.doesNotThrow(()=>absent('unrelated service message',values,'server-log-leak'));
   }
+});
+
+test('student failures publish only fixed assertion codes and never access arbitrary error text', () => {
+  for (const error of [new Error(CANARY), new Proxy({}, { getOwnPropertyDescriptor: () => { throw new Error(CANARY); } }),
+    Object.defineProperty({}, 'message', { get() { throw new Error(CANARY); } })]) {
+    const report = {};
+    recordStudentFailure(report, error);
+    const snapshot = validateCheckpointSnapshot(sealCheckpoints(report));
+    assert.equal(snapshot.main, 'student-access-operation-failed');
+    absent(JSON.stringify(snapshot), [CANARY], 'student-failure-diagnostic-leak');
+  }
+  const report = {};
+  recordStudentFailure(report, new Error('student-attendance-fields'));
+  assert.equal(validateCheckpointSnapshot(sealCheckpoints(report)).main, 'student-attendance-fields');
 });

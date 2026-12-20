@@ -5,9 +5,14 @@ import { displayDate, displayNumber, routeButton, statusBadge, titleCase } from 
 function jobTiming(job) {
   const content = [];
   if (job.startedAt) content.push(createElement("span", { text: `Started ${displayDate(job.startedAt)}` }));
-  if (job.completesAt) content.push(createElement("small", { text: `Completes ${displayDate(job.completesAt)}` }));
+  if (job.completesAt) content.push(createElement("small", { text: `Scheduled finish ${displayDate(job.completesAt)}` }));
   if (job.claimedAt) content.push(createElement("small", { text: `Claimed ${displayDate(job.claimedAt)}` }));
-  if (job.failureCode) content.push(createElement("small", { text: `Failure: ${titleCase(job.failureCode)}` }));
+  if (job.failureCode) {
+    const reason = job.failureCode === "reservation_conflict"
+      ? "Reserved materials don’t match this job"
+      : titleCase(job.failureCode);
+    content.push(createElement("small", { text: `Failure: ${reason}` }));
+  }
   return createElement("div", {
     className: "admin-crafting-route__timing",
     children: content.length ? content : "—",
@@ -70,6 +75,7 @@ export function jobsPanel({ model, filters, onFiltersChange, onRecover }) {
   });
 
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Crafting job records",
     rowKey: (job) => job.rowKey,
     columns: [
@@ -90,11 +96,11 @@ export function jobsPanel({ model, filters, onFiltersChange, onRecover }) {
         label: "Player",
         render: (value) => createElement("span", { className: "admin-crafting-route__player", text: value }),
       },
-      { key: "quantity", label: "Qty", align: "end", render: displayNumber },
-      { key: "status", label: "State", render: statusBadge },
+      { key: "quantity", label: "Quantity", align: "end", render: displayNumber },
+      { key: "status", label: "Status", render: statusBadge },
       {
         key: "qualityBand",
-        label: "Crafting context",
+        label: "Quality and difficulty",
         render: (_value, job) => createElement("div", {
           className: "admin-crafting-route__context",
           children: [
@@ -114,8 +120,8 @@ export function jobsPanel({ model, filters, onFiltersChange, onRecover }) {
       },
     ],
     emptyState: AdminEmptyState({
-      title: "No Crafting records match",
-      message: "Try changing the search or status filter.",
+      title: model.jobs.length ? "No jobs match" : "No crafting jobs yet",
+      message: model.jobs.length ? "Try changing the search or status filter." : "Jobs will appear here when players start crafting.",
       compact: true,
     }),
   });
@@ -152,8 +158,7 @@ export function jobsPanel({ model, filters, onFiltersChange, onRecover }) {
         children: [
           createElement("div", {
             children: [
-              createElement("span", { text: "Authoritative activity" }),
-              createElement("h2", { attrs: { id: "admin-crafting-jobs-title" }, text: "Crafting records" }),
+              createElement("h2", { attrs: { id: "admin-crafting-jobs-title" }, text: "Crafting jobs" }),
             ],
           }),
           createElement("p", { text: `${displayNumber(model.jobs.length)} records` }),

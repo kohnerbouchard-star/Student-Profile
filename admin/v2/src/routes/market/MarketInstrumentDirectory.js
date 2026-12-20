@@ -8,7 +8,7 @@ function priceCell(value) {
     children: [
       createElement("strong", { text: displayNumber(value) }),
       finiteNumber(value) !== null
-        ? createElement("small", { text: "Currency not exposed" })
+        ? createElement("small", { text: "Currency unavailable" })
         : null,
     ],
   });
@@ -141,6 +141,7 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
   });
 
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Listed financial Market instruments",
     rowKey: publicRowKey,
     columns: [
@@ -235,7 +236,6 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
         children: [
           createElement("div", {
             children: [
-              createElement("span", { text: "Authoritative directory" }),
               createElement("h2", { attrs: { id: "admin-market-instrument-directory" }, text: "Listed instruments" }),
             ],
           }),
@@ -246,7 +246,7 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
       model.isEmpty
         ? AdminEmptyState({
           title: "No financial instruments are listed",
-          message: "The authoritative Market directory returned no instruments for the selected game.",
+          message: "No assets are listed for this class.",
         })
         : table.element,
     ],

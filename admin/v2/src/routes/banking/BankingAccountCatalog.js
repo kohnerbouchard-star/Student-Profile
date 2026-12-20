@@ -95,14 +95,15 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
   });
 
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Student Checking and Savings accounts",
     rowKey: (player) => player.rowKey,
     columns: [
       { key: "displayName", label: "Student", rowHeader: true, render: (_value, player) => playerCopy(player) },
       { key: "countryName", label: "Country", render: (value) => value || "Unassigned" },
       { key: "status", label: "Status", render: (value) => statusPill(value) },
-      { key: "checking", label: "Checking", render: (value) => accountList(value, "Checking") },
-      { key: "savings", label: "Savings", render: (value) => accountList(value, "Savings") },
+      { key: "checking", label: "Checking posted", render: (value) => accountList(value, "Checking") },
+      { key: "savings", label: "Savings posted", render: (value) => accountList(value, "Savings") },
       {
         key: "actions",
         label: "Actions",
@@ -117,7 +118,7 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
               quiet: true,
               action: "activity",
               disabled: !player.resourceId,
-              disabledReason: !player.resourceId ? "Banking activity is unavailable because this player record has no public banking reference." : "",
+              disabledReason: !player.resourceId ? "You can’t view this player’s activity here." : "",
               onClick: () => onSelectPlayer(player),
             }),
             button({
@@ -127,7 +128,7 @@ export function catalog({ model, filters, onFiltersChange, onSelectPlayer, onAdj
               action: "adjust",
               disabled: !player.resourceId || player.status !== "active" || actionableAccounts.length === 0,
               disabledReason: !player.resourceId
-                ? "Balance correction is unavailable because this player record has no public banking reference."
+                ? "You can’t adjust this player’s balance here."
                 : player.status !== "active"
                   ? "Balance correction is available only for active players."
                   : actionableAccounts.length === 0

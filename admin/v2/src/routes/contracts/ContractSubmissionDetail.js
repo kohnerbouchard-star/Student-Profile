@@ -7,6 +7,13 @@ function participantIdentity(progress) {
     createElement("small", { text: [progress.rosterLabel, progress.country].filter(Boolean).join(" · ") || "Participant" }),
   ] });
 }
+export function submittedEvidenceLink(progress) {
+  return progress.evidenceLink ? createElement("a", {
+    text: "Open submitted link",
+    attrs: { href: progress.evidenceLink, target: "_blank", rel: "noopener noreferrer" },
+  }) : null;
+}
+
 /** Presentation only: the route retains formatting, action styling and orchestration. */
 export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, contractButton, statusBadge, titleCase, displayDate }) {
   if (detail.isEmpty) {
@@ -28,13 +35,14 @@ export function ContractSubmissionDetail({ detail, onReview, onIssueRewards, con
     return actions;
   }
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: `Participant progress for ${detail.contract.title}`,
     rowKey: (progress) => progress.rowKey,
     rows: detail.participants,
     columns: [
       { key: "playerName", label: "Participant", rowHeader: true, render: (_value, progress) => participantIdentity(progress) },
       { key: "status", label: "Status", render: (value) => statusBadge(value) },
-      { key: "evidence", label: "Evidence", sortable: false, render: (value, progress) => createElement("div", { className: "admin-contracts-detail__evidence", children: [createElement("span", { text: value }), progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null] }) },
+      { key: "evidence", label: "Evidence", sortable: false, render: (value, progress) => createElement("div", { className: "admin-contracts-detail__evidence", children: [submittedEvidenceLink(progress), value ? createElement("span", { text: value }) : null, progress.feedback ? createElement("small", { text: `Review: ${progress.feedback}` }) : null] }) },
       { key: "submittedAt", label: "Submitted", sortValue: (value) => Date.parse(value || "") || 0, render: (value) => displayDate(value) },
       { key: "actions", label: "Actions", align: "end", sortable: false, render: (_value, progress) => participantActions(progress) },
     ],

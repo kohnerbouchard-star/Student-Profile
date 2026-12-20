@@ -62,19 +62,18 @@ export function StoreItemForm({
     children: [name.element, category.element, price.element, currencyCode.element, stockQuantity.element, status.element, visibility.element, sortOrder.element],
   });
   description.element.classList.add("admin-store-form__wide");
-  form.append(
-    validation.element,
-    editing ? createElement("aside", {
+  form.append(validation.element);
+  if (editing) {
+    form.append(createElement("aside", {
       className: "admin-store-form__media-note",
       attrs: { role: "note" },
       children: [
-        createElement("strong", { text: "Artwork is assigned automatically" }),
-        createElement("span", { text: " Seeded and catalog artwork comes from the repository media catalog; custom Store items use the branded placeholder because custom media is not persisted by this Store contract." }),
+        createElement("strong", { text: "Artwork is selected automatically" }),
+        createElement("span", { text: " Custom items use the default Store artwork." }),
       ],
-    }) : null,
-    fieldGrid,
-    description.element,
-  );
+    }));
+  }
+  form.append(fieldGrid, description.element);
 
   const cancelButton = createElement("button", { className: "admin-button admin-button--quiet", attrs: { type: "button", "data-dialog-action": "cancel" }, text: "Cancel" });
   const submitButton = createElement("button", {

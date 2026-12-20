@@ -65,7 +65,7 @@ for (const status of ["initial-loading", "failed", "ready", "empty", "refreshing
     }
     if (status === "stale") {
       assert.equal(content.children[0].kind, "stale");
-      assert.equal(content.children[0].options.message, error.userMessage);
+      assert.equal(content.children[0].options.message, `Showing the last loaded crafting jobs and supply. ${error.userMessage}`);
     }
     if (status === "refreshing") assert.equal(content.children[0].attrs.role, "status");
     route.destroy();
@@ -78,18 +78,18 @@ test("Crafting failed nonretryable state has no retry action", () => {
   assert.equal(route.options.content.children[0].options.retry, null);
 });
 
-test("Crafting oversight panel order, tables and row identities stay unchanged", () => {
+test("Crafting puts jobs first and keeps the oversight tables and row identities", () => {
   const { route, tables, model } = ready();
   const panels = route.options.content.children[0].children;
   assert.deepEqual(panels.map((panel) => panel.attrs["aria-labelledby"] || panel.attrs["aria-label"]), [
-    "Crafting summary", "admin-crafting-boundary-title", "Crafting content pack", "admin-crafting-recipes-title",
-    "admin-crafting-jobs-title", "admin-crafting-supply-title", "admin-crafting-effects-title", "admin-crafting-integrity-title",
+    "Crafting summary", "admin-crafting-jobs-title", "admin-crafting-boundary-title", "Crafting content pack",
+    "admin-crafting-recipes-title", "admin-crafting-supply-title", "admin-crafting-effects-title", "admin-crafting-integrity-title",
   ]);
-  assert.deepEqual(tables.map((table) => table.rows.length), [1, 2, 1, 1]);
-  assert.strictEqual(tables[0].rows, model.recipes);
+  assert.deepEqual(tables.map((table) => table.rows.length), [2, 1, 1, 1]);
+  assert.strictEqual(tables[1].rows, model.recipes);
   assert.strictEqual(tables[2].rows, model.supply);
   assert.strictEqual(tables[3].rows, model.effects);
-  assert.equal(tables[1].options.rowKey(model.jobs[0]), "failed");
+  assert.equal(tables[0].options.rowKey(model.jobs[0]), "failed");
   assert.deepEqual(panels.at(-1).children[1].children.map((node) => node.dataset.state), ["clear", "attention", "clear", "attention", "clear"]);
 });
 
@@ -153,7 +153,7 @@ for (const failure of ["reported", "throw"]) {
     await formOf(harness).dispatch("submit");
     assert.equal(harness.dialogs[0].isOpen(), true);
     assert.deepEqual(harness.dialogs[0].busy, [true, false]);
-    assert.equal(formOf(harness).children.at(-1).textContent, failure === "throw" ? "The recovery operation could not be committed." : "Denied");
+    assert.equal(formOf(harness).children.at(-1).textContent, failure === "throw" ? "We couldn’t confirm this recovery. Check the job before trying another action." : "Denied");
   });
 }
 

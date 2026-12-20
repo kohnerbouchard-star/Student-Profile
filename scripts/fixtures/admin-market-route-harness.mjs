@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { isMarketAccessFailure } from "../../admin/v2/src/routes/market/MarketReadModel.js";
 import { ADMIN_DATA_STATES } from "../../admin/v2/src/core/data-state.js";
 
 // Shared-component doubles record route trees and lifetimes, while executing
@@ -15,6 +16,10 @@ export function createMarketRouteHarness() {
     const node = {
       tag, className: options.className || "", textContent: options.text ?? "",
       attrs: { ...options.attrs }, dataset: { ...options.dataset }, children: [], listeners: {},
+      classList: { add() {} },
+      querySelector() { return null; },
+      setAttribute(key, value) { this.attrs[key] = value; },
+      getAttribute(key) { return this.attrs[key]; },
       append(...children) { this.children.push(...children.flat().filter((child) => child != null && child !== false)); },
       addEventListener(type, callback) { this.listeners[type] = callback; },
       async dispatch(type) { return this.listeners[type]?.({ currentTarget: this }); },
@@ -47,7 +52,7 @@ export function createMarketRouteHarness() {
   }
   function AdminDrawer(options) {
     const drawer = {
-      options, element: createElement("drawer"), panel: createElement("panel"), opened: false, opens: [], destroyed: 0,
+      options, element: createElement("drawer"), panel: createElement("panel"), body: createElement("body"), opened: false, opens: [], destroyed: 0,
       open(opener) { this.opened = true; this.opens.push(opener); },
       close() { this.opened = false; options.onClose?.(); },
       isOpen() { return this.opened; },
@@ -70,6 +75,7 @@ export function createMarketRouteHarness() {
     [path.resolve(directory, "../../components/index.js"), components],
     [path.resolve(directory, "../../components/dom.js"), { createElement }],
     [path.resolve(directory, "../../core/data-state.js"), { ADMIN_DATA_STATES }],
+    [path.join(directory, "MarketReadModel.js"), { isMarketAccessFailure }],
     [path.join(directory, "MarketInstrumentDetail.js"), { MarketInstrumentDetail: (options) => { details.push(options); return { kind: "detail", options }; } }],
     [path.join(directory, "MarketSkeleton.js"), { MarketSkeleton: () => ({ kind: "skeleton" }) }],
   ]);

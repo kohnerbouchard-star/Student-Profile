@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 async function mount(page) {
   const index = await readFile(new URL("../../index.html", import.meta.url), "utf8").catch(() => "");
   const styles = [...index.matchAll(/<link rel="stylesheet"[^>]+>/g)].map(([value]) => value.replace('href="./', 'href="/')).join("");
-  await page.route("**/business-loop-fixture", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head>${styles}</head><body><div id="fixture"></div></body></html>` }));
+  await page.route("**/business-loop-fixture", (route) => route.fulfill({ contentType: "text/html", body: `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1.0">${styles}</head><body><div id="fixture"></div></body></html>` }));
   await page.goto("/business-loop-fixture#business");
   await page.evaluate(async () => {
     const { createPlayerTerminal } = await import("/src/app.js");
@@ -41,7 +41,7 @@ async function mount(page) {
         if (context.endpointKey === "businessEquipmentInstall") {
           models.businessEquipment.availableEquipment = [];
           models.businessEquipment.equipment = [{ equipmentKey: keys.equipment, installationKey: `bei_${"1".repeat(32)}`, itemName: "Fixture Press", capabilityKeys: ["press"], installationStatus: "installed", capacityMinutes: 480, availableMinutes: 480, reservedMinutes: 0 }];
-          Object.assign(business.productionReadiness[0], { nextRunReady: true, maxRunnableUnits: 6, bottlenecks: [] });
+          Object.assign(business.productionReadiness[0], { nextRunReady: true, maxRunnableUnits: 6, bottlenecks: [], equipmentAvailableMinutes: 480 });
         } else if (context.endpointKey === "businessManufacturingStart") {
           finished(Number(context.payload.quantity));
         } else if (context.endpointKey === "businessStoreOfferCreate") {
@@ -209,4 +209,73 @@ test('reserved listing stock is not presented as a completed sale or available w
   await expect(offer.locator('[data-player-form="business-store-withdrawal-reduce"]')).toHaveCount(0);
   await expect(page.locator('[data-business-store-sale-receipt]')).toHaveCount(0);
   expect(await page.evaluate(() => businessLoop.calls.length)).toBe(0);
+});
+
+test("production requirements and run controls fit at enlarged text", async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const widths = [360, 390, 768, 1440];
+  const section = page.locator("#business-workspace-production");
+  const requirement = section.locator("[data-business-production-readiness]");
+  const form = section.locator('[data-player-form="business-manufacturing-start"]');
+  const quantity = form.getByLabel("Quantity");
+  const priority = form.getByLabel("Priority");
+  const start = form.getByRole("button", { name: /Start run for High-precision/ });
+
+  await page.evaluate(async () => {
+    const { models, terminal } = businessLoop;
+    const name = "High-precision machine components for class ".repeat(3).trim();
+    models.business.products[0].name = name;
+    Object.assign(models.business.productionReadiness[0], {
+      productName: name, plannedQuantity: 4, materialAvailable: 123456789.25, materialRequired: 4,
+      laborAvailableMinutes: null, laborRequiredMinutes: 160,
+      equipmentAvailableMinutes: 0, equipmentRequiredMinutes: 90,
+    });
+    await terminal.refreshResources(["business"]);
+  });
+  await expect(requirement).toContainText("Not enough equipment time");
+  await expect(requirement).toContainText("Maximum now: 0");
+  await expect(requirement).toContainText("Unavailable / 160 min");
+  await expect(requirement).toContainText("0 / 90 min");
+  await expect(form).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await requirement.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("production-blocked-390.png"), animations: "disabled" });
+
+  await page.getByRole("button", { name: "Install equipment", exact: true }).click();
+  await expect(start).toBeEnabled();
+  await expect(requirement).not.toContainText("Not enough equipment time");
+  await expect(quantity).toHaveAttribute("max", "6");
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    for (const text of [100, 200]) {
+      await page.evaluate((scale) => document.documentElement.style.setProperty("font-size", scale + "%", "important"), text);
+      await quantity.focus();
+      await page.keyboard.press("Tab");
+      await expect(priority).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(start).toBeFocused();
+      const geometry = await section.evaluate((root) => {
+        const button = root.querySelector('[data-player-form="business-manufacturing-start"] button');
+        button.scrollIntoView({ block: "center", behavior: "instant" });
+        const rect = button.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        const boxes = [document.documentElement, root, ...root.querySelectorAll(
+          ".player-terminal-business-production-card, .player-terminal-business-production-form, label",
+        )];
+        return { widths: boxes.map((box) => [box.clientWidth, box.scrollWidth]), hit: button.contains(hit),
+          fontSize: getComputedStyle(document.documentElement).fontSize, viewport: innerWidth };
+      });
+      expect(geometry.widths.every(([client, scroll]) => scroll <= client + 1), JSON.stringify({ width, text, geometry })).toBe(true);
+      expect(geometry.hit, JSON.stringify({ width, text, geometry })).toBe(true);
+      expect(geometry.viewport).toBe(width);
+      expect(geometry.fontSize).toBe(text === 200 ? "32px" : "16px");
+      if ([390, 1440].includes(width) && text === 100) {
+        await page.screenshot({ path: testInfo.outputPath("production-ready-" + width + ".png"), animations: "disabled" });
+      }
+    }
+  }
+  await quantity.fill("7");
+  await start.press("Enter");
+  expect(await quantity.evaluate((input) => input.validity.rangeOverflow)).toBe(true);
+  expect(await page.evaluate(() => businessLoop.calls.map(({ endpointKey }) => endpointKey))).toEqual(["businessEquipmentInstall"]);
 });

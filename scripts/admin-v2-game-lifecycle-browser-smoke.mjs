@@ -355,7 +355,103 @@ async function enlargedOverview(r) {
   assert.deepEqual(r.errors, []);
 }
 
+const DRAWER_LOAN_ID = "lna_" + "d".repeat(32);
+const DRAWER_TITLE = "IntercontinentalEconomicsExchange".repeat(4);
+const DRAWER_MESSAGE = "서울국제경제공동연구반".repeat(12) + " " + "ClassroomExchangeReference".repeat(8);
+
+async function notificationDrawerReflow(viewport, textScale) {
+  const loanRequests = [];
+  const r = await runtime({ viewport, async configure(page) {
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (path.includes("/economy/loan")) loanRequests.push({ method: request.method(), path });
+    });
+    await page.route("**/notifications*", (route) => json(route, 200, { data: {
+      implementationStatus: "available", notificationCount: 12,
+      notifications: [
+        { title: DRAWER_TITLE, message: DRAWER_MESSAGE, createdAt: "2026-08-06T08:30:00Z" },
+        ...Array.from({ length: 10 }, (_, index) => ({ title: `Class update ${index + 1}`, message: "Attendance records are ready to check." })),
+        { kind: "loan_application_review", applicationId: DRAWER_LOAN_ID, title: "Loan application for the exchange project",
+          message: "Review the student’s request before the next class.", createdAt: "2026-08-06T08:35:00Z" },
+      ],
+    } }));
+    await page.route("**/games/*/economy/loans", (route) => {
+      return json(route, 200, { data: {
+        summary: { loanCount: 0, openLoanCount: 0, delinquentCount: 0, defaultedCount: 0, paidCount: 0, pendingApplicationCount: 1, paymentCount: 0 },
+        currencyTotals: [], loans: [], payments: [], products: [],
+        applications: [{ id: DRAWER_LOAN_ID, status: "pending_review", borrower: { displayName: "Fixture loan applicant" },
+          amount: 125, purpose: "Exchange project", creditScore: 610, projectedPayment: 25, affordabilityRatio: 0.2, createdAt: "2026-08-06T08:35:00Z" }],
+      } });
+    });
+  } });
+  const { page } = r;
+  try {
+    if (textScale === 200) await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const bell = page.getByRole("button", { name: "Open notifications, 12 notifications", exact: true });
+    await bell.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "Notifications", exact: true });
+    const close = drawer.getByRole("button", { name: "Close dialog", exact: true });
+    const body = drawer.getByRole("region", { name: "Class notifications", exact: true });
+    const loan = drawer.getByRole("button", { name: "Review loan application", exact: true });
+    await loan.waitFor();
+    assert.equal(await drawer.evaluate((panel) => getComputedStyle(panel).animationName), "none");
+    await page.evaluate(() => document.fonts.ready);
+    assert.match(await drawer.innerText(), new RegExp(DRAWER_TITLE));
+    assert.match(await drawer.innerText(), new RegExp(DRAWER_MESSAGE));
+    assert.equal(await drawer.locator("article").count(), 12);
+    const metrics = await drawer.evaluate((panel) => [...panel.querySelectorAll(
+      ".admin-dialog__body, .admin-overview-route__notice, .admin-overview-route__notice > *",
+    )].filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => ({
+      part: node.className || node.tagName, width: node.clientWidth, content: node.scrollWidth,
+    })));
+    if (viewport.width === 360 && textScale === 200) {
+      await page.screenshot({ path: path.join(OUT, "overview-notifications-360x568-200.png") });
+    }
+    assert.deepEqual(metrics, [], "Every long notice and action must fit");
+    await assertFocusedAndVisible(close);
+    await page.keyboard.press("Tab");
+    assert.equal(await body.evaluate((node) => node === document.activeElement), true, "Keyboard entry must reach the scrollable notices before the last action");
+    await page.keyboard.press("PageDown");
+    await page.waitForFunction(() => document.activeElement.scrollTop > 0);
+    await page.keyboard.press("Tab");
+    await assertFocusedAndVisible(loan);
+    if (viewport.width === 360 && textScale === 200) {
+      await page.screenshot({ path: path.join(OUT, "overview-notifications-loan-focus-360x568-200.png") });
+    }
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "hidden" });
+    await assertFocusedAndVisible(bell);
+    if (viewport.width === 360 && textScale === 200) {
+      await bell.press("Enter");
+      await loan.waitFor();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Tab");
+      await assertFocusedAndVisible(loan);
+      await page.keyboard.press("Enter");
+      await drawer.waitFor({ state: "hidden" });
+      await page.getByRole("heading", { name: "Loans", level: 1 }).waitFor();
+      const applicant = page.getByRole("row", { name: /Fixture loan applicant/ });
+      await applicant.waitFor();
+      await page.waitForFunction((id) => document.activeElement.dataset.rowKey === id, DRAWER_LOAN_ID);
+      assert.equal(await applicant.getAttribute("data-row-key"), DRAWER_LOAN_ID);
+      assert.ok(loanRequests.length > 0);
+      assert.ok(loanRequests.every(({ method, path }) => method === "GET" && path.includes(`/games/${GAME}/`)));
+    } else {
+      assert.deepEqual(loanRequests, []);
+    }
+    assert.deepEqual(r.writes, []);
+    assert.deepEqual(r.errors, []);
+  } finally { await r.close(); }
+}
+
 try {
+  for (const viewport of [{ width: 360, height: 568 }, { width: 390, height: 844 }, { width: 768, height: 960 }, { width: 1440, height: 900 }]) {
+    for (const scale of [200, 100]) {
+      await check(`notification drawer scrolls and keeps the permitted loan review usable at ${viewport.width}px and ${scale}% text`,
+        () => notificationDrawerReflow(viewport, scale));
+    }
+  }
+
   for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 1024 }, { width: 1366, height: 768 }]) {
     await check(`class selection survives a Dashboard reply and retires the previous class at ${viewport.width}px`,
       () => interruptedClassSelection(viewport));

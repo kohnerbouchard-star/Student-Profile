@@ -62,7 +62,10 @@ for (const [store, contracts] of [["unavailable", "ready"], ["ready", "unavailab
     await mount(page, { store, contracts });
     await expect.poll(() => page.evaluate(() => window.dashboardIsolation.getState().status)).toBe("ready");
     await expect(page.locator('[data-page="dashboard"]')).toBeVisible();
-    if (contracts === "unavailable") await expect(page.getByText("Contract details unavailable", { exact: true })).toBeVisible();
+    if (contracts === "unavailable") {
+      await expect(page.getByText("Contract details unavailable", { exact: true })).toBeVisible();
+      await expect(page.getByText("We couldn’t load your contracts. Open Contracts to check again.", { exact: true })).toBeVisible();
+    }
     if (store === "unavailable") expect(await page.evaluate(() => window.dashboardIsolation.getState().data.dashboard.inventoryValue)).toBeNull();
     await page.evaluate(() => window.dashboardIsolation.navigate("banking"));
     await expect(page.locator('[data-page="banking"]')).toBeVisible();

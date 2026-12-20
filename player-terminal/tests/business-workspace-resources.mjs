@@ -395,7 +395,7 @@ for (const token of [
   'data-business-workspace-section="governance"',
   'data-business-workspace-section="activity"',
   'data-business-production-readiness="bpr_11111111111111111111111111111111"',
-  'bottleneck labor',
+  'Not enough worker time',
   'WITHDRAWAL PENDING',
   'blocked: inventory_reserved',
   'data-business-withdrawal-state="pending"',

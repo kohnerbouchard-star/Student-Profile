@@ -114,6 +114,7 @@ export function buildPlayerRecoveryPresentation(error = {}, {
   idempotentWrite = false,
   online = true,
   operationLabel = "this action",
+  route = "",
   scope = "read"
 } = {}) {
   const normalized = normalizedError(error);
@@ -244,11 +245,11 @@ export function buildPlayerRecoveryPresentation(error = {}, {
     },
     read_failed: {
       eyebrow: "SECTION UNAVAILABLE",
-      title: "This section could not be loaded",
-      detail: "Other Player Terminal sections remain available. Retry only this section.",
+      title: route === "profile" ? "Couldn’t load your account details" : "This section could not be loaded",
+      detail: route === "profile" ? "" : "Other Player Terminal sections remain available. Retry only this section.",
       tone: "red",
       action: "retry",
-      actionLabel: "Retry this section",
+      actionLabel: route === "profile" ? "Try again" : "Retry this section",
       preserveData: true
     }
   };

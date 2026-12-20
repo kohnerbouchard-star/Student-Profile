@@ -55,6 +55,11 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
     metadata: {
       issuer: "Trade Ministry",
       summary: "Introductory mission",
+      materials: [
+        { type: "link", title: "Trade primer", url: "https://example.test/primer", materialId: TEMPLATE_ID },
+        { type: "link", title: "Unsupported scheme", url: "ftp://example.test/primer" },
+        { type: "file", title: "Private file", storageKey: "private-storage-key" },
+      ],
       createdByStaffId: STAFF_ID,
     },
     createdAt: NOW,
@@ -98,6 +103,7 @@ Deno.test("public Player Contract DTOs expose stable public keys and remove UUID
   assertEquals(item.metadata, {
     issuer: "Trade Ministry",
     summary: "Introductory mission",
+    materials: [{ type: "link", url: "https://example.test/primer", title: "Trade primer" }],
   });
   assertEquals(publicProgress.contractKey, "intro.trade-1");
   assertEquals(publicProgress.evidencePayload, {

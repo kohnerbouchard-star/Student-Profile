@@ -17,7 +17,7 @@ test("PR 1162 locks temporary staging enrollment to its reviewed files", async (
   const manifestPath = authorityPathForPullRequest(1162);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1162, baseRef: "main", manifestPath };
-  assert.equal(verifyAuthority(input).allowedPathCount, 16);
+  assert.equal(verifyAuthority(input).allowedPathCount, 17);
   assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
   for (const path of [".github/workflows/promote-production.yml", "backend/src/platform/supabase/edgeResponse.ts"])
     assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);

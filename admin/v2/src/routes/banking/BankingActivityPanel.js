@@ -5,6 +5,7 @@ import { button, displayAmount, displayDate, titleCase } from "./BankingViewHelp
 
 function activityTable(history) {
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Checking and Savings activity",
     rowKey: (entry) => entry.rowKey,
     rows: history.entries,
@@ -111,7 +112,7 @@ export function activityPanel({ player, historyState, onClose, onRefresh }) {
         children: [
           createElement("div", { children: [
             createElement("span", { text: "Account activity" }),
-            createElement("h2", { text: player.displayName }),
+            createElement("h2", { className: "admin-banking-route__activity-heading", attrs: { tabindex: "-1" }, text: player.displayName }),
             createElement("p", { text: "Checking and Savings entries for this student." }),
           ] }),
           actions,

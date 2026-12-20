@@ -160,7 +160,7 @@ export function normalizeContractRewards(
     optionalText(body, ["rewardCurrencyCode", "currencyCode", "currency"]) ||
     "ECO";
 
-  const rawItems = array(explicit.items).length ? array(explicit.items) : array(
+  const rawItems = Array.isArray(explicit.items) ? explicit.items : array(
     firstDefined(body, ["itemRewards", "rewardItems", "attachedItemRewards"]),
   );
   const items = rawItems.map((value) => {
@@ -173,7 +173,8 @@ export function normalizeContractRewards(
     ]);
     const quantity = optionalInteger(item, ["quantity", "qty", "amount"]);
     if (!storeItemId || !quantity || quantity < 1) return null;
-    return { storeItemId, quantity };
+    const name = optionalText(item, ["name"]);
+    return { storeItemId, quantity, ...(name ? { name: name.slice(0, 240) } : {}) };
   }).filter(Boolean);
 
   return compactObject({
@@ -186,6 +187,6 @@ export function normalizeContractRewards(
       : explicit.cash === null
       ? null
       : undefined,
-    items: items.length ? items : undefined,
+    items: items.length || (Array.isArray(explicit.items) && explicit.items.length === 0) ? items : undefined,
   });
 }

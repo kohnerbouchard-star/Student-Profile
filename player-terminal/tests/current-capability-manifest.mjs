@@ -37,6 +37,9 @@ assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessFormat
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessFormationRespond"));
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessFormationActivate"));
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessManufacturingJobs"));
+assert.deepEqual(manifest.endpoints.find(({ key }) => key === "businessWorkforce")?.operations, [
+  { method: "GET", pathTemplate: "/players/me/business/workforce/candidates" },
+]);
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessManufacturingStart"));
 assert.ok(manifest.endpoints.some((endpoint) => endpoint.key === "businessManufacturingCancel"));
 for (const endpointKey of [

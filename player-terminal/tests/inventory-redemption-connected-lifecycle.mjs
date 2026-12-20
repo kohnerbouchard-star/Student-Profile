@@ -3,6 +3,20 @@ import assert from "node:assert/strict";
 import { PlayerApi } from "../src/api/player-api.js";
 import { createStudentProfileApiCall } from "../src/integrations/student-profile-api-call.js";
 
+import { createResourceSupport } from "../src/api/resource-support.js";
+import { renderInventoryRedemptionHistory } from "../src/features/inventory/inventory-redemption-history.js";
+
+const receiptId = `red_${"b".repeat(32)}`;
+const fulfilledReceipt = {
+  id: receiptId,
+  itemId: "meal-pass",
+  quantity: 1,
+  status: "fulfilled",
+  requestedAt: "2026-12-18T01:00:00Z",
+  fulfilledAt: "2026-12-18T02:00:00Z",
+  resolutionNote: "<strong>Given to the learner</strong>"
+};
+
 const CSRF_TOKEN = "C".repeat(43);
 const DEVICE_ID = "11111111-1111-4111-8111-111111111111";
 const PUBLISHABLE_KEY = "sb_publishable_inventory_redemption_fixture";
@@ -20,6 +34,9 @@ const requests = [];
 const apiCall = createStudentProfileApiCall({
   request: async (request) => {
     requests.push(request);
+    if (request.method === "GET" && request.path === "/players/me/inventory/redemptions?limit=25") {
+      return { ok: true, requests: [fulfilledReceipt], page: { limit: 25, offset: 0, returned: 1 } };
+    }
     if (
       request.method === "POST" &&
       request.path === "/players/me/inventory/meal-pass/redemptions"
@@ -84,6 +101,23 @@ const refresh = await api.refreshResources(["inventory"]);
 assert.equal(Boolean(refresh.errors.inventory), true);
 assert.equal(committed.result.outcome, "created", "A failed authoritative refresh must not reverse a committed redemption request.");
 assert.equal(committed.result.redemption.status, "pending");
+
+const capabilities = { endpointKeys: { inventoryRedemptions: true } };
+const session = { capabilityEndpointKeys: ["inventory", "inventoryRedemptions"] };
+const { data: historyData } = await api.refreshResources(["inventoryRedemptions"], { session });
+const history = renderInventoryRedemptionHistory({
+  ...historyData,
+  inventory: { items: [{ storeItemId: "meal-pass", name: "Meal Pass" }] },
+  capabilities,
+});
+assert.match(history, new RegExp(receiptId));
+assert.match(history, /Meal Pass/);
+assert.match(history, /Fulfilled/);
+assert.match(history, /&lt;strong&gt;Given to the learner/);
+assert.ok(committed.invalidatedResources.includes("inventoryRedemptions"));
+assert.equal(createResourceSupport({ session: { capabilityEndpointKeys: ["inventory"] } }).inventoryRedemptions, false);
+assert.equal(renderInventoryRedemptionHistory({ capabilities: { endpointKeys: {} } }), "");
+assert.match(renderInventoryRedemptionHistory({ capabilities, resourceStatus: { inventoryRedemptions: { state: "unavailable" } } }), /Couldn’t load redemption requests/);
 
 const failedRequests = [];
 const failedApi = new PlayerApi({

@@ -39,13 +39,14 @@ function observationTime(point, index) {
   const candidate = point?.time ?? point?.timestamp ?? point?.createdAt;
   const milliseconds = Date.parse(String(candidate || ""));
   return Number.isFinite(milliseconds)
-    ? Object.freeze({ milliseconds, label: new Intl.DateTimeFormat("en-US", {
+    ? Object.freeze({ dateTime: new Date(milliseconds).toISOString(), label: new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
+      timeZoneName: "short",
     }).format(new Date(milliseconds)) })
-    : Object.freeze({ milliseconds: index, label: `Observation ${index + 1}` });
+    : Object.freeze({ dateTime: "", label: `Observation ${index + 1}` });
 }
 
 function normalizeHistory(history) {
@@ -57,7 +58,7 @@ function normalizeHistory(history) {
     return Object.freeze({
       close,
       volume: finiteNumber(point?.volume),
-      time: time.milliseconds,
+      dateTime: time.dateTime,
       timeLabel: time.label,
     });
   }).filter(Boolean);
@@ -96,8 +97,8 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   const points = normalizeHistory(history);
   if (points.length === 0) {
     const empty = AdminEmptyState({
-      title: "Price history unavailable",
-      message: "No authoritative price observations were returned for this instrument.",
+      title: "No recorded price history",
+      message: "No prices have been recorded for this asset.",
       compact: true,
     });
     empty.classList.add("admin-market-chart__empty");
@@ -125,7 +126,7 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   const descriptionId = createId("admin-market-chart-description");
   const title = createElement("h3", {
     className: "admin-market-chart__title",
-    text: "Authoritative price history",
+    text: "Recorded price history",
     attrs: { id: titleId },
   });
   const description = points.length.toLocaleString("en-US") + " observations for " + identity + ". "
@@ -199,9 +200,32 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     ],
   });
 
+  const observations = createElement("details", {
+    className: "admin-market-chart__observations",
+    children: [
+      createElement("summary", { text: `Recorded prices (${points.length.toLocaleString("en-US")})` }),
+      createElement("ol", {
+        children: points.slice().reverse().map((point) => createElement("li", {
+          children: [createElement("dl", { children: [
+            createElement("div", { children: [
+              createElement("dt", { text: "Recorded" }),
+              createElement("dd", { children: [
+                point.dateTime
+                  ? createElement("time", { attrs: { datetime: point.dateTime }, text: point.timeLabel })
+                  : point.timeLabel,
+              ] }),
+            ] }),
+            summaryMetric("Price", formatAmount(point.close, currencyIdentity)),
+            summaryMetric("Volume", point.volume === null ? "Not available" : formatNumber(point.volume)),
+          ] })],
+        })),
+      }),
+    ],
+  });
+
   return createElement("figure", {
     className: "admin-market-chart",
     attrs: { "aria-labelledby": titleId },
-    children: [title, svg, summary],
+    children: [title, svg, summary, observations],
   });
 }

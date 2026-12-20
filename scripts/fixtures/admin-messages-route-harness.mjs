@@ -27,13 +27,17 @@ export function createMessagesRouteHarness() {
     fields.set(options.name, field); return field;
   }
   function AdminConfirmDialog(options) {
-    const confirm = { options, opens: [], destroyed: 0, resolve: null,
+    const element = createElement("dialog");
+    element.classList = { add(name) { element.className = name; } };
+    const confirm = { element, options, opens: [], destroyed: 0, resolve: null,
       open(opener) { this.opens.push(opener); return new Promise((resolve) => { this.resolve = resolve; }); },
       settle(accepted) { this.resolve?.(accepted); this.resolve = null; },
+      close(reason) { this.settle(reason === "confirmed"); },
       setDetail(detail) { this.detail = detail; },
       setContent(content) { this.content = content; },
       setTone(tone) { this.tone = tone; },
       setMessage(message) { this.message = message; },
+      setConfirmLabel(label) { this.confirmLabel = label; },
       destroy() { this.destroyed += 1; this.settle(false); },
     };
     confirmations.push(confirm); return confirm;

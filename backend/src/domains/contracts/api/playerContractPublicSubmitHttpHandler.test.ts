@@ -318,7 +318,70 @@ function dependencies(
   };
 }
 
+Deno.test("teacher-reviewed quiz requires defined choices and returns no scoring material", async () => {
+  const options = [{ optionKey: "a1", label: "A tax", isCorrect: true }, { optionKey: "a2", label: "A loan", isCorrect: false }];
+  const contract = {
+    ...contractRecord(),
+    metadata: {
+      materials: [{ type: "quiz", gradingMode: "ungraded", answerKey: "private-answer",
+        questions: [{ questionKey: "q1", questionType: "multiple_choice", prompt: "Which is a liability?", options }] }],
+    },
+  };
+  const capture = { available: [], progress: [], upsert: [] };
+  const repository = repositoryFor({ existingProgress: progressRecord(), capture, contract });
+  const submit = (answers: unknown[]) => handlePlayerContractPublicSubmitRequest(
+    request({ body: { evidencePayload: { answers } } }),
+    { kind: "submit", contractKey: CONTRACT_KEY },
+    dependencies(repository),
+  );
+  await assertError(await submit([]), 422, "invalid_contract_quiz_answers");
+  await assertError(await submit([{ questionKey: "q2", optionKey: "a2" }]), 422, "invalid_contract_quiz_answers");
+  await assertError(await submit([{ questionKey: "q1", optionKey: "unknown" }]), 422, "invalid_contract_quiz_answers");
+  assertEquals(capture.upsert.length, 0);
+
+  const answers = [{ questionKey: "q1", optionKey: "a2" }];
+  const response = await submit(answers);
+  assertEquals(response.status, 200);
+  assertEquals(capture.upsert.length, 1);
+  const body = await response.json();
+  assertEquals(body.progress.evidencePayload, { answers });
+  assertEquals(body.contract.metadata.materials, [{ type: "quiz", questions: [{
+    questionKey: "q1", prompt: "Which is a liability?",
+    options: [{ optionKey: "a1", label: "A tax" }, { optionKey: "a2", label: "A loan" }],
+  }] }]);
+  assert(!JSON.stringify(body).includes("private-answer"), "The public response must omit grading data.");
+});
+
+Deno.test("evidence link contracts require a web URL and only publish the supported interaction", async () => {
+  const contract = { ...contractRecord(), metadata: { interactionType: "evidence", staffNote: "private" } };
+  const capture = { available: [], progress: [], upsert: [] };
+  const repository = repositoryFor({ existingProgress: progressRecord(), capture, contract });
+  const submit = (evidencePayload: Record<string, string>) => handlePlayerContractPublicSubmitRequest(
+    request({ body: { evidencePayload } }), { kind: "submit", contractKey: CONTRACT_KEY },
+    dependencies(repository),
+  );
+  const invalid: Record<string, string>[] = [
+    { note: "A link is required." },
+    { submissionUrl: "ftp://example.test/document" },
+    { submissionUrl: "https://example.test:abc/document" },
+    { submissionUrl: "https://demo:sample@example.test/document" },
+  ];
+  for (const body of invalid) {
+    await assertError(await submit(body), 422, "invalid_contract_evidence_link");
+  }
+  assertEquals(capture.upsert.length, 0);
+
+  const evidence = { submissionUrl: "https://example.test/notes", note: "Read the second section." };
+  const response = await submit(evidence);
+  assertEquals(response.status, 200);
+  assertEquals(capture.upsert.length, 1);
+  const body = await response.json();
+  assertEquals(body.contract.metadata, { interactionType: "evidence" });
+  assertEquals(body.progress.evidencePayload, evidence);
+});
+
 function repositoryFor(options: {
+  readonly contract?: GameSessionContractRecord;
   readonly existingProgress: PlayerContractProgressRecord | null;
   readonly capture?: {
     readonly available: unknown[];
@@ -326,7 +389,7 @@ function repositoryFor(options: {
     readonly upsert: unknown[];
   };
 }): ContractRepository {
-  const contract = contractRecord();
+  const contract = options.contract ?? contractRecord();
   return {
     listPlayerAvailableContracts: async (input: unknown) => {
       options.capture?.available.push(input);

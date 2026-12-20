@@ -1074,8 +1074,9 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
           const bootstrapped = builtFixture.requestsFor(runId)
             .some((entry) => entry.method === "GET" && entry.pathname === "/session/bootstrap");
           const deviceTimezone = body?.deviceTimezone;
-          const valid = bootstrapped && Object.keys(body || {}).sort().join(",") === "deviceTimezone,playerId"
+          const valid = bootstrapped && Object.keys(body || {}).sort().join(",") === "deviceTimezone,expectedAttendanceDate,playerId"
             && body.playerId === card && typeof deviceTimezone === "string" && deviceTimezone.length > 0
+            && /^\d{4}-\d{2}-\d{2}$/u.test(body.expectedAttendanceDate)
             && headers["x-econovaria-game-id"] === ADMIN_V2_FIXTURE_GAME_ID
             && headers["x-econovaria-csrf-token"] === ADMIN_V2_FIXTURE_CSRF
             && headers["x-econovaria-device-id"] === DEVICE_ID
@@ -1088,8 +1089,8 @@ async function verifyBuiltDirectAttendanceScanner(browser) {
             return route.abort("blockedbyclient");
           }
           return route.fulfill({ status: 200, json: { data: {
-            player: { displayName: "Synthetic Player" },
-            attendance: { status: "present", wasCreated: true },
+            ok: true, player: { displayName: "Synthetic Player" },
+            attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate },
             reward: { amount: 4, currencyCode: "ECO" },
           } } });
         });
@@ -1615,7 +1616,7 @@ try {
       if (STATIC_ROOT === REPOSITORY_ROOT) {
         await assertNotificationSurface(runtime.page, {
           label: "Open notifications",
-          panelText: "No administrator alerts",
+          panelText: "No notifications for this class",
           drawerText: "No administrator notifications",
           count: "0",
         });

@@ -1,3 +1,5 @@
+import { contractMaterialLink, contractWebLink } from "./ContractMaterialLinks.js";
+import { editableContractQuiz } from "./ContractQuizFields.js";
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
 import { normalizeContractTimeZone } from "../../core/contract-time-zone.js";
 
@@ -79,6 +81,13 @@ function rewardSummary(payload) {
   const cash = isRecord(reward.cash) ? reward.cash : {};
   const cashAmount = safeNumber(cash.amount);
   const currencyCode = safeText(cash.currencyCode || cash.currency_code || "", 16).toUpperCase();
+  const hasItems = Array.isArray(reward.items) && reward.items.length > 0;
+  const item = reward.items?.length === 1 ? reward.items[0] : null;
+  const storeItemId = safeResourceId(item?.storeItemId || item?.itemUuid || item?.id);
+  const itemReward = storeItemId && Number.isSafeInteger(item.quantity) && item.quantity > 0
+    ? Object.freeze(Object.defineProperty({
+      quantity: item.quantity, name: safeText(item.name, 240),
+    }, "storeItemId", { value: storeItemId })) : null;
   const itemCount = Array.isArray(reward.items)
     ? reward.items.reduce((sum, item) => sum + Math.max(0, safeCount(item?.quantity)), 0)
     : 0;
@@ -86,12 +95,14 @@ function rewardSummary(payload) {
   if (cashAmount !== null && cashAmount > 0) {
     parts.push(`${cashAmount.toLocaleString("en-US", { maximumFractionDigits: 2 })}${currencyCode ? ` ${currencyCode}` : ""}`);
   }
-  if (itemCount > 0) parts.push(`${itemCount.toLocaleString("en-US")} item${itemCount === 1 ? "" : "s"}`);
+  if (itemReward?.name) parts.push(`${itemReward.quantity.toLocaleString("en-US")} × ${itemReward.name}`);
+  else if (itemCount > 0) parts.push(`${itemCount.toLocaleString("en-US")} item${itemCount === 1 ? "" : "s"}`);
   return Object.freeze({
     cashAmount,
     currencyCode,
     accountType: safeText(cash.accountType || "checking", 16),
     itemCount,
+    ...(hasItems ? { hasItems, ...(itemReward ? { itemReward } : {}) } : {}),
     label: parts.join(" + ") || "No configured reward",
   });
 }
@@ -114,11 +125,18 @@ function metadataSummary(value) {
   const metadata = isRecord(value) ? value : {};
   const difficulty = safeText(metadata.difficulty, 80);
   const reviewNote = safeText(metadata.reviewNote || metadata.review_note, 280);
-  const materials = Array.isArray(metadata.materials) ? metadata.materials.length : 0;
+  const originalMaterials = Array.isArray(metadata.materials) ? metadata.materials : [];
+  const materials = originalMaterials.length;
+  const linkMaterials = originalMaterials.map(contractMaterialLink).filter(Boolean).slice(0, 100);
   const submissionRequirements = Array.isArray(metadata.submissionRequirements)
     ? metadata.submissionRequirements.length
     : 0;
-  return Object.freeze({ difficulty, reviewNote, materials, submissionRequirements });
+  const quizQuestions = editableContractQuiz(originalMaterials.filter((item) => item?.type === "quiz"));
+  const materialsEditable = materials > 0 && linkMaterials.length <= 10 && linkMaterials.length + Number(Boolean(quizQuestions)) === materials
+    && originalMaterials.every((item) => item?.type !== "link" ||
+      Object.keys(item).every((key) => ["type", "url", "title"].includes(key)));
+  const interactionType = safeText(metadata.interactionType, 48);
+  return Object.freeze({ difficulty, reviewNote, materials, submissionRequirements, ...(interactionType ? { interactionType } : {}), ...(quizQuestions ? { quizQuestions } : {}), ...(linkMaterials.length ? { linkMaterials } : {}), ...(materialsEditable ? { materialsEditable } : {}) });
 }
 
 function normalizeContract(row, index) {
@@ -243,7 +261,19 @@ function normalizeEvidence(value) {
   }).filter(Boolean).join(" · ");
 }
 
-function normalizeProgress(progress, submission, index) {
+function quizEvidence(questions, evidence) {
+  const answers = evidence?.answers;
+  if (!questions || !Array.isArray(answers)) return "";
+  const selected = questions.map((question) => {
+    const answer = answers.find((item) => item?.questionKey === question.questionKey);
+    const option = question.options.find((item) => item.optionKey === answer?.optionKey);
+    return option ? `${safeText(question.prompt, 500)}: ${safeText(option.label, 240)}` : "";
+  }).filter(Boolean);
+  if (!selected.length) return "";
+  return [...selected, safeText(evidence.note, 800)].filter(Boolean).join("\n");
+}
+
+function normalizeProgress(progress, submission, index, questions) {
   if (!isRecord(progress)) return null;
   const resourceId = safeResourceId(progress.progressId || progress.id);
   const submissionRow = isRecord(submission) ? submission : {};
@@ -254,9 +284,12 @@ function normalizeProgress(progress, submission, index) {
   ) || "Player";
   const rosterLabel = safeText(submissionRow.rosterLabel, 120);
   const country = safeText(submissionRow.country || submissionRow.countryCode, 120);
-  const evidence = safeText(submissionRow.evidence || submissionRow.summary, 5_000)
-    || normalizeEvidence(progress.evidencePayload)
-    || "No submitted evidence";
+  const evidenceLink = contractWebLink(progress.evidencePayload?.submissionUrl);
+  const evidence = quizEvidence(questions, progress.evidencePayload)
+    || (evidenceLink ? safeText(progress.evidencePayload?.note, 4_000)
+      : safeText(submissionRow.evidence || submissionRow.summary, 5_000)
+        || normalizeEvidence(progress.evidencePayload)
+        || "No submitted evidence");
   const feedback = safeText(
     progress.resultPayload?.feedback
       || submissionRow.resultPayload?.feedback
@@ -271,6 +304,7 @@ function normalizeProgress(progress, submission, index) {
     country,
     status,
     evidence,
+    ...(evidenceLink ? { evidenceLink } : {}),
     feedback,
     submittedAt: safeIso(progress.submittedAt || submissionRow.submittedAt),
     completedAt: safeIso(progress.completedAt || submissionRow.completedAt),
@@ -292,7 +326,7 @@ export function normalizeContractDetail(result, contract) {
   });
   const participants = progressRows.slice(0, 2_000).map((row, index) => {
     const key = safeResourceId(row?.progressId || row?.id);
-    return normalizeProgress(row, key ? submissionsById.get(key) : null, index);
+    return normalizeProgress(row, key ? submissionsById.get(key) : null, index, contract.metadata?.quizQuestions);
   }).filter(Boolean);
   return deepFreeze({
     contract,

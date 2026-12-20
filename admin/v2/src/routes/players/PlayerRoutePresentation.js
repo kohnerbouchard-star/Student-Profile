@@ -94,20 +94,13 @@ function detailContent(player) {
       createElement("section", {
         className: "admin-players-route__detail-section",
         children: [
-          createElement("div", {
-            className: "admin-players-route__detail-heading",
-            children: [
-              createElement("h3", { text: "Roster identity" }),
-              createElement("span", { className: "admin-field__state", text: "Read only here" }),
-            ],
-          }),
-          createElement("p", { className: "admin-u-muted", text: "These are the player-facing roster values. Admin metadata below does not overwrite them." }),
+          createElement("h3", { text: "Roster identity" }),
           createElement("dl", {
             className: "admin-players-route__definitions",
             children: [
-              definition("Player name", player.displayName, "Authoritative roster and Player Terminal display name."),
+              definition("Player name", player.displayName, "The name this player sees in Econovaria."),
               definition("Roster label", player.rosterLabel),
-              definition("Account status", titleCase(player.status), "Authoritative Player account status."),
+              definition("Account status", titleCase(player.status)),
               definition("Country", player.countryName),
               definition("Session", titleCase(player.sessionStatus)),
               definition("Last active", formatDateTime(player.lastActiveAt)),
@@ -139,7 +132,7 @@ function detailContent(player) {
             children: [
               createElement("strong", { text: "Player ID and Access Code are protected" }),
               createElement("p", {
-                text: "The roster does not expose the internal Player UUID, the current Player ID/RFID value, or the current Access Code. You can submit a replacement credential without revealing the existing one.",
+                text: "You can set a new Player ID or Access Code here. Current sign-in details stay hidden.",
               }),
             ],
           }),
@@ -195,7 +188,8 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
   });
 
   const table = AdminDataTable({
-    caption: "Players in the current game",
+    caption: "Players in this class",
+    wrapRecords: true,
     rowKey: (player) => player.rowKey,
     columns: [
       {
@@ -280,7 +274,7 @@ function resolvedCatalog({ model, filters, onFiltersChange, onView, onAdd }) {
   if (model.isEmpty) {
     root.append(AdminEmptyState({
       title: "No Players yet",
-      message: "Create the first Player for this game using the authoritative roster contract.",
+      message: "Add your first player to this class.",
       action: { label: "Add Player", onClick: onAdd },
     }));
   } else {
