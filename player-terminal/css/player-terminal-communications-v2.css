@@ -92,6 +92,32 @@
     max-block-size: calc(100dvh - var(--player-topbar-size) - 104px - env(safe-area-inset-bottom));
   }
 }
+
+/* Keep the first alert in view above mobile navigation on short screens.
+   Tighten whitespace only. The buttons keep their 44px touch targets. */
+@media (max-width: 860px) and (max-height: 450px) {
+  .player-terminal-bell-drawer {
+    padding: 6px;
+  }
+
+  .player-terminal-bell-drawer .player-terminal-drawer-head {
+    padding-block: 0 2px;
+  }
+
+  .player-terminal-bell-drawer .player-terminal-drawer-actions {
+    margin-block-start: 4px;
+    gap: 4px;
+  }
+
+  .player-terminal-bell-drawer .player-terminal-notice-list {
+    padding-block-start: 4px;
+  }
+
+  .player-terminal-bell-drawer .player-terminal-notice {
+    padding-block: 6px;
+  }
+}
+
 .player-terminal-modal[data-player-story-cutscene],.player-story-cutscene{border-color:rgba(168,85,247,.35);background:radial-gradient(circle at 50% 0,rgba(168,85,247,.12),transparent 40%),rgba(4,12,24,.98);box-shadow:0 2rem 7rem rgba(0,0,0,.7)}
 @media(prefers-reduced-motion:reduce){.player-terminal-message-log article{animation:none}.player-terminal-thread-row,.player-terminal-news-row{transition:none}}
 
