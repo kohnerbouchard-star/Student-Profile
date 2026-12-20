@@ -27,6 +27,7 @@ function refreshButton(onRefresh, disabled = false) {
 
 export function NewsEventsRoute({
   state,
+  className,
   filters,
   onFiltersChange = () => {},
   onRefresh = () => {},
@@ -58,7 +59,7 @@ export function NewsEventsRoute({
   const frame = AdminPageFrame({
     eyebrow: "World",
     title: "News & Event Monitor",
-    description: "Read campaign events and publication status, inspect stored checkpoints, and recover failed publication effects. Content authoring remains outside this read-only monitor.",
+    description: className ? `Class: ${className}` : "Review campaign activity for the selected class.",
     actions: refreshButton(onRefresh, status === ADMIN_DATA_STATES.REFRESHING),
     content,
   });

@@ -132,6 +132,10 @@ export function AdminConfirmDialog({
     }
   });
 
+  dialog.body.setAttribute("tabindex", "0");
+  dialog.body.setAttribute("role", "region");
+  dialog.body.setAttribute("aria-label", "Review details");
+
   function open(opener) {
     if (dialog.isOpen()) return Promise.resolve(false);
     errorElement.hidden = true;

@@ -43,6 +43,11 @@ function worldNewsSeverity(magnitude) {
   return "Low";
 }
 
+function readReportedEstimate(value) {
+  if (typeof value !== "number" && (typeof value !== "string" || !value.trim())) return null;
+  return number(value, null);
+}
+
 function normalizeWorldNewsItems(items, marketAssets) {
   const assetIdByTicker = new Map(list(marketAssets).map((asset) => [
     text(asset.symbol).toLowerCase(),
@@ -52,16 +57,15 @@ function normalizeWorldNewsItems(items, marketAssets) {
     const impact = object(item.impact);
     const scope = text(item.scope).toLowerCase();
     const targetKey = text(item.targetKey);
-    const effects = [
-      `Magnitude ${number(impact.magnitude).toFixed(2)}`,
-      `Confidence ${Math.round(number(impact.confidence) * 100)}%`
-    ];
-    if (impact.volatility !== null && impact.volatility !== undefined) {
-      effects.push(`Volatility ${number(impact.volatility).toFixed(2)}`);
-    }
-    if (impact.volume !== null && impact.volume !== undefined) {
-      effects.push(`Volume ${number(impact.volume).toFixed(2)}`);
-    }
+    const magnitude = readReportedEstimate(impact.magnitude);
+    const confidence = readReportedEstimate(impact.confidence);
+    const volatility = readReportedEstimate(impact.volatility);
+    const volume = readReportedEstimate(impact.volume);
+    const effects = [];
+    if (magnitude !== null) effects.push(`Magnitude ${magnitude.toFixed(2)}`);
+    if (confidence !== null) effects.push(`Confidence ${Math.round(confidence * 100)}%`);
+    if (volatility !== null) effects.push(`Volatility ${volatility.toFixed(2)}`);
+    if (volume !== null) effects.push(`Volume ${volume.toFixed(2)}`);
     return {
       id: text(item.id),
       category: titleCase(item.category, "World"),
@@ -69,7 +73,7 @@ function normalizeWorldNewsItems(items, marketAssets) {
       title: text(item.headline, "World update"),
       summary: text(item.explanation),
       analysis: text(item.explanation),
-      severity: worldNewsSeverity(impact.magnitude),
+      severity: magnitude === null ? "" : worldNewsSeverity(magnitude),
       tone: newsTone(item.sentiment),
       effects,
       countryIds: scope === "country" && targetKey

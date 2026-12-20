@@ -8,18 +8,18 @@
   "marketButton": "d147e6f5473501750f90fca3bd17a9943f1b0ed8af2012b60e391487d97acfc6",
   "summaryMetric": "6d0b01fc7ecf7fd262e9bc2e0a42bb960698005b80a330f1a70d631266b971b0",
   "summary": "455adfb5d87e67fd198557fae5c7fe3fe35bb13eecf2152e98f4f707ee2fe9f3",
-  "sessionContractNotice": "3d309c9d07055686f059485cc73756fff744b0775a2c2b2f30ace6263869c7ad",
-  "priceCell": "c25de7d6bb1f4b6ce1ab739eee59303ee2d4021d7623c8efc5db6dae00163566",
+  "sessionContractNotice": "efefedf2baf0360c0ba668d33728627d7ef90417cb344bf8f67ea4565ff5744b",
+  "priceCell": "5c832dc3e3060011d1c9cc33b9f3969a28f30e4a0540ed4c1dc0232247fb5ef6",
   "movementCell": "d4d50a5dd3cd405662ea7de9d08fb1992690e6d450f157b4147db1513d819908",
   "listingCell": "6bd951e836166d60176eceff0cc3feb04b89e65e5849f28e2cf7d4043de9a53f",
   "instrumentCopy": "d249fb8249435a9f5c9c7b6b72110c968532829e4d7d6229c0168eebac8594aa",
   "selectOptions": "c8fb7bdb78af4a3f93912cc40528497256ac10acf0ee0e31bd88bcd0db280415",
   "normalizedFilter": "bab722a2d7caea78354d318941c3249a6c0574a8b575fcfdf6185003cb8af435",
-  "instrumentDirectory": "eaeb5b48f87e03e1602d28a43d21de69a22324ac7a4ccf4c80157d497147a194",
+  "instrumentDirectory": "9a9d22b58d28db2b74766c0a7dbcea392cb540a4f5ec5b8b6b3e78b3028924c1",
   "panelError": "d278caf1ee5402747da349c32f92df288e029bd4668b51eba8684225ef2647c2",
-  "recentTradesPanel": "b095eea8b50b5af0baac2d9e3ded3bc07a5da09727f4a25a748cdc8c7a197dae",
+  "recentTradesPanel": "caed9622a8d3fcdff4aa66fc8bf6853dc277c2d98555934eca06a9f0452c922f",
   "marketEventsPanel": "c39f4585a1a7d25d9fd892eaf2a170d6656ce069e41f01589ac5845aee73c689",
   "activityPanel": "8117d8dafbdd02f9a15812da323e72b376e6ef7e827051ed2d97225364e03b97",
   "resolvedMarket": "abe33c87f5b309226447a76e27f34f5e8c0e573374754ff4afce1f9cb39a0c30",
-  "MarketRoute": "bdf16596fd2187531af119163a16a250e69b1bc7342de0db89eab5e2cf173396"
+  "MarketRoute": "69298ac10a4432924c6d13ee2891f3ed5502627e4c265372cf2a983d59b21248"
 }

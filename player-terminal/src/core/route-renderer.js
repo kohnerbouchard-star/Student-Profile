@@ -1,3 +1,4 @@
+import { isResourceReady } from "../api/resource-status.js";
 import { PLAYER_NAV_GROUPS } from "../components/layout.js";
 import { residencyIdentity } from "../features/world/residency-recovery.js";
 import { getWorldRouteViewState } from "../features/world/world-route-view-state.js";
@@ -41,14 +42,16 @@ function fallbackWorldModel(data) {
   };
 }
 
-function renderWorldRoutePage(data) {
+function renderWorldRoutePage(data, _ui, config) {
   const view = getWorldRouteViewState();
   const residencyRetired = view.residencyIdentity !== null && view.residencyIdentity !== residencyIdentity(data?.session);
   const resourceReady = data?.resourceStatus?.worldRuntime?.state === "ready";
   const liveModel = resourceReady && data?.worldRuntime
     ? { ...data.worldRuntime, runtimeAvailable: true }
     : null;
-  const model = view.model || liveModel || fallbackWorldModel(data);
+  const countryReady = isResourceReady(data, "countries") || config?.usePreviewData === true;
+  const countries = countryReady && Array.isArray(data?.countries) ? data.countries : [];
+  const model = (!residencyRetired && view.model) || liveModel || (countryReady ? fallbackWorldModel(data) : null);
   const unavailable = view.state === "unavailable" && !model;
   const loading = !model && (
     view.state === "loading" || data?.resourceStatus?.worldRuntime?.state === "loading"
@@ -56,7 +59,13 @@ function renderWorldRoutePage(data) {
   return renderWorldPage(model, {
     state: unavailable ? "unavailable" : loading ? "loading" : "ready",
     message: view.message,
-    quote: view.quote,
+    quote: residencyRetired ? null : view.quote,
+    travelDraft: residencyRetired ? undefined : view.travelDraft,
+    arrivalDraft: residencyRetired ? undefined : view.arrivalDraft,
+    arrivalMessage: residencyRetired ? "" : view.arrivalMessage,
+    arrivalRecovery: residencyRetired ? null : view.arrivalRecovery,
+    departureRecovery: residencyRetired ? null : view.departureRecovery,
+    countryMap: { countries, playerCountryId: countries.find((country) => country.isPlayerCountry)?.id || data?.session?.countryId },
     residency: residencyRetired ? null : view.residency,
     residencyRecovery: residencyRetired ? null : view.residencyRecovery,
     residencyMessage: residencyRetired ? "" : view.residencyMessage,

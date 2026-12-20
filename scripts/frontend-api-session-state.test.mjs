@@ -43,22 +43,24 @@ test("invalid device gets secure replacement persisted", () => {
 for (const options of [{ blocked: true }, { deviceValue: "invalid", generate: () => "bad" }]) test(`device failure remains fail-closed ${JSON.stringify(options)}`, () => {
   assert.throws(() => fixture(options).api.getOrCreateDeviceId(), /secure device identifier could not be initialized/);
 });
-test("Player response memory overrides stored fallback, stays isolated from Admin", async () => {
+test("Player response memory overrides stored fallback; Admin mutations require in-memory CSRF", async () => {
   const f = fixture(); f.state(playerKey, playerCsrf); f.state(adminKey, adminCsrf);
   f.respond({ ok: true, csrfToken: "q".repeat(43) }); await f.api.callPlayerBootstrapApi();
   f.respond({ ok: true }); await f.api.callPlayerLogoutApi();
   assert.equal(f.calls.at(-1).options.headers["x-econovaria-csrf-token"], "q".repeat(43));
-  await f.api.callAdminMfaEnroll("test"); assert.equal(f.calls.at(-1).options.headers["x-econovaria-csrf-token"], adminCsrf);
+  const callsBeforeAdminMutation = f.calls.length;
+  assert.equal((await f.api.callAdminMfaEnroll("test")).code, "staff_session_invalid");
+  assert.equal(f.calls.length, callsBeforeAdminMutation);
   await f.api.callPlayerLogoutApi(); assert.equal(f.calls.at(-1).options.headers["x-econovaria-csrf-token"], playerCsrf);
 });
-test("Admin remembered response overrides stored state only for session transport, not BFF", async () => {
+test("Admin remembered response supplies both session and BFF mutations without storage fallback", async () => {
   const f = fixture(); f.state(adminKey, adminCsrf);
   f.respond({ ok: true, csrfToken: "b".repeat(43) }); await f.api.callAdminWebSessionStatus({ requireAal2: false });
   f.respond({ ok: true }); await f.api.callAdminMfaEnroll("test");
   assert.equal(f.calls.at(-1).options.headers["x-econovaria-csrf-token"], "b".repeat(43));
   await f.api.callLicensingActivationApi(null, { idempotencyKey: "request-12345678" });
   const { options } = f.calls.at(-1);
-  assert.equal(options.headers["x-econovaria-csrf-token"], adminCsrf);
+  assert.equal(options.headers["x-econovaria-csrf-token"], "b".repeat(43));
   assert.equal(options.headers["x-econovaria-game-id"], "selected-game");
   assert.equal(options.credentials, "include"); assert.equal(options.cache, "no-store");
   assert.equal(options.headers.Authorization, undefined);
@@ -75,12 +77,13 @@ for (const stored of ["invalid-json", JSON.stringify({ authenticated: false, csr
   const result = await f.api.callLicensingActivationApi(null, {});
   assert.equal(result.code, "staff_session_invalid"); assert.equal(f.calls.length, 0);
 });
-test("failed logout clears memory but retains original persisted fallback semantics", async () => {
+test("failed logout clears memory and denies mutations until Admin status is refreshed", async () => {
   const f = fixture(); f.state(adminKey, adminCsrf);
   f.respond({ ok: true, csrfToken: "b".repeat(43) }); await f.api.callAdminWebSessionStatus({ requireAal2: false });
   f.respond({ ok: false }, 500); await f.api.callAdminWebSessionLogout();
-  f.respond({ ok: true }); await f.api.callAdminMfaEnroll("test");
-  assert.equal(f.calls.at(-1).options.headers["x-econovaria-csrf-token"], adminCsrf);
+  const callsBeforeAdminMutation = f.calls.length;
+  assert.equal((await f.api.callAdminMfaEnroll("test")).code, "staff_session_invalid");
+  assert.equal(f.calls.length, callsBeforeAdminMutation);
 });
 test("missing Player CSRF rejects without network; cookie sign-in remains included", async () => {
   const f = fixture(); assert.equal((await f.api.callPlayerLogoutApi()).code, "player_session_invalid"); assert.equal(f.calls.length, 0);
@@ -98,7 +101,7 @@ test("classic state owner loads before API facade and remains guarded in aggrega
 });
 test("existing explicit API workflow selectors also cover extracted state and its tests", () => {
   for (const name of ["player-runtime-cutover-verify", "admin-shell-smoke", "beta-security-contract", "admin-mfa-browser", "admin-auth-boundary"]) {
-    const workflow = read(`.github/workflows/${name}.yml`);
+    const workflow = read(`config/ci/suites/${name}.yml`);
     const count = (path) => workflow.split(`      - "${path}"`).length - 1;
     assert.ok(count("frontend/src/core/api.js") > 0);
     assert.equal(count("frontend/src/core/api-session-state.js"), count("frontend/src/core/api.js"));

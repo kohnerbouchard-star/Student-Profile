@@ -14,8 +14,8 @@ const defaultRun = (command, args, input) => execFileSync(command, args, {
 export function attestPasswordDatabase(env = process.env, run = defaultRun) {
   assert.equal(env.GITHUB_ACTIONS, "true", "Disposable CI required");
   assert.equal(env.GITHUB_EVENT_NAME, "pull_request", "PR-only qualification");
-  assert.equal(env.GITHUB_WORKFLOW, "Password Reset Transition Qualification");
-  assert.equal(env.GITHUB_JOB, "password-reset");
+  assert.equal(env.GITHUB_WORKFLOW, "Domain validation");
+  assert.equal(env.GITHUB_JOB, "password-reset-transition-qualification__password-reset");
   assert.equal(env.PASSWORD_RESET_FULL_SCHEMA, "1", "Full-schema execution must be explicit");
   for (const key of ["DOCKER_HOST", "DOCKER_CONTEXT", "DATABASE_URL", "PGHOST", "PGPORT", "PGSERVICE", "PGOPTIONS", "PGPASSWORD", "PGPASSFILE", "PGUSER"]) {
     assert(!env[key], `Database override forbidden: ${key}`);

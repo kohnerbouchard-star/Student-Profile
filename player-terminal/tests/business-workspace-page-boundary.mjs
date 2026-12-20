@@ -36,7 +36,7 @@ blocked.business.productionReadiness = [
 ];
 const blockedHtml = renderBusinessProductionIntents(blocked);
 assert.match(blockedHtml, /data-business-production-intent="blocked"/u);
-assert.match(blockedHtml, /No runnable production intent/u);
+assert.match(blockedHtml, /Nothing is ready to produce right now/u);
 assert.doesNotMatch(blockedHtml, /data-player-form="business-manufacturing-start"/u);
 assert.doesNotMatch(blockedHtml, /Blocked Widget/u, "Blocked products belong in readiness evidence, not an enabled intent.");
 
@@ -62,7 +62,7 @@ assert.match(readyHtml, /data-business-production-intent="ready"/u);
 assert.match(readyHtml, /data-player-form="business-manufacturing-start"/u);
 assert.match(readyHtml, new RegExp(`name="productKey"[^>]+value="${readyProductKey}"`, "u"));
 assert.match(readyHtml, /name="quantity"[^>]+min="1"[^>]+max="6"[^>]+value="6"/u);
-assert.match(readyHtml, /Start Ready Widget/u);
+assert.match(readyHtml, /Start run for Ready Widget/u);
 assert.doesNotMatch(readyHtml, /Blocked Widget/u);
 assert.doesNotMatch(readyHtml, /max="10000"/u);
 

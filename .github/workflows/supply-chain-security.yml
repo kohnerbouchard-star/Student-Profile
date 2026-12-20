@@ -98,3 +98,23 @@ jobs:
         with:
           subject-path: artifacts/supply-chain/*
           show-summary: true
+
+  security-result:
+    name: Security validation gate
+    needs: [dependency-review, verify-and-attest]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require security and applicable dependency checks
+        env:
+          DEPENDENCIES: ${{ needs.dependency-review.result }}
+          SUPPLY_CHAIN: ${{ needs.verify-and-attest.result }}
+        run: |
+          test "$SUPPLY_CHAIN" = success
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            test "$DEPENDENCIES" = success
+          else
+            test "$DEPENDENCIES" = skipped
+          fi

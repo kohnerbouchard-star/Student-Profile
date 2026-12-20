@@ -108,15 +108,21 @@ const emptyCases = [];
 {
   const data = clone(previewData);
   data.news.items = [];
-  emptyCases.push(["news", renderNewsPage(data, ui), "No active intelligence"]);
+  emptyCases.push(["news", renderNewsPage(data, ui), "No stories yet"]);
 }
 {
   const data = clone(previewData);
   data.market.assets = [];
   emptyCases.push(["market", renderMarketPage(data, ui), "No assets are listed"]);
+  data.resourceStatus = { ...data.resourceStatus, market: { state: "unavailable" } };
+  const unavailableMarket = renderMarketPage(data, ui);
+  assert.match(unavailableMarket, /Asset directory unavailable/);
+  assert.match(unavailableMarket, /data-player-action="refresh-data"[^>]*aria-label="Refresh market data"/);
+  assert.doesNotMatch(unavailableMarket, /No assets are listed/);
 }
 {
   const data = clone(previewData);
+  data.portfolio.holdings = [];
   data.portfolio.history = [];
   data.portfolio.allocation = [];
   data.portfolio.countryExposure = [];
@@ -131,7 +137,7 @@ const emptyCases = [];
 {
   const data = clone(previewData);
   data.inventory.items = [];
-  emptyCases.push(["inventory", renderInventoryPage(data, ui), "No items in this category"]);
+  emptyCases.push(["inventory", renderInventoryPage(data, ui), "Your Inventory is empty"]);
 }
 {
   const data = clone(previewData);

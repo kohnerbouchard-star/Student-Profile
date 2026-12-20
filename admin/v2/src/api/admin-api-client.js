@@ -9,7 +9,7 @@ import {
   overviewResourceSpecs, linkAbortSignal, serializeJsonBody, requestAdminJson, storeMutationBody,
   playerMutationBody, validateStoreRead, validateStoreMutation, validatePlayersRead,
   validatePlayerCreate, validatePlayerSettings, validatePlayerCredentials, MARKET_PANEL_VALIDATORS,
-  MARKET_DETAIL_VALIDATORS, asSafeRejection, settlePanel,
+  MARKET_DETAIL_VALIDATORS, createMarketChartReader, asSafeRejection, settlePanel,
 } from "./admin-api-protocol.js";
 export {
   ADMIN_API_BASE_PATH, ADMIN_OVERVIEW_RESOURCE_KEYS, ADMIN_MARKET_RESOURCE_KEYS,
@@ -37,6 +37,7 @@ export function createAdminApiClient({
   let activeMarketController = null;
   let activeMarketDetailRequestVersion = 0;
   let activeMarketDetailController = null;
+  const readMarketChart = createMarketChartReader(fetchImpl);
   const coordinateMutation = createAdminMutationCoordinator({
     requireIdempotencyKey,
     serializeJsonBody,
@@ -79,6 +80,13 @@ export function createAdminApiClient({
     activeController.abort();
     activeController = null;
     return true;
+  }
+
+  function readOverviewNotifications({ gameId, signal, timeoutMs: requestTimeoutMs } = {}) {
+    return settlePanel(fetchImpl, overviewResourceSpecs(gameId).notifications, {
+      signal,
+      timeoutMs: normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs)),
+    });
   }
 
   function readStore({ gameId, signal, timeoutMs: requestTimeoutMs } = {}) {
@@ -184,6 +192,7 @@ export function createAdminApiClient({
     gameId,
     resourceId,
     signal,
+    chartOnly = false,
     timeoutMs: requestTimeoutMs,
   } = {}) {
     activeMarketDetailRequestVersion += 1;
@@ -197,14 +206,18 @@ export function createAdminApiClient({
     const requestTimeout = normalizeTimeout(requestTimeoutMs, normalizeTimeout(timeoutMs));
 
     try {
-      const entries = await Promise.all(ADMIN_MARKET_DETAIL_RESOURCE_KEYS.map(async (key) => [
-        key,
-        await settlePanel(fetchImpl, specs[key], {
+      const keys = chartOnly === true ? ["chart"] : ADMIN_MARKET_DETAIL_RESOURCE_KEYS;
+      const entries = await Promise.all(keys.map(async (key) => {
+        const options = {
           signal: detailController.signal,
           timeoutMs: requestTimeout,
           validate: MARKET_DETAIL_VALIDATORS[key],
-        }),
-      ]));
+        };
+        const panel = key === "chart"
+          ? await readMarketChart(gameId, specs[key], options)
+          : await settlePanel(fetchImpl, specs[key], options);
+        return [key, panel];
+      }));
       return Object.freeze({
         requestVersion,
         current: requestVersion === activeMarketDetailRequestVersion,
@@ -435,6 +448,7 @@ export function createAdminApiClient({
     readGameLifecycle,
     transitionGameLifecycle,
     readOverview,
+    readOverviewNotifications,
     cancelOverviewRequest,
     readStore,
     cancelStoreRequest,

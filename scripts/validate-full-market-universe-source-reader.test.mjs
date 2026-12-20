@@ -13,7 +13,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 const workflow = readFileSync(
-  ".github/workflows/full-financial-markets-expansion.yml",
+  "config/ci/suites/full-financial-markets-expansion.yml",
   "utf8",
 );
 const step = workflow.split(

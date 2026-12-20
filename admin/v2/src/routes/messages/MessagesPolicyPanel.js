@@ -1,7 +1,8 @@
 import { AdminConfirmDialog, AdminField } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
 
-const RETENTION_HELP = "This sets the default expiry for new Player-created conversations in this game. It does not change existing expiry dates or the expiry used for teacher-created conversations. Expiry limits Player access; it does not by itself delete messages.";
+const SAVE_UNCONFIRMED = "We couldn’t confirm the save. Reload the messaging settings to see which policy is active before trying again.";
+const RETENTION_HELP = "This sets the default expiry for new player-created conversations in this class. Existing and teacher-created conversations keep their own expiry dates. Expiry limits player access. Deletion is a separate action.";
 
 export function normalizeMessagesPolicy(result) {
   const policy = result?.data?.policy;
@@ -16,20 +17,30 @@ export function normalizeMessagesPolicy(result) {
     defaultRetentionDays: policy.defaultRetentionDays, maxParticipants: policy.maxParticipants });
 }
 
+function policySummary({ playerThreadsEnabled, defaultRetentionDays }) {
+  return `Player-created conversations: ${playerThreadsEnabled ? "allowed" : "disabled"}. Default retention for new Player-created conversations: ${defaultRetentionDays} days.`;
+}
+
 // The same element survives moderation refreshes. Drafts are memory-only and
 // discarded on route/game exit; late requests never revive a discarded panel.
-export function createMessagesPolicyPanel({ api, gameId, hasPermission }) {
+export function createMessagesPolicyPanel({ api, gameId, hasPermission, nextSaveKey }) {
   let destroyed = false, busy = false, loaded = false, confirmation = null;
   let request = null;
+  let needsReadback = false;
   const enabled = AdminField({ name: "playerThreadsEnabled", label: "Player-created conversations", type: "select",
     options: [{ value: "true", label: "Allowed" }, { value: "false", label: "Disabled" }], disabled: true });
   const days = AdminField({ name: "defaultRetentionDays", label: "Default retention for new Player conversations (days)", type: "number", required: true, disabled: true });
   days.control.min = "1"; days.control.max = "730"; days.control.step = "1";
-  const status = createElement("p", { attrs: { role: "status", "aria-live": "polite" }, text: "Load the current game policy before editing." });
+  const status = createElement("p", { attrs: { role: "status", "aria-live": "polite" }, text: "Load the class policy to see or change it." });
   const limits = createElement("p", { text: `Attachments remain disabled. ${RETENTION_HELP}` });
   const loadButton = createElement("button", { className: "admin-button admin-button--quiet", attrs: { type: "button" }, text: "Load policy" });
   const saveButton = createElement("button", { className: "admin-button", attrs: { type: "submit", disabled: true }, text: "Review policy changes" });
-  const form = createElement("form", { children: [enabled.element, days.element, limits, status, loadButton, saveButton] });
+  const form = createElement("form", {
+    children: [limits, enabled.element, days.element, status, createElement("div", {
+      className: "admin-messages-route__policy-actions",
+      children: [loadButton, saveButton],
+    })],
+  });
   const element = createElement("details", { className: "admin-messages-route__policy", children: [
     createElement("summary", { text: "Messaging policy" }), form,
   ] });
@@ -38,9 +49,10 @@ export function createMessagesPolicyPanel({ api, gameId, hasPermission }) {
   function setBusy(value) {
     busy = value;
     loadButton.disabled = busy;
-    saveButton.disabled = busy || !loaded;
-    enabled.setDisabled(busy || !loaded);
-    days.setDisabled(busy || !loaded);
+    const editingUnavailable = busy || !loaded || needsReadback;
+    saveButton.disabled = editingUnavailable;
+    enabled.setDisabled(editingUnavailable);
+    days.setDisabled(editingUnavailable);
   }
   function apply(policy) {
     enabled.control.value = String(policy.playerThreadsEnabled);
@@ -55,16 +67,24 @@ export function createMessagesPolicyPanel({ api, gameId, hasPermission }) {
     try {
       const policy = normalizeMessagesPolicy(await api.readPolicy({ gameId, signal: request.signal }));
       if (!permitted()) return;
-      apply(policy); status.textContent = "Current game policy loaded.";
+      if (needsReadback) {
+        needsReadback = false;
+        status.textContent = `Active policy. ${policySummary(policy)} Your draft is still here.`;
+      } else {
+        apply(policy);
+        status.textContent = "Class policy loaded.";
+      }
       loadButton.textContent = "Discard changes and reload";
     } catch {
-      if (!destroyed) status.textContent = "Policy could not be loaded. Your existing draft has not changed. Retry loading before relying on it.";
+      if (!destroyed) status.textContent = needsReadback
+        ? "We couldn’t load the active policy. Your draft is still here. Reload the messaging settings to check the policy."
+        : "Policy could not be loaded. Your existing draft has not changed. Retry loading before relying on it.";
     } finally { if (!destroyed) setBusy(false); }
   }
   loadButton.addEventListener("click", load);
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (!permitted() || !loaded || busy || confirmation) return;
+    if (!permitted() || !loaded || busy || needsReadback || confirmation) return;
     const value = days.getValue().trim();
     const retention = Number(value);
     if (!value || !Number.isSafeInteger(retention) || retention < 1 || retention > 730) {
@@ -73,21 +93,34 @@ export function createMessagesPolicyPanel({ api, gameId, hasPermission }) {
     days.setError("");
     const policy = { playerThreadsEnabled: enabled.getValue() === "true", defaultRetentionDays: retention };
     confirmation = AdminConfirmDialog({ title: "Update messaging policy?",
-      message: `Player-created conversations: ${policy.playerThreadsEnabled ? "allowed" : "disabled"}. Default retention for new Player-created conversations: ${retention} days.`,
-      detail: "This updates the selected game's policy. Existing expiry dates and teacher-created conversation expiry are unchanged. Attachments stay disabled.",
-      confirmLabel: "Save policy", failureMessage: "The policy could not be saved. Close this review and reload the current policy before trying again.",
+      message: policySummary(policy),
+      detail: "This updates the selected class’s policy. Existing expiry dates and teacher-created conversation expiry are unchanged. Attachments stay disabled.",
+      confirmLabel: "Save policy",
       async onConfirm() {
-        if (!permitted() || busy) return false;
+        if (!permitted() || busy || needsReadback) return false;
         setBusy(true); request = new AbortController();
         try {
-          const result = normalizeMessagesPolicy(await api.updatePolicy({ gameId, policy, signal: request.signal }));
+          const idempotencyKey = nextSaveKey();
+          const result = normalizeMessagesPolicy(await api.updatePolicy({ gameId, policy, idempotencyKey, signal: request.signal }));
           if (!permitted()) return false;
           apply(result); status.textContent = "Messaging policy saved.";
           return true;
         } catch {
-          if (!destroyed) status.textContent = "Save not confirmed. Reload to check the authoritative policy before retrying.";
-          throw new Error("POLICY_SAVE_NOT_CONFIRMED");
-        } finally { if (!destroyed) setBusy(false); }
+          if (permitted()) {
+            needsReadback = true;
+            status.textContent = SAVE_UNCONFIRMED;
+            loadButton.textContent = "Reload messaging settings";
+          }
+          return false;
+        } finally {
+          if (!destroyed) {
+            setBusy(false);
+            if (needsReadback) {
+              confirmation?.close("unconfirmed");
+              loadButton.focus();
+            }
+          }
+        }
       },
     });
     const dialog = confirmation;

@@ -252,6 +252,21 @@ async function verifyTargetGame(created) {
       'marketAssets', (select count(*) from public.game_session_stock_assets where game_session_id=(select id from target) and is_active),
       'contracts', (select count(*) from public.game_session_contracts where game_session_id=(select id from target) and status='active' and visibility='public'),
       'storeItems', (select count(*) from public.store_items where game_session_id=(select id from target) and status='active' and visibility='visible'),
+      'canonicalCeramicOffer', (
+        select count(*)
+        from public.store_items item
+        join public.game_items asset
+          on asset.game_session_id = item.game_session_id and asset.id = item.game_item_id
+        join public.store_seller_offers offer
+          on offer.game_session_id = item.game_session_id and offer.store_item_id = item.id
+         and offer.game_item_id = asset.id
+        where item.game_session_id = (select id from target)
+          and item.item_key = 'beta-vale-ceramic-filter-media'
+          and item.source_item_stable_id = 'item.ceramic-filter-media.v1'
+          and asset.canonical_key = 'ceramic-filter-media'
+          and item.price = 14 and item.currency_code = 'VAL'
+          and item.status = 'active' and item.visibility = 'visible'
+      ),
       'worldRuntime', (select count(*) from public.world_runtime_instances where game_session_id=(select id from target)),
       'worldLocations', (select count(*) from public.world_location_states where game_session_id=(select id from target)),
       'worldRoutes', (select count(*) from public.world_route_states where game_session_id=(select id from target)),
@@ -346,6 +361,7 @@ async function verifyTargetGame(created) {
     marketAssets: 240,
     contracts: 30,
     storeItems: 50,
+    canonicalCeramicOffer: 1,
     worldRuntime: 1,
     worldLocations: 50,
     worldRoutes: 13,

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inventoryAvailabilityGuidance, renderInventoryPage } from "../src/pages/inventory-page.js";
+import { inventoryAvailabilityGuidance } from "../src/features/inventory/inventory-inspector.js";
+import { renderInventoryPage } from "../src/pages/inventory-page.js";
 import { previewData } from "../src/data/preview-data.js";
 
 const holding = (overrides = {}) => ({ quantityAvailable: 2, quantityReserved: 0, availableActions: [], ...overrides });
@@ -13,7 +14,7 @@ test("unreserved quantity does not promise an unsupported action", () => {
 test("reserved and partially reserved holdings explain unavailable units without inventing a destination", () => {
   for (const quantityAvailable of [0, 2]) {
     const text = inventoryAvailabilityGuidance(holding({ quantityAvailable, quantityReserved: 3 }));
-    assert.match(text, /Reserved units are committed to another action/);
+    assert.match(text, /Reserved units are set aside and can’t be used or sold/);
     assert.doesNotMatch(text, /Crafting|Marketplace|Contract/);
     if (quantityAvailable === 0) assert.match(text, /No units are currently available/);
   }
@@ -47,7 +48,7 @@ test("page renders guidance without changing supported control keys or adding re
     id: "safe-holding", description: "<script>bad</script>"
   }];
   const html = renderInventoryPage(data, { inventoryCategory: "All" });
-  assert.match(html, /Reserved units are committed to another action/);
+  assert.match(html, /Reserved units are set aside and can’t be used or sold/);
   assert.match(html, /a request is not confirmed fulfillment/);
   assert.match(html, /data-player-inventory-redeem="safe-holding"/);
   assert.ok(html.includes("&lt;script&gt;bad&lt;/script&gt;"));

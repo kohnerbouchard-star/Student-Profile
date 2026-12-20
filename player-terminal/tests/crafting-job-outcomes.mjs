@@ -48,7 +48,10 @@ function fixture(t, { endpoint = "craftClaim", response = result("failed"), read
   const lifecycle = createPlayerTerminalLifecycle({ api, store, config, freshness, mount, showToast: (...args) => toasts.push(args), openConnectionModal() {} });
   const forms = createPlayerTerminalForms({ store, mount, showToast: (...args) => toasts.push(args), executeEndpoint: lifecycle.executeEndpoint });
   const form = { dataset: { endpoint, playerForm: "craft-claim" }, elements: [], classList: { add() {}, remove() {} }, checkValidity: () => true, querySelector: () => null };
-  const submit = () => forms.handleSubmit({ target: { closest: () => form }, preventDefault() {} });
+  const submit = () => forms.handleSubmit({
+    target: { matches: (selector) => selector === "[data-player-form]", closest: () => form },
+    preventDefault() {},
+  });
   t.after(() => { lifecycle.destroy(); api.setSession({ authenticated: false }); for (const [key, descriptor] of saved) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } });
   return { submit, store, freshness, lifecycle, writes, toasts, reads };
 }

@@ -14,7 +14,7 @@ test("optional read models preserve exact values, windows and safe public identi
 });
 test("history exposes application statuses, default debt and payment allocations separately by currency", () => {
   const html = render();
-  for (const text of ["pending review", "approved", "declined", "cancelled", "defaulted", "paid", "posted", "reversed", "LUM 99.99", "Principal NRC 0.80", "Interest NRC 0.20", "Default does not erase this debt", "Application currency not recorded", "metadata only", "Interest last recorded"]) assert.ok(html.includes(text), text);
+  for (const text of ["pending review", "approved", "declined", "cancelled", "defaulted", "paid", "posted", "reversed", "LUM 99.99", "Principal NRC 0.80", "Interest NRC 0.20", "You still owe the balance on this loan", "Application currency not recorded", "metadata only", "Interest last recorded"]) assert.ok(html.includes(text), text);
   assert.equal((html.match(/data-endpoint="loanRepay"/g) || []).length, 1);
 });
 test("forecast replaces legacy full-term schedule and prefills current installment remainder", () => {
@@ -100,7 +100,7 @@ test("older responses retain exact reported schedule amounts without calling the
 test("repayment discloses the facility account and currency without assuming home Checking", () => {
   for (const [type, label] of [["checking", "Checking account"], ["savings", "Savings account"], ["business", "Business operating account"]]) {
     const f = loansFixture(); f.activeLoans[0].repaymentAccountType = type;
-    assert.ok(render(f).includes(`facility-bound ${label} in NRC`));
+    assert.ok(render(f).includes(`Payments come from your ${label} in NRC`));
   }
   for (const type of [undefined, null, "__proto__", "constructor", "private-account-id", "<img src=x>"]) {
     const f = loansFixture(); f.activeLoans[0].repaymentAccountType = type;
@@ -150,11 +150,12 @@ test('forecast navigation binds exact facility and current product metadata only
   const f = loansFixture(); const id = f.activeLoans[0].id;
   let html = render(f);
   assert.match(html, new RegExp(`data-loan-forecast-link="${id}" aria-controls="loan-forecast-${id}"`));
-  assert.ok(html.includes(`Working capital · ${id}`));
+  assert.ok(html.includes("Working capital · Opened "));
+  assert.ok(!html.includes(`Working capital · ${id}`));
   f.lifecycle.facilities.items[0].currentProduct.name = '<img src=x>';
-  html = render(f); assert.ok(html.includes(`&lt;img src=x&gt; · ${id}`)); assert.doesNotMatch(html, /<img src=x>/);
+  html = render(f); assert.ok(html.includes("&lt;img src=x&gt; · Opened ")); assert.doesNotMatch(html, /<img src=x>/);
   f.lifecycle.facilities.items = [];
-  html = render(f); assert.ok(html.includes(`<strong>${id}</strong>`));
+  html = render(f); assert.ok(html.includes("<strong>Loan repayment plan</strong>"));
   f.repaymentForecast.facilities = [];
   assert.doesNotMatch(render(f), /data-loan-forecast-link/);
   f.repaymentForecast = null;

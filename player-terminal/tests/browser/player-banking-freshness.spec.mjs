@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 
 const exactQuote = { quote: {
   quoteKey: "fxq_11111111111111111111111111111111", product: "instant",
@@ -141,15 +142,83 @@ test("changing FX intent rejects an obsolete quote without a toast or focus thef
   await expect(page.locator("#player-banking-fx-amount")).toBeFocused();
 });
 
-test("an accepted quote publishes through the terminal and input invalidation preserves the draft", async ({ page }) => {
+test("an accepted FX quote stays reachable and editing preserves the draft", async ({ page, isMobile }, testInfo) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1024, height: 540 });
+  const index = await readFile(new URL("../../index.html", import.meta.url), "utf8");
+  const styles = [...index.matchAll(/<link rel="stylesheet" href="\.([^"]+)"\s*\/>/g)].map(match => match[1]);
+  await page.evaluate(async (paths) => {
+    const viewport = document.createElement("meta");
+    viewport.name = "viewport";
+    viewport.content = "width=device-width,initial-scale=1";
+    document.head.append(viewport);
+    await Promise.all(paths.map(path => new Promise((resolve, reject) => {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = path;
+      link.onload = resolve;
+      link.onerror = reject;
+      document.head.append(link);
+    })));
+    await document.fonts.ready;
+  }, styles);
+  const disclosure = "정확한 예상 수령 금액 ReviewSettlementRoundingAndClassroomCurrencyPrecisionBeforeConversion".repeat(3);
   await page.locator('[name="product"]').selectOption("instant");
   await page.locator("#player-banking-fx-amount").fill("100");
   await page.evaluate(() => bankingFixture.hold("bankingFxQuote"));
-  await page.locator('[data-player-banking-fx-form="quote"] button[type="submit"]').click(); await waitStarted(page);
-  await release(page, exactQuote);
-  await expect(page.locator('[data-player-banking-fx-form="order"] button[type="submit"]')).toBeFocused();
+  const review = page.locator('[data-player-banking-fx-form="quote"] button[type="submit"]');
+  await review.evaluate(button => button.scrollIntoView({ block: "center" }));
+  if (isMobile) await review.tap();
+  else {
+    await review.focus();
+    await page.keyboard.press("Enter");
+  }
+  await waitStarted(page);
+  await release(page, { quote: { ...exactQuote.quote, roundingDisclosure: disclosure } });
+  const confirm = page.locator('[data-player-banking-fx-form="order"] button[type="submit"]');
+  await expect(confirm).toBeFocused();
+  await expect.poll(() => confirm.evaluate((button) => {
+    const { top, bottom, left, width } = button.getBoundingClientRect();
+    const navigation = document.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
+    const visibleBottom = navigation?.height ? navigation.top : innerHeight;
+    return top >= 0 && bottom <= visibleBottom && [top + 3, bottom - 3].every(y =>
+      button.contains(document.elementFromPoint(left + width / 2, y)));
+  })).toBe(true);
+  const quote = page.locator("[data-player-banking-fx-quote]");
+  await expect(quote).toContainText(disclosure);
+  await expect(quote).toContainText("ELD 149.00");
+  expect(await quote.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => bankingFixture.terminal.getState().data.bankingFx.currentQuote.quoteKey)).toBe(exactQuote.quote.quoteKey);
   await expect(page.locator("#player-banking-fx-amount")).toHaveValue("100");
+  for (const width of [360, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const size of [100, 200]) {
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+      const overflow = await page.locator('[data-page="banking"]').evaluate((root) => {
+        const elements = root.querySelectorAll(".player-terminal-bank-card, .player-terminal-bank-balance-breakdown, .player-terminal-fx-panel, .player-terminal-fx-quote, .player-terminal-fx-quote dl");
+        const spills = [document.documentElement, ...elements].filter((node) => node.scrollWidth > node.clientWidth + 1)
+          .map((node) => `${node.getAttribute("class") || node.tagName} +${node.scrollWidth - node.clientWidth}`);
+        const panel = root.querySelector(".player-terminal-fx-panel");
+        const panelRight = panel.getBoundingClientRect().right;
+        if (panel.scrollWidth > panel.clientWidth + 1) {
+          spills.push(...[...panel.querySelectorAll("*")].filter((node) => node.getBoundingClientRect().right > panelRight + 1)
+            .slice(0, 8).map((node) => node.getAttribute("class") || node.tagName));
+        }
+        return { width: Math.max(document.documentElement.scrollWidth - innerWidth,
+          ...[...elements].map((node) => node.scrollWidth - node.clientWidth)), spills };
+      });
+      expect(overflow.width, `Banking at ${width}px and ${size}% text: ${overflow.spills.join(", ")}`).toBeLessThanOrEqual(1);
+      await confirm.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+      expect(await confirm.evaluate((button) => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+      })).toBe(true);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await page.setViewportSize({ width: isMobile ? 390 : 1440, height: 844 });
+  await confirm.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+  await page.screenshot({ path: testInfo.outputPath("banking-exchange-review.png"), scale: "css" });
+
   await page.locator("#player-banking-fx-amount").fill("275.25");
   expect(await page.evaluate(() => bankingFixture.terminal.getState().data.bankingFx.currentQuote)).toBeNull();
   await expect(page.locator("#player-banking-fx-amount")).toHaveValue("275.25");

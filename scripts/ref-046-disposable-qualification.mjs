@@ -44,11 +44,16 @@ export function acceptance(receipt, assertions) {
     assert.equal(receipt.remaining[kind], 0);
   }
 }
+function assertCampaignJob(env) {
+  assert.equal(env.GITHUB_ACTIONS, 'true');
+  assert.equal(env.GITHUB_WORKFLOW, 'Domain validation');
+  assert.equal(env.GITHUB_JOB, 'ref-018-attendance-qualification__campaign-qualification');
+}
 async function main() {
   const mode = process.argv[2], phase = process.argv[3];
   assert(['run', 'cleanup', 'finalize'].includes(mode)); assert(['events', 'leases'].includes(phase));
   const env = process.env, root = realpathSync('.'), out = '/tmp/ref018';
-  assert.equal(env.GITHUB_ACTIONS, 'true'); assert.equal(env.GITHUB_JOB, 'campaign-qualification');
+  assertCampaignJob(env);
   assert.equal(root, realpathSync(env.GITHUB_WORKSPACE)); assert.match(env.GITHUB_RUN_ID, /^\d+$/); assert.match(env.GITHUB_RUN_ATTEMPT, /^\d+$/);
   assert(!env.DOCKER_HOST && !env.DOCKER_CONTEXT && !env.DOCKER_TLS_VERIFY, 'DOCKER_OVERRIDE');
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH)), sourceSha = event.pull_request?.head.sha || env.GITHUB_SHA;
@@ -153,6 +158,16 @@ if (process.argv[2] === '--self-test') {
   const receipt = { status: 'teardown_verified', interrupted: false, sourceSha: 'a'.repeat(40), project, lintUnchanged: true,
     teardownVerifiedAt: new Date().toISOString(), owned, remaining: { container: 0, volume: 0, network: 0 } };
   const assertions = { status: 'assertions_passed', sourceSha: receipt.sourceSha, stackId: project, checks: { foreignFixturesUnchanged: true, foreignSentinelCount: 1 } };
+  await test('campaign qualification requires the domain caller and exact database job', () => {
+    const env = { GITHUB_ACTIONS: 'true', GITHUB_WORKFLOW: 'Domain validation', GITHUB_JOB: 'ref-018-attendance-qualification__campaign-qualification' };
+    assertCampaignJob(env);
+    assert(readFileSync(new URL('../.github/workflows/domain-validation.yml', import.meta.url), 'utf8').includes(`\nname: ${env.GITHUB_WORKFLOW}\n`));
+    assert(readFileSync(new URL('../.github/workflows/database-checks.yml', import.meta.url), 'utf8').includes(`\n  ${env.GITHUB_JOB}:\n`));
+    for (const patch of [{ GITHUB_ACTIONS: 'false' }, { GITHUB_WORKFLOW: 'Database checks' },
+      { GITHUB_JOB: 'campaign-qualification' }, { GITHUB_JOB: 'database' }]) {
+      assert.throws(() => assertCampaignJob({ ...env, ...patch }));
+    }
+  });
   await test('project identity uses fixed syntax and exact run, attempt and phase values', () => {
     verifyProjectIdentity(project, '1', '1', 'events');
     verifyProjectIdentity('ref046-17-2-leases-abcdef01', '17', '2', 'leases');

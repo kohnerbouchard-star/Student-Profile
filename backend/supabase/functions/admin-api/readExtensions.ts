@@ -2,7 +2,10 @@ import {
   loadAttendance,
   loadPlayers,
 } from "./readModels.ts";
-import { number, text, todayIsoDate } from "./common.ts";
+import { readPlayerAttendanceWindowConfig } from "../../../src/domains/attendance/api/attendanceHttpHelpers.ts";
+import { SupabaseStaffAttendanceDailyReadRepository } from "../../../src/domains/attendance/infrastructure/supabaseStaffAttendanceDailyReadRepository.ts";
+import { readLocalDateForTimeZone } from "../../../src/platform/supabase/edgeTime.ts";
+import { number, text } from "./common.ts";
 import {
   currencyCode,
   currencyScopedPlayerWealth,
@@ -102,8 +105,16 @@ export async function loadAttendanceEnhanced(
   service: any,
   gameId: string,
   players: any[],
-  date = todayIsoDate(),
+  date?: string,
+  now = new Date(),
 ): Promise<any> {
+  let timezone: string | undefined;
+  if (date === undefined) {
+    const window = await new SupabaseStaffAttendanceDailyReadRepository(service).readWindow(gameId);
+    if (window.error) throw window.error;
+    timezone = readPlayerAttendanceWindowConfig(window.data?.attendance_window).timezone;
+    date = readLocalDateForTimeZone(timezone, now);
+  }
   const base = await loadAttendance(service, gameId, players, date);
   const [recordsResult, lockResult] = await Promise.all([
     service.from("player_attendance_records")
@@ -145,6 +156,7 @@ export async function loadAttendanceEnhanced(
   const scannedCount = counts.present + counts.late;
   return {
     ...base,
+    ...(timezone ? { timezone } : {}),
     attendance,
     attendanceRows: attendance,
     attendanceSummary: {

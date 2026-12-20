@@ -76,7 +76,12 @@ export function fixture(source) {
   return {
     state, evidence, frames, requests, sandbox, page,
     card: (balance, { visible = true } = {}) => { card = balance === null ? null : {
-      querySelector: () => ({ textContent: `LUM ${balance}` }),
+      querySelectorAll: () => [{
+        querySelector: (tag) => tag === "dt" ? { textContent: "Posted" } : {
+          textContent: `LUM ${balance}`,
+          getClientRects: () => visible ? [1] : [],
+        },
+      }],
       getClientRects: () => visible ? [1] : [],
     }; },
     visibility: (value) => { visibility = value; },

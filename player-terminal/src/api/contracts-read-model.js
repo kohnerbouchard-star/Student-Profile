@@ -12,10 +12,11 @@ function contractStatus(progress) {
 function payloadList(value) {
   if (Array.isArray(value)) return value.map((item) => text(item)).filter(Boolean);
   const body = object(value);
-  for (const key of ["items", "requirements", "submissionRequirements"]) {
-    if (Array.isArray(body[key])) return body[key].map((item) => text(item)).filter(Boolean);
-  }
-  return [];
+  const structured = [body.items, body.requirements, body.submissionRequirements].find(Array.isArray);
+  const requirements = list(structured).map((item) => text(item)).filter(Boolean);
+  const manualText = text(body.manualText);
+  if (manualText && !requirements.includes(manualText)) requirements.unshift(manualText);
+  return requirements;
 }
 
 export function normalizeContracts(snapshot) {

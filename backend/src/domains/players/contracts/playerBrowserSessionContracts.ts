@@ -1,3 +1,5 @@
+import type { PlayerAttendanceToday } from "../../attendance/index.ts";
+
 export interface PlayerLoginSuccessBody {
   readonly ok: true;
   readonly gameSession: {
@@ -42,6 +44,7 @@ export interface PlayerSessionBootstrapBody {
   }[];
   readonly attendance: {
     readonly status: "not_configured";
+    readonly today?: PlayerAttendanceToday;
   };
   readonly availableActions: readonly string[];
 }

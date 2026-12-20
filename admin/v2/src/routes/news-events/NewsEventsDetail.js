@@ -16,9 +16,10 @@ export function openDetail(row, onRecover, trigger) {
   const pairs = isNews
     ? [
       detailPair("Definition", row.newsDefinitionId),
-      detailPair("Published content", "The current read model does not expose the rendered headline/body."),
+      detailPair("Published content", "The headline and story text aren’t available here."),
       detailPair("Audience", titleCase(row.audience)),
-      detailPair("Publication status", titleCase(row.status)),
+      detailPair("Publication status", row.statusLabel),
+      detailPair("Player delivery", "Individual player delivery isn’t shown here."),
       detailPair("Attempts", String(row.attemptCount ?? 0)),
       detailPair("Last delivery error", row.lastErrorCode ? titleCase(row.lastErrorCode) : "None reported"),
       detailPair("Created", formatTime(row.createdAt)),
@@ -40,19 +41,19 @@ export function openDetail(row, onRecover, trigger) {
     children: [
       createElement("div", {
         className: "admin-news-events__detail-badges",
-        children: [typeBadge(row.type), statusBadge(row.status)],
+        children: [typeBadge(row.type), statusBadge(row.status, row.statusLabel)],
       }),
       createElement("dl", { className: "admin-news-events__detail-grid", children: pairs }),
     ],
   });
 
-  if (isNews && row.status === "failed") {
+  if (isNews && row.recoveryAvailable) {
     const reason = AdminField({
       name: `news-recovery-reason-${row.rowKey}`,
       label: "Recovery reason",
       type: "textarea",
       required: true,
-      hint: "Required by the authoritative recovery contract. Use 12–1,000 characters.",
+      hint: "Tell us why you’re retrying this event (12–1,000 characters).",
       placeholder: "Explain why this failed publication should be retried.",
       autocomplete: "off",
     });
@@ -66,8 +67,8 @@ export function openDetail(row, onRecover, trigger) {
     });
     recover.addEventListener("click", async () => {
       const value = reason.getValue().trim();
-      if (value.length < 12) {
-        reason.setError("Enter at least 12 characters explaining the recovery.");
+      if (value.length < 12 || value.length > 1_000) {
+        reason.setError("Enter 12–1,000 characters explaining why you’re retrying.");
         reason.focus();
         return;
       }
@@ -81,8 +82,8 @@ export function openDetail(row, onRecover, trigger) {
       className: "admin-news-events__recovery",
       attrs: { "aria-label": "Failed news publication recovery" },
       children: [
-        createElement("h3", { text: "Supported recovery action" }),
-        createElement("p", { text: "This retries the existing failed campaign effect. It does not create or edit a news item." }),
+        createElement("h3", { text: "Retry publication" }),
+        createElement("p", { text: "The existing publication goes back into the queue." }),
         reason.element,
         recover,
       ],
@@ -90,6 +91,7 @@ export function openDetail(row, onRecover, trigger) {
   }
 
   const drawer = AdminDrawer({
+    className: "admin-news-events-drawer",
     title: isNews ? "News publication detail" : "World event detail",
     description: safeText(row.title, isNews ? "News publication" : "World event", 320),
     content,

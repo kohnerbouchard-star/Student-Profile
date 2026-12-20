@@ -13,7 +13,7 @@ const ROUTE_META = Object.freeze({
   loans: ["CREDIT CENTER", "Loans", "Loading credit data"],
   messages: ["PLAYER COMMUNICATIONS", "Messages", "Loading conversations"],
   progression: ["PLAYER DEVELOPMENT", "Progression", "Loading progression data"],
-  profile: ["PLAYER ACCOUNT", "Profile & Session", "Loading profile data"]
+  profile: ["", "Your account", "Loading account details"]
 });
 
 function currentRoute() {
@@ -35,7 +35,7 @@ function lines(count = 3) {
 function heading(route) {
   const [kicker, title] = ROUTE_META[route] || ROUTE_META.dashboard;
   return `<header class="player-terminal-page-heading">
-    <div><small>${kicker}</small><h2>${title}</h2></div>
+    <div>${kicker ? `<small>${kicker}</small>` : ""}<h2>${title}</h2></div>
   </header>`;
 }
 
@@ -222,7 +222,7 @@ function profileSkeleton() {
   return page("profile", `
     <div class="player-terminal-profile-layout">
       <section class="player-terminal-panel player-terminal-profile-identity player-terminal-skeleton-surface" aria-busy="true" aria-label="Loading player identity">${shape("is-profile-avatar")}<div>${shape("is-heading")}${lines(4)}</div>${rows(4)}</section>
-      ${panel("player-terminal-session-actions", "Session information", lines(5))}
+      ${panel("player-terminal-session-actions", "This device", lines(3))}
     </div>`);
 }
 

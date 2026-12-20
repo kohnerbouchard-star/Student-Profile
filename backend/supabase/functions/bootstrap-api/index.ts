@@ -1,3 +1,5 @@
+import { enrollmentOrigin } from "./enrollment.ts";
+import { sendStaffSignupVerificationEmail } from "../../../src/domains/auth/application/staffSignupVerificationEmail.ts";
 import {
   jsonError,
   jsonResponse,
@@ -65,9 +67,9 @@ function allowedOrigins(): Set<string> {
 
 const ALLOWED_ORIGINS = allowedOrigins();
 
-function finish(request: Request, response: Response): Response {
+function finish(request: Request, response: Response, enrollment: string | null): Response {
   const origin = String(request.headers.get("origin") || "").trim();
-  if (!origin || !ALLOWED_ORIGINS.has(origin)) return response;
+  if (!origin || (!ALLOWED_ORIGINS.has(origin) && enrollment !== origin)) return response;
   const headers = new Headers(response.headers);
   headers.set("access-control-allow-origin", origin);
   return new Response(response.body, {
@@ -79,14 +81,22 @@ function finish(request: Request, response: Response): Response {
 
 Deno.serve(async (incomingRequest: Request) => {
   const origin = String(incomingRequest.headers.get("origin") || "").trim();
-  if (origin && !ALLOWED_ORIGINS.has(origin)) {
+  const enrollment = enrollmentOrigin(incomingRequest, environmentValue);
+  if (origin && !ALLOWED_ORIGINS.has(origin) && enrollment !== origin) {
     return jsonError(403, {
       code: "origin_not_allowed",
       message: "The request origin is not allowed.",
       retryable: false,
     });
   }
-  const respond = (response: Response) => finish(incomingRequest, response);
+  const respond = (response: Response) => finish(incomingRequest, response, enrollment);
+  const signup = enrollment ? {
+    createServiceClient,
+    sendVerificationEmail: (input: Parameters<typeof sendStaffSignupVerificationEmail>[0]) =>
+      sendStaffSignupVerificationEmail(input, {
+        environmentValue: (key) => key === "ECONOVARIA_BROWSER_ORIGIN" ? enrollment : environmentValue(key),
+      }),
+  } : { createServiceClient };
 
   if (incomingRequest.method === "OPTIONS") return respond(jsonResponse(204, null));
 
@@ -130,7 +140,7 @@ Deno.serve(async (incomingRequest: Request) => {
   }
 
   if (url.pathname.endsWith("/staff/signup/resend")) {
-    return respond(await handleStaffSignupResendRequest(request, { createServiceClient }));
+    return respond(await handleStaffSignupResendRequest(request, signup));
   }
 
   if (url.pathname.endsWith("/staff/signup/cancel")) {
@@ -138,7 +148,7 @@ Deno.serve(async (incomingRequest: Request) => {
   }
 
   if (url.pathname.endsWith("/staff/signup")) {
-    return respond(await handleStaffSignupRequest(request, { createServiceClient }));
+    return respond(await handleStaffSignupRequest(request, signup));
   }
 
   if (url.pathname.endsWith("/licensing/activate")) {

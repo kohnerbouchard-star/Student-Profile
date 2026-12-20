@@ -165,6 +165,27 @@ test("Contract detail joins player-safe submissions to authoritative progress an
   }
 });
 
+test("Admin review offers only web links and preserves the submitted context", () => {
+  const list = normalizeContractsReadModel({ data: { contracts: [contract()] } });
+  const participants = normalizeContractDetail({
+    progress: {
+      ok: true,
+      progress: [
+        { progressId: PROGRESS_ID, status: "submitted", evidencePayload: {
+          submissionUrl: "https://example.test/notes", note: "See the second section.",
+        } },
+        { progressId: "31000000-0000-4000-8000-000000000003", status: "submitted",
+          evidencePayload: { submissionUrl: "ftp://example.test/notes" } },
+      ],
+    },
+    submissions: { data: { submissions: [] } },
+  }, list.contracts[0]).participants;
+  assert.equal(participants[0].evidenceLink, "https://example.test/notes");
+  assert.equal(participants[0].evidence, "See the second section.");
+  assert.equal(participants[1].evidenceLink, undefined);
+  assert.equal(participants[1].evidence, "ftp://example.test/notes");
+});
+
 test("Contracts API stays on the cookie-bound Admin BFF and uses existing authoritative endpoints", async () => {
   const requests = [];
   const fetchImpl = async (url, init = {}) => {
@@ -645,10 +666,20 @@ test("Contracts controller preserves scoped mutations, retry identity and duplic
       assert.equal(calls.at(-1).args.contractId, CONTRACT_ID);
     }
     assert.equal((await controller.reviewProgress(row, participant, "approve", "Good evidence")).ok, true);
+    assert.equal(calls.at(-1).args.feedback, "Good evidence");
+    const issue = api.issueRewards;
+    api.issueRewards = async (args) => {
+      calls.push({ method: "issueRewards", args });
+      throw { code: "NETWORK_ERROR", retryable: true };
+    };
+    const unconfirmed = await controller.issueRewards(row, participant);
+    assert.equal(unconfirmed.ok, false);
+    assert.equal(unconfirmed.outcomeUnconfirmed, true);
+    api.issueRewards = issue;
     assert.equal((await controller.issueRewards(row, participant)).ok, true);
     assert.equal(calls.at(-2).args.progressId, PROGRESS_ID);
     assert.equal(calls.at(-1).args.progressId, PROGRESS_ID);
-    assert.equal(calls.at(-2).args.feedback, "Good evidence");
+    assert.equal(calls.at(-2).args.idempotencyKey, calls.at(-1).args.idempotencyKey);
     assert.ok(calls.every(({ args }) => args.gameId === GAME_ID && args.idempotencyKey.startsWith("admin.contracts.")));
     const writes = calls.length;
     assert.equal((await controller.updateContract({ ...row, status: "active" }, input)).error.code, "CONFLICT");

@@ -1,24 +1,11 @@
-import { bankAvailability } from "../api/banking-balance-values.js";
+import { clearFormError, firstInvalidPlayerField, showFormError } from "../components/controls.js";
+import { bankAvailabilityNumber } from "../api/banking-balance-values.js";
 import { formatCurrency, serializeForm } from "./format.js";
 import { marketplaceDraftInventory, marketplaceListableItems } from "../features/marketplace/marketplace-read-model.js";
 
 // Keep validation, estimates and form dispatch together. Economic authority and
 // mutation lifetime remain in the existing API/lifecycle owners.
-export function createPlayerTerminalForms({ store, mount, showToast, executeEndpoint }) {
-  function clearFormError(form) {
-    form?.querySelector("[data-player-form-error]")?.remove();
-  }
-
-  function showFormError(form, message) {
-    clearFormError(form);
-    const error = document.createElement("p");
-    error.className = "player-terminal-form-error";
-    error.dataset.playerFormError = "true";
-    error.setAttribute("role", "alert");
-    error.textContent = message;
-    form.prepend(error);
-  }
-
+export function createPlayerTerminalForms({ store, mount, showToast, executeEndpoint, updateUi }) {
   function updateMarketOrderEstimate(form) {
     const state = store.getState();
     const assetId = form.elements.namedItem("assetId")?.value;
@@ -56,7 +43,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
     field?.setCustomValidity?.("");
     const parentForm = field?.closest("[data-player-form]");
     parentForm?.classList.remove("has-validation-error");
-    clearFormError(parentForm);
+    if (parentForm) clearFormError(parentForm);
     if (parentForm?.dataset.endpoint === "marketOrder") updateMarketOrderEstimate(parentForm);
     if (parentForm?.dataset.endpoint === "marketplacePurchase") updateMarketplaceEstimate(parentForm);
 
@@ -85,13 +72,20 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
   }
 
   async function handleSubmit(event) {
-    const form = event.target.closest("[data-player-form]");
+    if (event.target?.matches?.("[data-player-inventory-search]")) {
+      event.preventDefault();
+      const field = event.target.elements.namedItem("query");
+      const inventoryQuery = event.submitter?.value === "clear" ? "" : field.value.trim();
+      updateUi({ inventoryQuery }, field);
+      return;
+    }
+    const form = event.target?.closest?.("[data-player-form]");
     if (!form) return;
     event.preventDefault();
     form.classList.add("was-validated");
     const endpointKey = form.dataset.endpoint;
     const state = store.getState();
-    const available = bankAvailability(state.data.banking?.checking, state.data.session.currencyCode);
+    const available = bankAvailabilityNumber(state.data.banking?.checking, state.data.session.currencyCode);
     [...form.elements].forEach((control) => control?.setCustomValidity?.(""));
 
     if (endpointKey === "savingsTransfer") {
@@ -99,7 +93,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
       const to = form.elements.namedItem("toAccount");
       const amount = form.elements.namedItem("amount");
       if (from?.value && from.value === to?.value) to.setCustomValidity("Choose a different destination account.");
-      const savingsAvailable = bankAvailability(state.data.banking?.savings, state.data.session.currencyCode);
+      const savingsAvailable = bankAvailabilityNumber(state.data.banking?.savings, state.data.session.currencyCode);
       const sourceAvailable = from?.value === "savings" ? savingsAvailable : available;
       if (sourceAvailable !== null && Number(amount?.value) > sourceAvailable) amount?.setCustomValidity("The transfer exceeds the available balance in the source account.");
     }
@@ -143,7 +137,7 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
           ? "Inventory unavailable. Refresh before creating a draft."
           : "Choose an Inventory item with available units before creating a draft.";
         form.classList.add("has-validation-error");
-        showFormError(form, message);
+        showFormError(form, message, itemKey);
         itemKey?.focus();
         return;
       }
@@ -171,8 +165,8 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
 
     if (!form.checkValidity()) {
       form.classList.add("has-validation-error");
-      const invalidField = form.querySelector(":invalid");
-      showFormError(form, invalidField?.validationMessage || "Complete the highlighted fields before continuing.");
+      const invalidField = firstInvalidPlayerField(form);
+      showFormError(form, invalidField?.validationMessage || "Complete the highlighted fields before continuing.", invalidField);
       invalidField?.focus();
       showToast("Complete the highlighted fields before continuing.", "red");
       return;
@@ -184,6 +178,9 @@ export function createPlayerTerminalForms({ store, mount, showToast, executeEndp
     const params = {};
     if (endpointKey === "contractSubmit") params.contractId = form.dataset.contractId || payload.contractId;
     if (endpointKey === "businessPrice") params.productId = form.dataset.productId;
+    if (endpointKey === "businessCandidateHire") {
+      params.candidateId = form.dataset.candidateId || payload.candidateKey;
+    }
     if (endpointKey === "businessManufacturingStart") {
       params.businessId = form.dataset.businessId || payload.businessId || payload.businessKey;
     }

@@ -1,8 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { formatFxCurrency, formatFxDecimal } from "../src/features/banking/fx-decimal-display.js";
+import { mergeTerminalRead } from "../src/api/read-model.js";
+import { bankAvailabilityNumber } from "../src/api/banking-balance-values.js";
+import { renderDashboardPage } from "../src/pages/dashboard-page.js";
+import { renderMarketPage } from "../src/pages/market-page.js";
 import { renderBankingPage } from "../src/pages/banking-page.js";
-import { normalizeBankingFxQuote } from "../src/features/banking/banking-fx-read-model.js";
+import { normalizeBankingFxBalance, normalizeBankingFxQuote } from "../src/features/banking/banking-fx-read-model.js";
 import { precisionData } from "./fixtures/banking-fx-precision.mjs";
 const money = (value, scale = 2) => formatFxCurrency(value, "ECO", scale, "en-US");
 
@@ -70,4 +74,61 @@ test("required quote fee/spread fields reject missing data instead of inventing 
     }
     assert.equal(normalizeBankingFxQuote({ ...quote, [field]: "0" })[field], "0");
   }
+});
+
+test("a hold changes exact Banking availability and the two-decimal Market Buy display", () => {
+  const data = precisionData();
+  data.session.currencyCode = "ECO";
+  data.resourceStatus.banking = { state: "ready" };
+  const original = data.bankingFx.balances[0];
+  const postedAmount = "999999999999999.012345678901234568";
+  const heldAmount = "999999999999999.012345678901234567";
+  const availableAmount = "0.000000000000000001";
+  const active = { ...original, postedAmount, heldAmount, availableAmount };
+  const released = { ...original, postedAmount, heldAmount: 0, availableAmount: postedAmount };
+  const fullyHeld = { ...active, heldAmount: postedAmount, availableAmount: 0 };
+  for (const [balance, display, marketDisplay] of [
+    [active, "ECO 0.000000000000000001", "ECO 0.00"],
+    [fullyHeld, "ECO 0", "ECO 0.00"],
+    [released, "ECO 999,999,999,999,999.012345678901234568", "ECO 999,999,999,999,999.01"],
+  ]) {
+    const ledger = mergeTerminalRead(data, "banking", { currentBalances: [balance] });
+    ledger.bankingFx.balances = [normalizeBankingFxBalance(balance), ...data.bankingFx.balances.slice(1)];
+    const banking = renderBankingPage(ledger);
+    assert.ok(banking.includes(`<dt>Available</dt><dd>${display}</dd>`));
+    assert.ok(banking.includes(`ECO · ${display} available`));
+    assert.ok(banking.includes("ECO 999,999,999,999,999.012345678901234568"));
+    assert.ok(renderDashboardPage(ledger, {}, { usePreviewData: true }).includes(`<strong>${display}</strong>`));
+    const market = renderMarketPage(ledger, {});
+    const buyAccounts = market.match(/<select[^>]+name="sourceAccountKey1"[^>]*>(.*?)<\/select>/s)?.[1];
+    assert.ok(buyAccounts?.includes(`<option value="${balance.accountKey}" selected>${marketDisplay}</option>`)
+      || buyAccounts?.includes(`<option value="${balance.accountKey}">${marketDisplay}</option>`));
+    if (balance === active) {
+      assert.ok(banking.includes("<dt>Held</dt><dd>ECO 999,999,999,999,999.012345678901234567</dd>"));
+    }
+    if (balance === released) {
+      assert.equal(bankAvailabilityNumber(ledger.banking.checking, "ECO"), null);
+    }
+  }
+  assert.throws(() => normalizeBankingFxBalance({ ...active, availableAmount: 0 }), { code: "INVALID_RESPONSE" });
+  assert.throws(() => normalizeBankingFxBalance({ ...active, heldAmount: null }), { code: "INVALID_RESPONSE" });
+});
+
+test("Banking order history renders exact debit, fee and credit decimal strings", () => {
+  const data = precisionData();
+  const order = {
+    orderKey: "fxo_11111111111111111111111111111111",
+    product: "instant",
+    status: "settled",
+    sourceCurrencyCode: "ECO",
+    targetCurrencyCode: "ELD",
+    sourceAmount: "999999999999999.01",
+    feeAmount: "0.000000000000000001",
+    targetAmount: "0.000000000000000009",
+  };
+  data.bankingFx.completedOrders = [order];
+  const html = renderBankingPage(data);
+  assert.ok(html.includes("<dt>Debit</dt><dd>ECO 999,999,999,999,999.01</dd>"));
+  assert.ok(html.includes("<dt>Fee</dt><dd>ECO 0.000000000000000001</dd>"));
+  assert.ok(html.includes("<dt>Credit</dt><dd>ELD 0.000000000000000009</dd>"));
 });

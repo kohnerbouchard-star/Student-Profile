@@ -14,7 +14,7 @@ const files = {
   repository: "backend/src/domains/store/infrastructure/supabaseStoreListingInventoryRepository.ts",
   index: "backend/src/domains/store/index.ts",
   scope: "docs/roadmaps/business-phase8-store-listing-inventory-scope-v1.md",
-  workflow: ".github/workflows/business-store-listing-inventory-v2.yml",
+  workflow: "config/ci/suites/business-store-listing-inventory-v2.yml",
 };
 
 const source = Object.fromEntries(

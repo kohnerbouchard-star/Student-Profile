@@ -1,3 +1,5 @@
+import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
+import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
@@ -7,34 +9,26 @@ import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
-import { escapeHtml, formatCurrency, formatNumber } from "../../core/format.js";
-import { focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
+import { formatMoneyToTwoDecimals } from "../banking/fx-decimal-display.js";
+import { escapeHtml, formatNumber } from "../../core/format.js";
+import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
 const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
 const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/;
-
-function focusableElements(root) {
-  return [...root.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
-    .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true");
-}
+const TRADE_REFUSAL_MESSAGES = new Map([
+  ["stale_stock_price", "The price changed. Close this review and check the new price."],
+  ["stale_stock_tick", "The market updated. Close this review and check the current terms."],
+  ["stock_quote_expired", "This buy quote expired. Close it to get a new quote."],
+  ["stock_market_closed", "The market closed before your order was accepted."],
+  ["insufficient_cash", "There isn’t enough available in the selected accounts for this purchase."],
+  ["insufficient_shares", "You don’t have enough shares available for this sale."],
+  ["stock_destination_account_invalid", "This account can’t receive the sale proceeds. Choose another eligible checking account."],
+  ["stock_market_liquidity_insufficient", "The market can’t fill this order right now."],
+]);
 
 function safeMessage(error, fallback) {
-  if (error instanceof ApiConnectionPendingError) return "Stock trading is awaiting the authoritative backend connection.";
-  return String(error?.message || fallback || "The Stock trade could not be completed.");
-}
-
-function dispatchInvalidSession(error, config, runtime = globalThis) {
-  if (Number(error?.status) !== 401) return false;
-  const detail = Object.freeze({
-    reason: "invalid_player_session",
-    terminal: "player",
-    status: 401,
-    code: String(error?.code || "SESSION_INVALID"),
-    requestId: String(error?.requestId || ""),
-  });
-  try { config.onSessionInvalid?.(detail); } catch {}
-  runtime.dispatchEvent?.(new runtime.CustomEvent(String(config.sessionInvalidEvent || "econovaria:player-session-invalid"), { detail }));
-  return true;
+  if (error instanceof ApiConnectionPendingError) return "Trading is unavailable until you reconnect.";
+  return String(error?.message || fallback || "We couldn’t prepare this order.");
 }
 
 function orderModalElement(mount) {
@@ -63,34 +57,9 @@ function orderLabel(transaction) {
   return `${transaction.side === "sell" ? "Sell" : "Buy"} ${formatNumber(transaction.quantity)} ${transaction.asset?.symbol || transaction.ticker || "Stock"}`;
 }
 
-function authoritativeFundingLines(transaction) {
-  if (Array.isArray(transaction.settlement?.funding?.lines)) return transaction.settlement.funding.lines;
-  return Array.isArray(transaction.quote?.funding?.lines) ? transaction.quote.funding.lines : [];
-}
-
-function authoritativeFundingTotal(transaction) {
-  const total = authoritativeFundingLines(transaction)
-    .reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
-  return total > 0 ? roundStock(total) : Number(transaction.quote?.grossValue || transaction.settlement?.grossValue || 0);
-}
-
-function publicFundingLines(transaction) {
-  const lines = authoritativeFundingLines(transaction);
-  if (!lines.length) return "";
-  return `<div class="player-terminal-connector-status"><strong>AUTHORITATIVE FUNDING</strong>${lines.map((line) => {
-    const sourceAccountKey = String(line.source_account_key || "").toLowerCase();
-    const sourceCurrency = String(line.source_currency_code || "").toUpperCase();
-    const targetCurrency = String(line.target_currency_code || listingCurrency(transaction)).toUpperCase();
-    const sourceDebit = Number(line.source_debit);
-    const targetContribution = Number(line.target_contribution);
-    const rate = Number(line.customer_rate);
-    return `<p><strong>${escapeHtml(sourceCurrency || "Checking")}</strong>${sourceAccountKey ? ` · ${escapeHtml(sourceAccountKey)}` : ""} · ${escapeHtml(formatCurrency(sourceDebit, sourceCurrency || targetCurrency))} → ${escapeHtml(formatCurrency(targetContribution, targetCurrency))}${line.requires_fx ? ` · FX ${escapeHtml(Number.isFinite(rate) ? String(rate) : "applied")}` : " · no FX"}</p>`;
-  }).join("")}</div>`;
-}
-
 export function renderMarketOrderDialog(transaction) {
   return renderMarketOrderDialogView(transaction, {
-    listingCurrency, authoritativeFundingTotal, roundStock, orderLabel, isoLabel, publicFundingLines,
+    listingCurrency, roundStock, orderLabel, isoLabel,
   });
 }
 
@@ -99,15 +68,14 @@ function stateCheckingAccounts(terminal) {
   return (Array.isArray(balances) ? balances : []).filter((row) => row?.accountKind === "checking" && ACCOUNT_KEY.test(String(row.accountKey || "")));
 }
 
-function listingCurrencyForAsset(terminal, asset) {
-  const state = terminal.getState()?.data;
+function listingCurrencyForAsset(state, asset) {
   const country = state?.countries?.find((entry) => entry.id === asset?.countryId);
   return String(asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode || "ECO").toUpperCase();
 }
 
-function assetForForm(terminal, form) {
+function assetForForm(state, form) {
   const ticker = String(form.elements.namedItem("ticker")?.value || "").trim().toUpperCase();
-  return terminal.getState()?.data?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
+  return state?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
 }
 
 function rawFormPayload(form) {
@@ -137,7 +105,7 @@ async function readAuthoritativeTradeReview(api, config, asset, form) {
     String(reviewed?.ticker || reviewed?.symbol || reviewed?.assetId || "").trim().toUpperCase() !== ticker ||
     !Number.isFinite(expectedPrice) || expectedPrice <= 0 ||
     !Number.isSafeInteger(expectedTickIndex) || expectedTickIndex < 0
-  ) throw new Error("The authoritative Stock price review was incomplete.");
+  ) throw new Error("We couldn’t read the current share price. Refresh Market data before reviewing this order.");
   setReviewValue(form, "expectedPrice", expectedPrice);
   setReviewValue(form, "expectedTickIndex", expectedTickIndex);
   return {
@@ -158,31 +126,56 @@ function readBuyAllocations(form) {
   return allocations;
 }
 
-function updateBuySummary(terminal, form, config) {
-  const asset = assetForForm(terminal, form);
+function updateBuySummary(state, form, config) {
+  const asset = assetForForm(state, form);
   if (!asset) return;
-  const code = listingCurrencyForAsset(terminal, asset);
+  const code = listingCurrencyForAsset(state, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
   const estimate = roundStock(quantity * Number(asset.price || 0));
   const allocations = readBuyAllocations(form);
   const funded = roundStock(allocations.reduce((sum, row) => sum + (Number.isFinite(row.targetAmount) ? row.targetAmount : 0), 0));
   const remaining = roundStock(Math.max(estimate - funded, 0));
-  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatCurrency(estimate, code)));
-  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatCurrency(funded, code)));
-  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatCurrency(remaining, code)));
+  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
+  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(funded, code)));
+  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(remaining, code)));
   const submit = form.querySelector('button[type="submit"]');
-  const state = terminal.getState()?.data;
   const fundingValid = allocations.length >= 1 && allocations.length <= 3
     && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
-  if (submit) submit.disabled = !(reportedMarketStatus(state, config) === "OPEN" && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
+  if (submit && submit.getAttribute("aria-busy") !== "true") {
+    submit.disabled = !(isEndpointEnabled(state?.capabilities, "marketOrder") && reportedMarketStatus(state, config) === "OPEN"
+      && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
+  }
 }
 
-function updateSellSummary(terminal, form) {
-  const asset = assetForForm(terminal, form);
+function updateSellSummary(state, form) {
+  const asset = assetForForm(state, form);
   if (!asset) return;
-  const code = listingCurrencyForAsset(terminal, asset);
+  const code = listingCurrencyForAsset(state, asset);
   const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatCurrency(roundStock(quantity * Number(asset.price || 0)), code)));
+  const estimate = roundStock(quantity * Number(asset.price || 0));
+  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
+}
+
+function updateAccountBalances(form) {
+  for (const balance of form.querySelectorAll("[data-player-market-account-value]")) {
+    const select = balance.previousElementSibling;
+    const text = select?.value ? `Available: ${select.selectedOptions[0]?.text || ""}` : "";
+    if (balance.textContent !== text) balance.textContent = text;
+    balance.hidden = !text;
+  }
+}
+
+export function updateMarketOrderEstimates(page, state, config) {
+  for (const form of page.querySelectorAll("[data-player-market-order-form]")) {
+    updateAccountBalances(form);
+    const submit = form.querySelector('button[type="submit"]');
+    const asset = assetForForm(state, form);
+    if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
+    setReviewValue(form, "expectedPrice", asset.price);
+    setReviewValue(form, "expectedTickIndex", state.market.tickIndex || 0);
+    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
+    else updateSellSummary(state, form);
+  }
 }
 
 export function installMarketOrderFlow({ mount, terminal, config }) {
@@ -224,7 +217,9 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     if (transaction.stage === "receipt") receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }
-    focusFirstInteractive(modal);
+    const outcome = modal.querySelector("[data-player-market-order-outcome]");
+    if (outcome) outcome.focus({ preventScroll: true });
+    else focusFirstInteractive(modal);
   }
 
   async function refreshTradeResources() {
@@ -255,19 +250,41 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     return false;
   }
 
+  function showInvalidField(form, field) {
+    const fractionalShares = field.name === "quantity" && field.step === "1"
+      && Number.isFinite(field.valueAsNumber) && !Number.isInteger(field.valueAsNumber);
+    const message = fractionalShares ? "Enter a quantity in whole shares." : field.validationMessage;
+    showFormError(form, message || "Check this field before reviewing the order.", field);
+    const label = field.closest?.("label");
+    const error = form.querySelector("[data-player-form-error]");
+    if (label && error) label.after(error);
+  }
+
+  function validateControls(form) {
+    const field = firstInvalidPlayerField(form);
+    if (!field) {
+      clearFormError(form);
+      return true;
+    }
+    showInvalidField(form, field);
+    field.focus();
+    return false;
+  }
+
   async function createBuyQuote(form) {
     if (pending || destroyed) return;
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
-    const asset = assetForForm(terminal, form);
+    if (!validateControls(form)) return;
+    const asset = assetForForm(state.data, form);
     if (!asset) return;
     let payload;
     try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the funding split."), "red"); return; }
     const canonicalAccounts = new Map(stateCheckingAccounts(terminal).map((row) => [String(row.accountKey).toLowerCase(), row]));
     if (payload.allocations.some((row) => !canonicalAccounts.has(row.sourceAccountKey))) {
-      terminal.showToast?.("Every funding source must be a current canonical Checking account.", "red");
+      terminal.showToast?.("Choose an eligible checking account for each payment.", "red");
       return;
     }
     opener = form.querySelector('button[type="submit"]');
@@ -314,14 +331,15 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const state = terminal.getState();
     if (!isRouteEnabled(state.data?.capabilities, "market") || !isEndpointEnabled(state.data?.capabilities, "marketOrder")) return;
     if (!marketOpenForReview(state.data)) return;
-    const asset = assetForForm(terminal, form);
+    if (!validateControls(form)) return;
+    const asset = assetForForm(state.data, form);
     if (!asset) return;
     let payload;
     try { payload = normalizeWritePayload("marketOrder", rawFormPayload(form)); }
     catch (error) { terminal.showToast?.(safeMessage(error, "Check the sale details."), "red"); return; }
     const destinationAccount = stateCheckingAccounts(terminal).find((row) => String(row.accountKey).toLowerCase() === payload.destinationAccountKey);
-    if (!destinationAccount) { terminal.showToast?.("Choose a current canonical Checking destination.", "red"); return; }
-    const listingCurrencyCode = listingCurrencyForAsset(terminal, asset);
+    if (!destinationAccount) { terminal.showToast?.("Choose an eligible checking account to receive the proceeds.", "red"); return; }
+    const listingCurrencyCode = listingCurrencyForAsset(state.data, asset);
     if (String(destinationAccount.currencyCode || "").toUpperCase() !== listingCurrencyCode) {
       terminal.showToast?.(`Choose an active ${listingCurrencyCode} Checking account for proceeds.`, "red");
       return;
@@ -348,20 +366,28 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
 
   async function confirmOrder(button) {
     if (!transaction || pending || !["buy-quote", "sell-review"].includes(transaction.stage)) return;
+    if (transaction.confirmation && !transaction.retrySameOrder) return;
     if (transaction.stage === "buy-quote" && Date.parse(transaction.quote.expiresAt) <= Date.now()) {
-      transaction = { ...transaction, error: "The Stock quote expired. Close it and create a new quote." };
+      if (transaction.confirmation !== "unconfirmed") transaction = { ...transaction, error: "This buy quote expired. Close it to get a new quote." };
       renderTransaction();
       return;
     }
-    const restore = setButtonProcessing(button, transaction.stage === "buy-quote" ? "Settling purchase" : "Settling sale");
+    if (button === document.activeElement) {
+      button.closest("[data-player-market-order-dialog]")?.querySelector(".player-terminal-modal-body")
+        ?.focus({ preventScroll: true });
+    }
+    const restore = setButtonProcessing(button, "Confirming trade");
     pending = true;
     const active = receipts.begin();
+    let payload;
     try {
       api.setSession(config);
-      const payload = transaction.stage === "buy-quote"
+      payload = transaction.stage === "buy-quote"
         ? normalizeWritePayload("marketOrder", { action: "settle_buy_quote", quoteKey: transaction.quote.quoteKey })
         : transaction.payload;
-      const operation = await api.execute("marketOrder", payload);
+      const operation = await api.execute("marketOrder", payload, {}, {
+        marketPriceReview: transaction.confirmation ? undefined : active,
+      });
       if (!active()) return;
       const settlement = operation.result?.settlement;
       if (!settlement) throw new Error("The Stock settlement response was invalid.");
@@ -369,15 +395,19 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
       orderModalElement(mount)?.remove();
       restoreApplication();
       try { await refreshTradeResources(); }
-      catch { completed.refreshWarning = "The trade completed, but balances, holdings, and market data could not be refreshed. Refresh before another trade."; }
+      catch { completed.refreshWarning = "Your trade went through. Refresh Market data to update your balances and holdings before trading again."; }
       if (!active()) return;
       transaction = completed;
       renderTransaction();
     } catch (error) {
       if (!active()) return;
       if (dispatchInvalidSession(error, config)) return;
-      const staleReview = ["stale_stock_tick", "stale_stock_price"].includes(String(error?.code || ""));
-      transaction = { ...transaction, error: staleReview ? `${safeMessage(error)} Close this review and submit again.` : safeMessage(error, "The Stock settlement could not be completed.") };
+      const refusal = transaction.confirmation === "unconfirmed" || Number(error?.status) !== 409
+        ? undefined : TRADE_REFUSAL_MESSAGES.get(String(error?.code || "").toLowerCase());
+      const requestReference = refusal && /^ptr_[a-z0-9_-]{1,96}$/iu.test(error?.requestId || "") ? error.requestId : "";
+      const retrySameOrder = !refusal && payload && api.retainedWriteState("marketOrder", payload) === "retryable";
+      transaction = { ...transaction, confirmation: refusal ? "rejected" : "unconfirmed", retrySameOrder, requestReference,
+        error: refusal || "We couldn’t confirm this trade. Check your holdings and checking activity before placing another order." };
       renderTransaction();
     } finally { restore(); pending = false; }
   }
@@ -391,43 +421,78 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     else if (form.dataset.playerMarketOrderForm === "sell-review") void prepareSell(form);
   }
 
+  function handleInvalid(event) {
+    const form = event.target.closest?.("[data-player-market-order-form]");
+    if (form && firstInvalidPlayerField(form) === event.target) showInvalidField(form, event.target);
+  }
+
   function handleInput(event) {
     const form = event.target.closest?.("[data-player-market-order-form]");
     if (!form) return;
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(terminal, form, config);
-    else updateSellSummary(terminal, form);
+    clearFormError(form);
+    updateAccountBalances(form);
+    const state = terminal.getState()?.data;
+    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
+    else updateSellSummary(state, form);
   }
 
   function handleClick(event) {
     const backdrop = event.target.closest?.(".player-terminal-modal-backdrop");
     const dialog = backdrop?.querySelector?.("[data-player-market-order-dialog]");
     if (!dialog) return;
-    event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.target === backdrop || event.target.closest("[data-player-market-order-close]")) { closeModal(); return; }
+    const close = event.target === backdrop || event.target.closest("[data-player-market-order-close]");
     const route = event.target.closest("[data-route]")?.dataset.route;
-    if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); return; }
     const confirm = event.target.closest("[data-player-market-order-confirm]");
-    if (confirm) void confirmOrder(confirm);
+    if (!close && !route && !confirm) return;
+    event.preventDefault();
+    if (close) closeModal();
+    else if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); }
+    else void confirmOrder(confirm);
   }
 
   function handleKeyDown(event) {
     const modal = orderModalElement(mount);
     if (!modal) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopImmediatePropagation(); closeModal(); return; }
-    if (event.key !== "Tab") return;
+    if (event.key !== "Tab") {
+      const details = mount.ownerDocument.activeElement;
+      if (event.target !== details || !details?.matches("[data-player-market-order-details]")
+        || !modal.contains(details) || event.altKey || event.ctrlKey || event.metaKey) return;
+
+      // Keep scrolling in the focused details even when they are already at an edge.
+      const { scrollTop, scrollHeight, clientHeight } = details;
+      const line = 40;
+      const page = Math.max(line, clientHeight - line);
+      const positions = {
+        Home: 0,
+        End: scrollHeight,
+        ArrowUp: scrollTop - line,
+        ArrowDown: scrollTop + line,
+        PageUp: scrollTop - page,
+        PageDown: scrollTop + page,
+        " ": scrollTop + (event.shiftKey ? -page : page),
+      };
+      if (!Object.hasOwn(positions, event.key)) return;
+      event.preventDefault();
+      details.scrollTop = positions[event.key];
+      return;
+    }
     const focusables = focusableElements(modal);
     if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables.at(-1);
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    const current = focusables.indexOf(document.activeElement);
+    const next = event.shiftKey
+      ? (current <= 0 ? focusables.length - 1 : current - 1)
+      : (current + 1) % focusables.length;
+    event.preventDefault();
+    focusables[next].focus();
   }
 
   mount.addEventListener("submit", handleSubmit, true);
+  mount.addEventListener("invalid", handleInvalid, true);
   mount.addEventListener("input", handleInput, true);
   mount.addEventListener("change", handleInput, true);
   mount.addEventListener("click", handleClick, true);
   mount.addEventListener("keydown", handleKeyDown, true);
-  return { destroy() { destroyed = true; receipts.destroy(); closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
+  return { destroy() { destroyed = true; receipts.destroy(); closeModal({ restoreFocus: false }); mount.removeEventListener("submit", handleSubmit, true); mount.removeEventListener("invalid", handleInvalid, true); mount.removeEventListener("input", handleInput, true); mount.removeEventListener("change", handleInput, true); mount.removeEventListener("click", handleClick, true); mount.removeEventListener("keydown", handleKeyDown, true); } };
 }

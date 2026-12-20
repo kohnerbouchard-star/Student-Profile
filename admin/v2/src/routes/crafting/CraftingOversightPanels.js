@@ -20,10 +20,10 @@ export function summary(model) {
     attrs: { "aria-label": "Crafting summary" },
     children: [
       metric("Observed recipes", model.summary.observedRecipeCount, "From current Crafting job records", "cyan"),
-      metric("Active jobs", model.summary.activeJobCount, "Authoritative in-progress records", "purple"),
+      metric("Active jobs", model.summary.activeJobCount, "Jobs recorded as in progress", "purple"),
       metric("Claimed jobs", model.summary.claimedJobCount, "Crafting output already claimed", "green"),
       metric("Supply constraints", model.summary.constrainedSupplyCount, "Constrained, scarce, or unavailable", "orange"),
-      metric("Integrity flags", model.summary.invariantViolations, "Inventory/Crafting invariant count", model.summary.invariantViolations ? "red" : "green"),
+      metric("Integrity flags", model.summary.invariantViolations, "Inventory checks that need attention", model.summary.invariantViolations ? "red" : "green"),
     ],
   });
 }
@@ -38,23 +38,10 @@ export function boundaryPanel() {
         children: [
           createElement("h2", {
             attrs: { id: "admin-crafting-boundary-title" },
-            text: "Inventory remains authoritative",
+            text: "Player inventory",
           }),
           createElement("p", {
-            text: "This route reads the existing Crafting oversight projection and issues only existing job-recovery and physical-supply commands. It does not create recipes, grant items, rewrite holdings, or create a parallel Business inventory.",
-          }),
-          createElement("ul", {
-            children: [
-              createElement("li", {
-                text: "Store purchase → Inventory ownership remains the source of acquired-item ownership.",
-              }),
-              createElement("li", {
-                text: "Crafting input reservation/consumption and output grants remain server-owned Inventory operations.",
-              }),
-              createElement("li", {
-                text: "The current Admin oversight contract does not expose standalone recipe input/output lines or per-player holding identifiers, so this UI does not fabricate them.",
-              }),
-            ],
+            text: "Crafting reserves materials from player inventory and records output there when claimed. Use the job’s recovery actions to address reservation issues.",
           }),
         ],
       }),
@@ -84,6 +71,7 @@ export function packPanel(model) {
 
 export function recipesPanel(model) {
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Observed recipes in Crafting records",
     rowKey: (recipe) => recipe.rowKey,
     columns: [
@@ -106,7 +94,7 @@ export function recipesPanel(model) {
     ],
     emptyState: AdminEmptyState({
       title: "No recipes observed yet",
-      message: "The current Admin contract exposes recipe identity through Crafting job records. No Crafting jobs means there are no recipe observations to show here.",
+      message: "Recipes appear here after they’re used in a crafting job.",
       compact: true,
     }),
   });
@@ -130,7 +118,7 @@ export function recipesPanel(model) {
       }),
       createElement("p", {
         className: "admin-crafting-route__contract-note",
-        text: "These rows are derived from authoritative Crafting records. They are not a writable recipe catalog. Required inputs and output item lines are not exposed by the current Admin oversight DTO.",
+        text: "These recipes come from recorded jobs. Ingredient lists and output details are unavailable here.",
       }),
       table.element,
     ],
@@ -155,6 +143,7 @@ function supplyAvailability(item) {
 
 export function supplyPanel(model, onAdjust) {
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Crafting physical-economy supply state",
     rowKey: (item) => item.rowKey,
     columns: [
@@ -229,7 +218,7 @@ export function supplyPanel(model, onAdjust) {
       }),
       createElement("p", {
         className: "admin-crafting-route__contract-note",
-        text: "Availability here is game/country supply state. It is not a substitute for a player's Inventory holdings or ingredient-reservation checks.",
+        text: "These quantities apply to shared supply in the listed scope. Players’ own stock is tracked in Inventory.",
       }),
       table.element,
     ],
@@ -238,6 +227,7 @@ export function supplyPanel(model, onAdjust) {
 
 export function effectsPanel(model) {
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Enabled Crafting effect definitions",
     rowKey: (effect) => effect.rowKey,
     columns: [
@@ -304,7 +294,7 @@ export function integrityPanel(model) {
     ["Negative owned quantity", model.invariants.negativeOwned],
     ["Negative reserved quantity", model.invariants.negativeReserved],
     ["Reserved above owned", model.invariants.reservedAboveOwned],
-    ["Reservation projection mismatch", model.invariants.reservationProjectionMismatch],
+    ["Reserved materials don’t match this job", model.invariants.reservationProjectionMismatch],
     ["Duplicate output grants", model.invariants.duplicateOutputGrants],
   ];
   return createElement("section", {
@@ -316,7 +306,7 @@ export function integrityPanel(model) {
         children: createElement("div", {
           children: [
             createElement("span", { text: "Inventory safeguards" }),
-            createElement("h2", { attrs: { id: "admin-crafting-integrity-title" }, text: "Integrity invariants" }),
+            createElement("h2", { attrs: { id: "admin-crafting-integrity-title" }, text: "Inventory checks" }),
           ],
         }),
       }),
@@ -332,7 +322,7 @@ export function integrityPanel(model) {
       }),
       createElement("p", {
         className: "admin-crafting-route__contract-note",
-        text: "These are read-only integrity counters from the authoritative Crafting/Inventory projection. This Admin V2 route does not repair holdings directly.",
+        text: "Counts show recorded issues across the class.",
       }),
     ],
   });

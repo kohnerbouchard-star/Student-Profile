@@ -17,6 +17,7 @@ class Element {
   classList = { add: (...values) => values.forEach((v) => this.classes.add(v)), remove: (...values) => values.forEach((v) => this.classes.delete(v)) };
   setAttribute(key, value) { this.attributes.set(key, value); }
   getAttribute(key) { return this.attributes.get(key) ?? null; }
+  hasAttribute(key) { return this.attributes.has(key); }
   removeAttribute(key) { this.attributes.delete(key); }
   querySelector(key) { return this.selectors.get(key) ?? null; }
   querySelectorAll(key) { return this.selectors.get(key) ?? []; }
@@ -44,7 +45,7 @@ function formFor(endpoint, values = {}, dataset = {}) {
   form.elements.forEach((field) => { field.matchesSet.add("input, select, textarea"); field.selectors.set("closest:[data-player-form]", form); });
   const button = new Element(); button.childNodes = [{ textContent: "Submit" }]; form.selectors.set('button[type="submit"]', button);
   form.checkValidity = () => !form.elements.some((field) => field.validationMessage);
-  form.querySelector = (selector) => selector === ":invalid" ? form.elements.find((field) => field.validationMessage) : selector === "[data-player-form-error]" ? form.childNodes.find((child) => child.dataset?.playerFormError) : form.selectors.get(selector) ?? null;
+  form.querySelector = (selector) => selector === "input:invalid, select:invalid, textarea:invalid" ? form.elements.find((field) => field.validationMessage) : selector === "[data-player-form-error]" ? form.childNodes.find((child) => child.dataset?.playerFormError) : form.selectors.get(selector) ?? null;
   return form;
 }
 function targetFor(dataset, selectors = []) {

@@ -34,6 +34,10 @@ function dateTime(value) {
     : "Not available";
 }
 
+function readiness(value) {
+  return ({ ready: "Ready", attention: "Needs attention", closed: "Closed" })[value] || "Readiness unavailable";
+}
+
 function metric(label, value, detail) {
   return createElement("article", {
     className: "admin-business-route__metric",
@@ -50,9 +54,9 @@ function summary(model) {
     className: "admin-business-route__summary",
     attrs: { "aria-label": "Business summary" },
     children: [
-      metric("Businesses", number(model.summary.totalCount), "Current game"),
-      metric("Active", number(model.summary.activeCount), "Recorded Business status"),
-      metric("Needs attention", number(model.summary.attentionCount), "Distressed or restructuring"),
+      metric("Businesses", number(model.summary.totalCount), "Selected class"),
+      metric("Active", number(model.summary.activeCount), "Marked active"),
+      metric("Needs attention", number(model.summary.attentionCount), "Flagged for review"),
       metric("Avg. reputation", number(model.summary.averageReputation), "0–100 when available"),
     ],
   });
@@ -87,7 +91,6 @@ function detailContent(business) {
         children: [
           createElement("div", { children: [
             createElement("span", { text: business.businessKey }),
-            createElement("h3", { text: business.legalName }),
             createElement("p", { text: `${titleCase(business.entityType)} · ${business.industryCode || "Industry unavailable"}` }),
           ] }),
           createElement("span", {
@@ -97,11 +100,13 @@ function detailContent(business) {
           }),
         ],
       }),
+      BusinessSupervisionView(business.supervision),
+      createElement("h3", { text: "Business profile" }),
       createElement("dl", {
         className: "admin-business-detail__grid",
         children: [
           detailLine("Country", business.countryCode || "Not available"),
-          detailLine("Operational readiness", titleCase(business.operationalReadiness)),
+          detailLine("Operational readiness", readiness(business.operationalReadiness)),
           detailLine("Attention flags", business.attentionFlags.length ? business.attentionFlags.map((value) => titleCase(value)).join(", ") : "None"),
           detailLine("Capitalization", amount(business.capitalization, business.currencyCode)),
           detailLine("Reputation", number(business.reputationScore)),
@@ -111,16 +116,6 @@ function detailContent(business) {
           detailLine("Closed", business.closedAt ? dateTime(business.closedAt) : "Not closed"),
         ],
       }),
-      createElement("aside", {
-        className: "admin-business-detail__contract-note",
-        children: [
-          AdminIcon({ name: "info", size: 18 }),
-          createElement("p", {
-            text: "Identity and attention indicators are not cached profit or valuation. Financial evidence is separated by currency and source; ownership is shown without private Player identifiers.",
-          }),
-        ],
-      }),
-      BusinessSupervisionView(business.supervision),
     ],
   });
 }
@@ -128,14 +123,14 @@ function detailContent(business) {
 function loadingDetail(business) {
   return createElement("div", {
     attrs: { role: "status", "aria-label": `Loading ${business.legalName}` },
-    children: [AdminSkeleton({ label: "Loading authoritative Business detail", count: 6, shape: "row" })],
+    children: [AdminSkeleton({ label: "Loading business details", count: 6, shape: "row" })],
   });
 }
 
 function detailError(error, retry) {
   return AdminErrorState({
     title: "Business detail could not be loaded",
-    message: error?.userMessage || "The authoritative Business detail is temporarily unavailable.",
+    message: error?.userMessage || "Business details are temporarily unavailable.",
     requestId: error?.requestId,
     retryAfterSeconds: error?.retryAfterSeconds,
     retry: error?.retryable ? { label: "Retry detail", onClick: retry } : null,
@@ -161,6 +156,7 @@ function catalog({ model, filters, onFiltersChange, onDetail }) {
   const controls = createElement("section", { className: "admin-business-route__controls", attrs: { "aria-label": "Business filters" }, children: [search.element, status.element, country.element] });
 
   const table = AdminDataTable({
+    wrapRecords: true,
     caption: "Player businesses",
     rowKey: (business) => business.rowKey,
     columns: [
@@ -175,7 +171,7 @@ function catalog({ model, filters, onFiltersChange, onDetail }) {
       },
       { key: "industryCode", label: "Industry", render: (value) => value || "—" },
       { key: "countryCode", label: "Country", render: (value) => value || "—" },
-      { key: "operationalReadiness", label: "Readiness", render: (value) => titleCase(value) },
+      { key: "operationalReadiness", label: "Readiness", render: readiness },
       {
         key: "status",
         label: "Status",
@@ -220,7 +216,7 @@ function catalog({ model, filters, onFiltersChange, onDetail }) {
   const root = createElement("div", { className: "admin-business-route__resolved", children: [summary(model), controls] });
   if (model.truncated) root.append(createElement("p", { attrs: { role: "status" }, text: "Showing the first 2,000 businesses. Summary counts and filters cover only these rows; additional businesses exist." }));
   root.append(model.isEmpty
-    ? AdminEmptyState({ title: "No businesses yet", message: "No player business entities exist in the current game." })
+    ? AdminEmptyState({ title: "No businesses yet", message: "There are no player businesses in this class." })
     : createElement("section", { className: "admin-business-route__catalog", attrs: { "aria-label": "Business directory" }, children: table.element }));
   return root;
 }
@@ -264,8 +260,9 @@ export function BusinessRoute({
     selectedBusiness = business;
     detailDrawer = AdminDrawer({
       title: business.legalName,
-      description: "Read-only, game-scoped authoritative Business detail.",
+      description: "Business details for this class. View only.",
       size: "large",
+      className: "admin-business-drawer",
       protectUnsavedChanges: false,
       content: loadingDetail(business),
       onClose() {
@@ -304,10 +301,10 @@ export function BusinessRoute({
   } else if (state.data) {
     const content = catalog({ model: state.data, filters, onFiltersChange, onDetail: openDetail });
     if (state.status === ADMIN_DATA_STATES.STALE) {
-      route.append(AdminStaleState({ message: state.error?.userMessage || "Showing the last successful Business data while the service recovers.", retry: { label: "Retry", onClick: onRefresh }, content }));
+      route.append(AdminStaleState({ message: state.error?.userMessage || "Showing the last loaded business list.", retry: { label: "Retry", onClick: onRefresh }, content }));
     } else {
       if (state.status === ADMIN_DATA_STATES.REFRESHING) {
-        route.append(createElement("div", { className: "admin-business-route__refresh-state", attrs: { role: "status" }, children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Business data…"] }));
+        route.append(createElement("div", { className: "admin-business-route__refresh-state", attrs: { role: "status" }, children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing businesses…"] }));
       }
       route.append(content);
     }
@@ -316,11 +313,12 @@ export function BusinessRoute({
   const page = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Business Oversight",
-    description: "Review authoritative Business identity and operational readiness. This supervision surface is read-only.",
+    description: "See which businesses are open and where they need attention. You can’t make changes here.",
     actions: [refreshButton],
     content: route,
   });
 
+  page.element.classList.add("admin-business-page");
   return {
     ...page,
     destroy() {

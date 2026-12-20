@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import traceback
 
 FROZEN = "c4caaef8150196cf58f1c044bfff34b9c06e4b64"
 TOKEN = secrets.token_hex(3)
@@ -170,7 +171,35 @@ def restart_manufacturing(container):
       join public.game_items i on i.id=h.game_item_id
       where h.game_session_id='20000000-0000-0000-0000-000000000002'
         and a.account_kind='finished_goods' and i.canonical_key='loop_manufacturing_output';"""
+    # The frozen race starts 1+2+3 units, returns its cancelled allocation,
+    # then recovers a two-unit lease. That spends 24 of 30 materials. Two
+    # remain reserved, so four free units cannot fund a second two-unit job.
+    # Check the untouched race and lease proofs before seeding this extra job.
+    assert assert_owner() == container
+    warehouse = f"""from public.inventory_holdings h
+      join public.inventory_accounts a on a.id=h.inventory_account_id and a.game_session_id=h.game_session_id
+      join public.economic_parties p on p.id=a.party_id and p.game_session_id=h.game_session_id
+      join public.game_items i on i.id=h.game_item_id and i.game_session_id=h.game_session_id
+      where h.game_session_id='{game}' and a.account_kind='warehouse'
+        and p.party_kind='business' and p.business_id='50000000-0000-0000-0000-000000000002'
+        and i.canonical_key='loop_manufacturing_material'"""
+    materials = f"select h.quantity_owned,h.quantity_reserved {warehouse};"
+    completions = f"""select count(*), sum(completed_output_quantity)
+      from public.business_manufacturing_completion_receipts where game_session_id='{game}';"""
     before_quantity = int(sql(inventory))
+    assert before_quantity == 24 and sql(completions) == "4|24", "Prior manufacturing receipts differ"
+    assert sql(materials) == "6|2", "Prior warehouse consumption or reservations differ"
+    # One canonical grant, scoped to the disposable game. A replay is a
+    # fixture error, even if it would leave enough material for the restart.
+    funded = json.loads(sql(f"""select economy_private.post_inventory_transaction_v2(
+      h.game_session_id,'grant','validation','task9_restart_input',null,'task9-restart-input',
+      '{{}}'::jsonb,jsonb_build_array(jsonb_build_object(
+        'inventoryAccountId',h.inventory_account_id,'gameItemId',h.game_item_id,
+        'quantityDelta',6,'reservationDelta',0,'unitCost',h.average_unit_cost,
+        'currencyCode',h.cost_currency_code,'eventType','ADJUSTED')))
+      {warehouse};"""))
+    assert funded["status"] == "committed" and funded["replayed"] is False
+    assert sql(materials) == "12|2", "Restart funding changed the wrong quantity"
     job = sql(f"""select public.start_player_business_manufacturing_job_v2(
       '{game}','30000000-0000-0000-0000-000000000021','biz_22222222222222222222222222222222',
       (select public_key from public.business_products where {ids} and name='Loop Manufactured Output'),
@@ -210,7 +239,9 @@ def restart_manufacturing(container):
       from public.business_manufacturing_jobs j where j.game_session_id='{game}' and j.public_key='{job}';"""))
     assert proof == {"completed": True, "outputUnits": 6, "receipts": 1}
     assert int(sql(inventory)) - before_quantity == 6
+    assert sql(materials) == "6|2" and sql(completions) == "5|30", "Restart consumption or receipts differ"
     return dict(before=before, persisted=persisted, after=after, ticks=rounds, proof=proof,
+                priorCompletions=4, priorOutputUnits=before_quantity, restartInputsGranted=6,
                 restartToReadyMs=round((ready - started) * 1000),
                 readyToDrainMs=round((time.monotonic() - ready) * 1000))
 
@@ -271,16 +302,20 @@ def adapt(sandbox, api, db, shadow):
 
 
 try:
+    if not __debug__:
+        raise RuntimeError("Qualification requires Python assertions")
     assert command(["git", "-C", str(repo), "rev-parse", f"{FROZEN}^{{commit}}"]) == FROZEN
     assert command(["node", "--version"]) == "v22.23.1"
     driver_head = command(["git", "-C", str(repo), "rev-parse", "HEAD"])
     if args.driver_head:
         assert re.fullmatch(r"[0-9a-f]{40}", args.driver_head) and args.driver_head == driver_head
+        assert Path(__file__).resolve() == repo / "scripts/task9-native-mixed-load.py"
+        command(["git", "-C", str(repo), "diff", "--exit-code", "HEAD", "--", "scripts/task9-native-mixed-load.py"])
     receipt["driverHead"] = driver_head
     assert command([supabase, "--version"]).splitlines()[-1] == "2.109.1"
     paths = command(["git", "-C", str(repo), "ls-tree", "-r", "--name-only", FROZEN, "backend/supabase/migrations"]).splitlines()
     migration_versions = [m.group(1) for path in paths if (m := re.fullmatch(r"(\d{14})_.+\.sql", Path(path).name))]
-    assert migration_versions and len(set(migration_versions)) == len(migration_versions)
+    assert len(set(migration_versions)) == len(migration_versions) == 476
     receipt["frozenMigrationFiles"] = len(migration_versions)
     if args.check:
         with tempfile.TemporaryDirectory(prefix="econovaria-task9-preflight-") as scratch:
@@ -439,6 +474,10 @@ except (AssertionError, OSError, RuntimeError, ValueError, KeyError, TypeError,
         subprocess.SubprocessError, TimeoutError) as error:
     receipt["status"] = "failed"
     receipt["failedStage"] = stage
+    receipt["driverLines"] = [frame.lineno for frame in traceback.extract_tb(error.__traceback__)
+                              if frame.filename == __file__]
+    if isinstance(error, subprocess.CalledProcessError):
+        receipt["exitCode"] = error.returncode
     # Do not echo a subprocess command, env, fixture credentials, or raw data.
     receipt["failure"] = error.args[0] if isinstance(error, (AssertionError, RuntimeError)) and error.args else type(error).__name__
 finally:

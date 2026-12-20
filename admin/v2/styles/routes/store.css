@@ -70,7 +70,7 @@
 
 .admin-store-route__controls {
   display: grid;
-  grid-template-columns: minmax(15rem, 2fr) repeat(2, minmax(10rem, 1fr));
+  grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
   align-items: end;
   gap: var(--admin-space-4);
   padding: var(--admin-space-4);
@@ -107,7 +107,7 @@
 }
 
 .admin-store-route__item-copy {
-  inline-size: min(24rem, 34vw);
+  inline-size: 100%;
 }
 
 .admin-store-route__item-copy strong,
@@ -143,7 +143,7 @@
   background: var(--admin-color-surface-2);
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-  white-space: nowrap;
+  white-space: normal;
 }
 
 .admin-store-route__status[data-status="active"] {
@@ -160,7 +160,7 @@
 
 .admin-store-route__row-actions {
   display: flex;
-  min-inline-size: max-content;
+  min-inline-size: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--admin-space-2);
@@ -220,9 +220,45 @@
   }
 }
 
-/* The management table becomes semantic stacked cards instead of being
-   compressed into the narrow viewport. */
-@media (max-width: 900px) {
+.admin-store-route__catalog {
+  container: store-catalog / inline-size;
+}
+
+.admin-store-route__catalog .admin-data-table__scroll {
+  overflow: visible;
+  scrollbar-gutter: auto;
+}
+
+.admin-store-route__catalog .admin-data-table__table {
+  table-layout: fixed;
+  min-inline-size: 0;
+}
+
+.admin-store-route__catalog :is(.admin-data-table__heading, .admin-data-table__cell, .admin-data-table__sort) {
+  min-inline-size: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.admin-store-route__catalog .admin-data-table__heading:nth-child(2) { inline-size: 23%; }
+.admin-store-route__catalog .admin-data-table__heading:last-child { inline-size: 17%; }
+.admin-store-route__catalog .admin-data-table__record-label { display: none; }
+
+.admin-store-route__catalog .admin-store-route__media {
+  inline-size: min(100%, 4.5rem);
+  min-inline-size: 0;
+}
+
+.admin-store-route__row-actions .admin-button {
+  max-inline-size: 100%;
+  white-space: normal;
+}
+
+.admin-store-lifecycle-dialog .admin-confirm-dialog__message {
+  overflow-wrap: anywhere;
+}
+
+@container store-catalog (max-width: 64rem) {
   .admin-store-route__catalog .admin-data-table__scroll {
     overflow: visible;
     border: 0;
@@ -236,19 +272,28 @@
     min-inline-size: 0;
   }
 
-  .admin-store-route__catalog .admin-data-table__table thead {
+  .admin-store-route__catalog thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .admin-store-route__catalog thead .admin-data-table__heading:nth-child(n) {
+    inline-size: auto;
+    padding: var(--admin-space-2);
+  }
+
+  .admin-store-route__catalog thead th:not(:has(button)) {
     position: absolute;
-    overflow: hidden;
     inline-size: 1px;
     block-size: 1px;
-    clip: rect(0 0 0 0);
+    overflow: hidden;
     clip-path: inset(50%);
-    white-space: nowrap;
+    padding: 0;
   }
 
   .admin-store-route__catalog .admin-data-table__row {
     display: grid;
-    grid-template-columns: 5rem minmax(0, 1fr);
+    grid-template-columns: minmax(0, min(5rem, 25%)) minmax(0, 1fr);
     gap: 0 var(--admin-space-4);
     margin-block-end: var(--admin-space-4);
     padding: var(--admin-space-4);
@@ -280,24 +325,16 @@
   .admin-store-route__catalog .admin-data-table__cell:not([data-column="artwork"]):not([data-column="name"]):not([data-column="actions"]) {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: minmax(7.5rem, 0.55fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
     align-items: center;
     gap: var(--admin-space-3);
   }
 
-  .admin-store-route__catalog .admin-data-table__cell:not([data-column="artwork"]):not([data-column="name"]):not([data-column="actions"])::before {
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
+  .admin-store-route__catalog .admin-data-table__cell:not([data-column="name"]):not([data-column="artwork"]) .admin-data-table__record-label {
+    display: block;
+    color: var(--admin-color-text-muted);
     font-size: var(--admin-text-xs);
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
   }
-
-  .admin-store-route__catalog .admin-data-table__cell[data-column="category"]::before { content: "Category"; }
-  .admin-store-route__catalog .admin-data-table__cell[data-column="price"]::before { content: "Price"; }
-  .admin-store-route__catalog .admin-data-table__cell[data-column="stockQuantity"]::before { content: "Stock"; }
-  .admin-store-route__catalog .admin-data-table__cell[data-column="status"]::before { content: "State"; }
-  .admin-store-route__catalog .admin-data-table__cell[data-column="purchaseStats"]::before { content: "Usage"; }
 
   .admin-store-route__catalog .admin-data-table__cell[data-column="actions"] {
     grid-column: 1 / -1;
@@ -334,21 +371,21 @@
 
 @media (max-width: 420px) {
   .admin-store-route__catalog .admin-data-table__row {
-    grid-template-columns: 4rem minmax(0, 1fr);
     gap: 0 var(--admin-space-3);
     padding: var(--admin-space-3);
   }
+}
 
-  .admin-store-route__media {
-    inline-size: 4rem;
-    min-inline-size: 4rem;
+.admin-store-form {
+  container: store-form / inline-size;
+}
+
+@container store-form (max-width: 29rem) {
+  .admin-store-form__grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .admin-store-route__catalog .admin-data-table__cell:not([data-column="artwork"]):not([data-column="name"]):not([data-column="actions"]) {
-    grid-template-columns: minmax(6rem, 0.6fr) minmax(0, 1fr);
-  }
-
-  .admin-store-route__status {
-    white-space: normal;
+  .admin-store-form__wide {
+    grid-column: auto;
   }
 }

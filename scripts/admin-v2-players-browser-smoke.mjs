@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import {
   ADMIN_V2_FIXTURE_CSRF,
   ADMIN_V2_FIXTURE_GAME_ID,
+  ADMIN_V2_FIXTURE_LONG_GAME_NAME,
   ADMIN_V2_FIXTURE_PERMISSIONS,
   createAdminV2FixtureSession,
   startAdminV2FixtureServer,
@@ -15,7 +16,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const STATIC_ROOT = path.resolve(ROOT, process.env.ADMIN_V2_STATIC_ROOT || ".");
 const EVIDENCE = path.resolve(process.env.ADMIN_V2_EVIDENCE_DIR || path.join(ROOT, "docs/operations/evidence/admin-ui-v2-players"));
 const RESULT = path.join(EVIDENCE, "admin-v2-players-browser-results.json");
-const RUNTIME_CONFIG = path.join(STATIC_ROOT, "runtime-config.env.js");
 const GAME = ADMIN_V2_FIXTURE_GAME_ID;
 const PLAYERS = `/games/${GAME}/players`;
 const DEVICE = "a0000000-0000-4000-8000-00000000000a";
@@ -24,15 +24,6 @@ const RAW = "SELECT * FROM private.players; SUPABASE_SERVICE_ROLE_KEY; service_r
 const checks = [];
 const screenshots = [];
 mkdirSync(EVIDENCE, { recursive: true });
-const priorRuntimeConfig = existsSync(RUNTIME_CONFIG) ? readFileSync(RUNTIME_CONFIG, "utf8") : null;
-writeFileSync(RUNTIME_CONFIG, `window.__ECONOVARIA_RUNTIME_CONFIG__ = Object.freeze({
-  environment: "development",
-  projectRef: "runtimefixture123456",
-  supabaseUrl: "https://runtimefixture123456.supabase.co",
-  supabasePublishableKey: "sb_${"publishable"}_runtime_fixture_1234567890"
-});
-`);
-
 function player(index) {
   const n = index + 1;
   const id = `40000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -82,6 +73,7 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
   const roster = rosterFor(scenario);
   const calls = [];
   let reads = 0;
+  const denial = Promise.withResolvers();
   await context.addCookies([{ name: "admin-v2-scenario", value: "ready", url: fixture.origin, sameSite: "Lax" }]);
   await context.addInitScript(({ session, device }) => {
     sessionStorage.setItem("econovaria.admin.auth.v1", JSON.stringify(session));
@@ -103,10 +95,28 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
       reads += 1;
       if (scenario === "loading" && reads === 1) await new Promise((r) => setTimeout(r, 700));
       if (scenario === "failed" || (scenario === "stale" && reads > 1)) return json(route, 503, failed(), { "x-request-id": "players-failed" });
+      if (scenario === "mounted-denial" && reads === 2) {
+        await denial.promise;
+        return json(route, 403, failed("staff_permission_denied"));
+      }
       return json(route, 200, envelope({ players: roster, roster, totalPlayers: roster.length }));
     }
     assertMutation(request);
     const body = JSON.parse(request.postData() || "{}");
+    if (request.method() === "POST" && upstream === `${PLAYERS}/imports/csv`) {
+      assert.deepEqual(Object.keys(body), ["studentNames"]);
+      const students = body.studentNames.map((displayName, index) => {
+        const student = { ...player(roster.length + 10), displayName, status: "active" };
+        roster.push(student);
+        return {
+          row: index + 1,
+          displayName,
+          playerIdentifier: `STU-${(index + 1).toString(16).toUpperCase().padStart(24, "A")}`,
+          accessCode: (index + 1).toString(16).toUpperCase().padStart(32, "B"),
+        };
+      });
+      return json(route, 201, envelope({ createdCount: students.length, replayed: false, credentialsAvailable: true, students }));
+    }
     if (request.method() === "POST" && upstream === PLAYERS) {
       assert.deepEqual(Object.keys(body).sort(), ["accessCode", "displayName", "playerIdentifier", "rosterLabel"].sort());
       const created = { ...player(roster.length + 50), displayName: body.displayName, rosterLabel: body.rosterLabel, status: "active", countryName: "Unassigned", sessionStatus: "offline", online: false };
@@ -125,7 +135,7 @@ async function runtime(browser, fixture, scenario = "ready", viewport = { width:
   });
   const page = await context.newPage();
   await page.goto(`${fixture.origin}/admin/v2.html?game=${GAME}#players`, { waitUntil: "domcontentloaded", timeout: 15_000 });
-  return { page, context, calls, roster };
+  return { page, context, calls, roster, releaseDenial: denial.resolve };
 }
 
 async function state(page, name, timeout = 10_000) {
@@ -151,10 +161,55 @@ async function responsive(browser, fixture) {
     const r = await runtime(browser, fixture, viewport.width <= 390 ? "many" : "ready", viewport);
     try {
       await state(r.page, "ready");
-      const overflow = await r.page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-      assert.ok(overflow <= 1, `horizontal overflow at ${viewport.width}px`);
+      const roster = r.page.getByRole("region", { name: "Player roster" });
+      const first = roster.locator("tbody tr").first();
+      for (const size of [100, 200]) {
+        await r.page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+        const dimensions = await roster.evaluate((region) => {
+          const elements = [region, ...region.querySelectorAll(".admin-data-table__scroll, tbody tr, tbody td, tbody th")];
+          return {
+            page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+            roster: Math.max(...elements.map((el) => el.scrollWidth - el.clientWidth)),
+          };
+        });
+        assert.ok(dimensions.page <= 1 && dimensions.roster <= 1,
+          `Horizontal overflow at ${viewport.width}px and ${size}% text: ${JSON.stringify(dimensions)}`);
+        assert.equal(await first.locator("th, td").count(), 7);
+        const splitLabels = await roster.locator("thead .admin-data-table__sort").evaluateAll((buttons) => {
+          const range = new Range();
+          return buttons.flatMap((button) => {
+            const text = [...button.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+            if (!text) return [];
+            return [...text.textContent.matchAll(/\S+/g)].flatMap((word) => {
+              range.setStart(text, word.index);
+              range.setEnd(text, word.index + word[0].length);
+              return range.getClientRects().length > 1 ? [word[0]] : [];
+            });
+          });
+        });
+        assert.deepEqual(splitLabels, [], `Sort labels at ${viewport.width}px and ${size}% text`);
+        const view = first.getByRole("button", { name: "View", exact: true });
+        await view.scrollIntoViewIfNeeded();
+        await view.focus();
+        assert.equal(await view.evaluate((button) => {
+          const rect = button.getBoundingClientRect();
+          return button === document.activeElement
+            && button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }), true);
+      }
+      assert.equal(await r.page.locator(".admin-page-frame__eyebrow").textContent(), ADMIN_V2_FIXTURE_LONG_GAME_NAME);
+      const sort = roster.getByRole("button", { name: "Sort by Player, ascending" });
+      await sort.press("Enter");
+      const sorted = roster.getByRole("button", { name: "Sort by Player, descending" });
+      assert.equal(await sorted.evaluate((node) => node === document.activeElement), true);
+      assert.match(await first.innerText(), /Alexandria/);
       await safeDom(r.page);
-      if (viewport.width === 1280 || viewport.width === 390) await shot(r.page, `ready-${viewport.width}`);
+      if (viewport.width === 1280 || viewport.width === 390) {
+        await shot(r.page, `zoom-${viewport.width}`);
+        await r.page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+        await first.evaluate((row) => row.scrollIntoView({ block: "center" }));
+        await shot(r.page, `ready-${viewport.width}`);
+      }
     } finally { await r.context.close(); }
   }
   checks.push("responsive-desktop-tablet-mobile");
@@ -199,7 +254,7 @@ async function mutations(browser, fixture) {
     await profile.getByRole("button", { name: "Save profile" }).click();
     await profile.waitFor({ state: "hidden" });
     await state(r.page, "ready");
-    assert.ok(r.calls.some((c) => c.upstream.endsWith("/settings")));
+    assert.ok(r.calls.some((c) => c.upstream === `${PLAYERS}/${player(0).id}/settings`));
 
     await r.page.locator(".admin-data-table__row").first().getByRole("button", { name: "View" }).click();
     await r.page.locator(".admin-players-drawer[data-open='true']").getByRole("button", { name: "Update credentials" }).click();
@@ -209,7 +264,7 @@ async function mutations(browser, fixture) {
     await credentials.getByLabel("New Access Code").fill("NEW-CODE-77");
     await credentials.getByRole("button", { name: "Update credentials" }).click();
     await credentials.waitFor({ state: "hidden" });
-    assert.deepEqual(JSON.parse(r.calls.find((c) => c.upstream.endsWith("/access-code/reset")).body), { accessCode: "NEW-CODE-77" });
+    assert.deepEqual(JSON.parse(r.calls.find((c) => c.upstream === `${PLAYERS}/${player(0).id}/access-code/reset`).body), { accessCode: "NEW-CODE-77" });
 
     await r.page.getByRole("button", { name: "Add Player" }).first().click();
     const create = r.page.locator(".admin-players-dialog[data-open='true']");
@@ -241,6 +296,96 @@ async function lifecycle(browser, fixture) {
   checks.push("loading-refreshing-stale-failed-retry-permission-denied");
 }
 
+async function importAndReturn(browser, fixture) {
+  const r = await runtime(browser, fixture, "many", { width: 390, height: 844 });
+  const importedName = `김하늘 ${"IndependentClassroomEconomicsExchange".repeat(3)}`;
+  const generatedId = `STU-${"A".repeat(23)}1`;
+  const generatedCode = `${"B".repeat(31)}1`;
+  try {
+    await state(r.page, "ready");
+    await r.page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const search = r.page.getByLabel("Search Players");
+    await search.fill("Alexandria");
+    const roster = r.page.getByRole("region", { name: "Player roster" });
+    const view = roster.getByRole("button", { name: "View", exact: true });
+    await r.page.evaluate(() => document.fonts.ready.then(() => {}));
+    await view.scrollIntoViewIfNeeded();
+    const position = await view.evaluate((node) => node.getBoundingClientRect().top);
+    await view.press("Enter");
+    const detail = r.page.getByRole("dialog", { name: /Alexandria/ });
+    const body = detail.getByRole("region", { name: "Player details" });
+    await body.focus();
+    await body.press("End");
+    await r.page.waitForFunction(() => {
+      const body = document.querySelector(".admin-players-drawer .admin-dialog__body");
+      return body && body.scrollHeight - body.scrollTop <= body.clientHeight + 2;
+    });
+    await r.page.keyboard.press("Escape");
+    await detail.waitFor({ state: "hidden" });
+    assert.equal(await view.evaluate((node) => node === document.activeElement), true);
+    assert.ok(Math.abs(await view.evaluate((node) => node.getBoundingClientRect().top) - position) <= 1);
+    assert.equal(await search.inputValue(), "Alexandria");
+
+    await r.page.getByRole("button", { name: "Import roster CSV" }).click();
+    const review = r.page.getByRole("dialog", { name: "Import roster CSV" });
+    await review.getByLabel("Roster CSV file").setInputFiles({
+      name: "fixture-classroom.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(`Student name\n${importedName}\n`),
+    });
+    const confirm = review.getByRole("checkbox");
+    await confirm.waitFor();
+    assert.equal(r.calls.filter(({ method }) => method !== "GET").length, 0);
+    await confirm.check();
+    await review.getByRole("button", { name: "Create students", exact: true }).click();
+    const receipt = review.getByRole("table", { name: "New student sign-in details. Keep private." });
+    await receipt.getByText(generatedId, { exact: true }).waitFor();
+    await receipt.getByText(generatedCode, { exact: true }).waitFor();
+    assert.equal(await receipt.locator("tbody tr").count(), 1);
+    assert.equal(await receipt.locator("tbody th, tbody td").count(), 4);
+    assert.equal(await receipt.evaluate((node) => [node, ...node.querySelectorAll("th, td")]
+      .every((part) => part.scrollWidth <= part.clientWidth + 1)), true);
+    const imports = r.calls.filter(({ method, upstream }) => method === "POST" && upstream.endsWith("/imports/csv"));
+    assert.deepEqual(imports.map(({ body }) => JSON.parse(body)), [{ studentNames: [importedName] }]);
+
+    await review.getByRole("button", { name: "Close", exact: true }).click();
+    await review.waitFor({ state: "hidden" });
+    await state(r.page, "ready");
+    assert.equal(await search.inputValue(), "Alexandria");
+    await search.fill(importedName);
+    await roster.getByText(importedName, { exact: true }).waitFor();
+    assert.ok(!(await r.page.locator("body").innerText()).includes(generatedCode));
+    assert.ok(!(await r.page.locator("body").innerText()).includes(generatedId));
+    await safeDom(r.page);
+  } finally { await r.context.close(); }
+  checks.push("phone-filtered-detail-return-and-generated-import-receipt");
+}
+
+async function mountedDenial(browser, fixture) {
+  const r = await runtime(browser, fixture, "mounted-denial");
+  const drawer = r.page.locator(".admin-players-drawer");
+  try {
+    await state(r.page, "ready");
+    await r.page.locator(".admin-page-frame__actions").getByRole("button", { name: "Refresh", exact: true }).click();
+    await state(r.page, "refreshing");
+    await r.page.getByLabel("Search Players").fill("김하늘");
+    await r.page.locator(".admin-data-table__row").first().getByRole("button", { name: "View" }).click();
+    await drawer.getByText("Follow up.", { exact: true }).waitFor();
+    r.releaseDenial();
+    await state(r.page, "failed");
+    assert.equal(await drawer.count(), 0);
+    assert.equal(await r.page.locator(".admin-data-table__row").count(), 0);
+    assert.equal(await r.page.getByRole("button", { name: "Add Player" }).count(), 0);
+    assert.equal(await r.page.getByLabel("Search Players").count(), 0);
+    assert.doesNotMatch(await r.page.locator("body").innerText(), /Follow up\.|김하늘/);
+    await safeDom(r.page);
+  } finally {
+    r.releaseDenial();
+    await r.context.close();
+  }
+  checks.push("mounted-resource-denial-clears-open-detail-and-roster");
+}
+
 const fixture = await startAdminV2FixtureServer({ repositoryRoot: STATIC_ROOT });
 const browser = await chromium.launch({ headless: true });
 try {
@@ -248,11 +393,11 @@ try {
   await cardinality(browser, fixture);
   await mutations(browser, fixture);
   await lifecycle(browser, fixture);
+  await mountedDenial(browser, fixture);
+  await importAndReturn(browser, fixture);
 } finally {
   await browser.close();
   await fixture.close();
-  if (priorRuntimeConfig === null) unlinkSync(RUNTIME_CONFIG);
-  else writeFileSync(RUNTIME_CONFIG, priorRuntimeConfig);
 }
 writeFileSync(RESULT, `${JSON.stringify({ generatedAt: new Date().toISOString(), passed: true, checks, screenshots }, null, 2)}\n`);
 process.stdout.write(`Admin v2 Players browser smoke passed ${checks.length} groups.\n`);

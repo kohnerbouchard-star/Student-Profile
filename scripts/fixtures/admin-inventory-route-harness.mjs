@@ -39,6 +39,7 @@ export function createInventoryRouteHarness() {
   function AdminDialog(options) {
     const dialog = { options, opens: [], closes: [], busy: [], destroyed: 0,
       open(opener) { this.opens.push(opener); },
+      isOpen() { return this.opens.length > this.closes.length && this.destroyed === 0; },
       close(reason) { this.closes.push(reason); options.onClose?.(); },
       setBusy(value) { this.busy.push(value); },
       destroy() { this.destroyed += 1; },
@@ -47,6 +48,7 @@ export function createInventoryRouteHarness() {
   }
   const component = (kind) => (options) => ({ kind, options });
   const components = { AdminDataTable, AdminField, AdminDialog, AdminIcon: component("icon"),
+    AdminBadge: component("badge"), AdminPagination: component("pagination"),
     AdminEmptyState: component("empty"), AdminErrorState: component("error"), AdminStaleState: component("stale"),
     AdminPageFrame: (options) => { const frame = { element: createElement("page", { children: options.content }), options }; frames.push(frame); return frame; },
   };

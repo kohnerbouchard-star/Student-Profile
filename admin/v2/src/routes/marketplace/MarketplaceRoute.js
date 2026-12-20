@@ -1,5 +1,5 @@
 import {
-  titleCase, amount, date, status, button, metric, domainNote, panel, openModerationDialog,
+  titleCase, amount, date, status, button, metric, panel, openModerationDialog, openOrderReceipt,
   openPolicyDialog, listingActions, disputeActions,
 } from "./MarketplaceRoutePresentation.js";
 import {
@@ -10,13 +10,14 @@ import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketplaceSkeleton } from "./MarketplaceSkeleton.js";
 
-function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute, onPolicy }) {
+function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute, onPolicy, onReceipt }) {
   const search = AdminField({ name: "search", label: "Search listings", type: "search", value: filters.query, placeholder: "Item, seller, country, currency, or state" });
   const state = AdminField({
     name: "status", label: "Listing state", type: "select", value: filters.status,
     options: ["all", "active", "sold", "cancelled", "disputed", "moderation_hold", "draft", "expired", "rejected"].map((value) => ({ value, label: titleCase(value) })),
   });
   const listings = AdminDataTable({
+    wrapRecords: true,
     caption: "Marketplace listings",
     rowKey: (item) => item.rowKey,
     columns: [
@@ -43,11 +44,13 @@ function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute
   applyFilters();
 
   const disputes = AdminDataTable({
+    wrapRecords: true,
     caption: "Marketplace disputes",
     rowKey: (item) => item.rowKey,
     rows: model.disputes,
     columns: [
       { key: "openedBy", label: "Opened by", rowHeader: true, render: (_value, item) => item.openedBy.displayName },
+      { key: "orderId", label: "Order reference" },
       { key: "reason", label: "Reason" },
       { key: "status", label: "State", render: status },
       { key: "openedAt", label: "Opened", render: date },
@@ -56,6 +59,7 @@ function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute
     emptyState: AdminEmptyState({ title: "No Marketplace disputes", message: "Player disputes will appear here when opened.", compact: true }),
   });
   const orders = AdminDataTable({
+    wrapRecords: true,
     caption: "Marketplace settlement orders",
     rowKey: (item) => item.rowKey,
     rows: model.orders,
@@ -65,7 +69,9 @@ function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute
       { key: "seller", label: "Seller", render: (_value, item) => item.seller.displayName },
       { key: "total", label: "Buyer total", align: "end", render: (value, item) => amount(value, item.currencyCode) },
       { key: "sellerProceeds", label: "Seller proceeds", align: "end", render: (value, item) => amount(value, item.currencyCode) },
-      { key: "status", label: "State", render: status },
+      { key: "status", label: "Status", render: status },
+      { key: "actions", label: "Details", align: "end", render: (_value, item) =>
+        button("View record", "document", (event) => onReceipt(item, event.currentTarget), { action: "receipt" }) },
     ],
     emptyState: AdminEmptyState({ title: "No Marketplace settlement orders", message: "Completed Marketplace purchases will appear here.", compact: true }),
   });
@@ -88,7 +94,7 @@ function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute
   policy.querySelector("header")?.append(policyButton);
 
   const audit = createElement("div", { className: "admin-marketplace-route__audit-list" });
-  if (!model.audit.length) audit.append(AdminEmptyState({ title: "No Marketplace audit events", message: "Committed Marketplace lifecycle events will appear here.", compact: true }));
+  if (!model.audit.length) audit.append(AdminEmptyState({ title: "No Marketplace audit events", message: "Listing and order activity will appear here.", compact: true }));
   else model.audit.slice(0, 12).forEach((event) => audit.append(createElement("article", {
     children: [
       createElement("strong", { text: titleCase(event.action) }),
@@ -102,18 +108,17 @@ function resolvedContent({ model, filters, onFiltersChange, onListing, onDispute
     children: [
       createElement("section", { className: "admin-marketplace-route__summary", attrs: { "aria-label": "Marketplace moderation summary" }, children: [
         metric("Active listings", model.summary.activeListings, "Player-to-player listings"),
-        metric("Sold listings", model.summary.soldListings, "Completed lifecycle"),
-        metric("Open disputes", model.summary.openDisputes, "Require moderation review"),
+        metric("Sold listings", model.summary.soldListings, "Purchased by players"),
+        metric("Open disputes", model.summary.openDisputes, "Waiting for a decision"),
         metric("Settled orders", model.summary.settledOrders, "Completed settlement"),
       ] }),
-      domainNote(),
       createElement("section", { className: "admin-marketplace-route__filters", attrs: { "aria-label": "Marketplace listing filters" }, children: [search.element, state.element] }),
       model.isEmpty ? AdminEmptyState({ title: "No Marketplace activity yet", message: "No listings, reservations, orders, or disputes exist for this game. Marketplace policy remains available below." }) : null,
-      panel("Listings", "Player-to-player listings and existing moderation actions.", listings.element),
-      panel("Disputes", "Open and resolved Marketplace disputes.", disputes.element),
+      panel("Listings", "", listings.element),
+      panel("Disputes", "", disputes.element),
       panel("Settlement", `${model.reservations.length} reservations · ${model.postings.length} settlement postings`, orders.element),
       policy,
-      panel("Lifecycle audit", "Recent authoritative Marketplace lifecycle events. Public Marketplace references only.", audit),
+      panel("Recent activity", "", audit),
     ],
   });
 }
@@ -135,8 +140,11 @@ export function MarketplaceRoute({
     dialogs.add(dialog);
   };
   const dispute = (item, action, opener) => {
-    const dialog = openModerationDialog({ kind: "dispute", item, action, opener, onSubmit: (reason) => onModerateDispute(item, action, reason), onDispose: dispose });
+    const dialog = openModerationDialog({ kind: "dispute", item, order: state.data?.orders.find((order) => order.id === item.orderId), action, opener, onSubmit: (reason) => onModerateDispute(item, action, reason), onDispose: dispose });
     dialogs.add(dialog);
+  };
+  const receipt = (order, opener) => {
+    dialogs.add(openOrderReceipt({ order, opener, onDispose: dispose }));
   };
   const policy = (opener) => {
     const dialog = openPolicyDialog({ model: state.data, opener, onSubmit: onUpdatePolicy, onDispose: dispose });
@@ -163,9 +171,9 @@ export function MarketplaceRoute({
     retry: state.error?.retryable ? { label: "Retry Marketplace", onClick: onRefresh } : null,
   }));
   else if (state.data) {
-    const content = resolvedContent({ model: state.data, filters, onFiltersChange, onListing: listing, onDispute: dispute, onPolicy: policy });
+    const content = resolvedContent({ model: state.data, filters, onFiltersChange, onListing: listing, onDispute: dispute, onPolicy: policy, onReceipt: receipt });
     if (state.status === ADMIN_DATA_STATES.STALE) route.append(AdminStaleState({
-      message: state.error?.userMessage || "Showing the last successful Marketplace snapshot while the service recovers.",
+      message: ["Showing the last loaded listings and orders.", state.error?.userMessage].filter(Boolean).join(" "),
       retry: { label: "Retry", onClick: onRefresh },
       content,
     }));
@@ -181,12 +189,20 @@ export function MarketplaceRoute({
   const frame = AdminPageFrame({
     eyebrow: "Game administration",
     title: "Marketplace Moderation",
-    description: "Review player-to-player listings, settlement, disputes, supported moderation actions, and Marketplace policy for the current game.",
+    description: "Review listings and orders between players in this class.",
     actions: refresh,
     content: route,
   });
   return {
     ...frame,
+    focusModerationTarget(id) {
+      const row = route.querySelector(`tr[data-row-key="${id}"]`);
+      const listingFilter = id.startsWith("lst_") ? route.querySelector(".admin-marketplace-route__filters select") : null;
+      const target = row || listingFilter || frame.element.querySelector("h1");
+      if (!target) return;
+      if (target !== listingFilter) target.tabIndex = -1;
+      target.focus();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

@@ -1,5 +1,6 @@
+import { formatMoneyToTwoDecimals } from "../features/banking/fx-decimal-display.js";
 import { bankAvailability } from "../api/banking-balance-values.js";
-import { escapeHtml, formatCurrency } from "../core/format.js";
+import { escapeHtml } from "../core/format.js";
 import { icon } from "./icons.js";
 import { renderStatusPill } from "./ui.js";
 import { isRouteEnabled } from "../api/capabilities.js";
@@ -8,7 +9,7 @@ export const PLAYER_NAV_GROUPS = Object.freeze([
   { id: "home", label: "Home", iconName: "dashboard", defaultRoute: "dashboard", routes: [{ route: "dashboard", label: "Dashboard" }] },
   { id: "world", label: "World", iconName: "news", defaultRoute: "world", routes: [
     { route: "world", label: "World & travel" },
-    { route: "news", label: "News & intelligence" }
+    { route: "news", label: "News" }
   ]},
   { id: "finance", label: "Finance", iconName: "market", defaultRoute: "market", routes: [
     { route: "market", label: "Market" },
@@ -56,7 +57,7 @@ function activeGroupForRoute(route, capabilities, preserveProductSurface = false
 function pendingAttributes(enabled, label) {
   return enabled
     ? ""
-    : ` aria-disabled="true" data-capability-status="integration-pending" title="${escapeHtml(label)} backend integration pending"`;
+    : ` aria-disabled="true" data-capability-status="integration-pending" title="${escapeHtml(label)} is unavailable in this class"`;
 }
 
 function logoMark() {
@@ -68,10 +69,10 @@ function renderNavGroup(group, route, data) {
   const badge = group.id === "messages" && data.messages?.unread ? `<small class="player-terminal-nav-badge">${escapeHtml(data.messages.unread)}</small>` : "";
   const pendingBadge = !group.enabled ? `<small class="player-terminal-nav-badge" aria-hidden="true">PENDING</small>` : "";
   return `<div class="player-terminal-nav-group${active ? " is-active" : ""}${group.enabled ? "" : " is-pending"}">
-    <button class="player-terminal-nav-item${active ? " active" : ""}" type="button" data-route="${group.defaultRoute}" aria-label="${escapeHtml(group.enabled ? group.label : `${group.label}, integration pending`)}"${pendingAttributes(group.enabled, group.label)}${active ? ' aria-current="page"' : ""}>
+    <button class="player-terminal-nav-item${active ? " active" : ""}" type="button" data-route="${group.defaultRoute}" aria-label="${escapeHtml(group.enabled ? group.label : `${group.label}, unavailable in this class`)}"${pendingAttributes(group.enabled, group.label)}${active ? ' aria-current="page"' : ""}>
       <span class="player-terminal-nav-icon">${icon(group.iconName)}</span><strong>${escapeHtml(group.label)}</strong>${badge}${pendingBadge}
     </button>
-    ${active && group.routes.length > 1 ? `<div class="player-terminal-nav-submenu" aria-label="${escapeHtml(group.label)} sections">${group.routes.map((item) => `<button type="button" data-route="${item.route}" class="${item.route === route ? "active" : ""}${item.enabled ? "" : " is-pending"}"${pendingAttributes(item.enabled, item.label)}${item.route === route ? ' aria-current="page"' : ""}>${escapeHtml(item.label)}${item.enabled ? "" : " · Pending"}</button>`).join("")}</div>` : ""}
+    ${active && group.routes.length > 1 ? `<div class="player-terminal-nav-submenu" aria-label="${escapeHtml(group.label)} sections">${group.routes.map((item) => `<button type="button" data-route="${item.route}" class="${item.route === route ? "active" : ""}${item.enabled ? "" : " is-pending"}"${pendingAttributes(item.enabled, item.label)}${item.route === route ? ' aria-current="page"' : ""}>${escapeHtml(item.label)}${item.enabled ? "" : " · Unavailable"}</button>`).join("")}</div>` : ""}
   </div>`;
 }
 
@@ -93,7 +94,7 @@ function renderSidebar(route, data, collapsed, preserveProductSurface) {
 }
 
 function renderNotifications(data, open) {
-  return `<div class="player-terminal-bell-drawer" data-player-notification-drawer role="region" aria-label="Player notifications" tabindex="-1" ${open ? "" : "hidden"}>
+  return `<div id="player-notifications-drawer" class="player-terminal-bell-drawer" data-player-notification-drawer role="region" aria-label="Player notifications" tabindex="-1" ${open ? "" : "hidden"}>
     <div class="player-terminal-drawer-head"><div><span>PLAYER ALERTS</span><strong>${escapeHtml(data.notifications.length)} Active</strong></div><small>Live feed</small></div>
     <div class="player-terminal-notice-list">${data.notifications.length ? data.notifications.map((item) => `<article class="player-terminal-notice is-${escapeHtml(item.tone === "warn" ? "warn" : item.tone === "good" ? "good" : item.tone === "purple" ? "purple" : "")}"><span></span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.detail)}</small></div></article>`).join("") : `<p class="player-terminal-inline-empty">No active notifications.</p>`}</div>
     <button class="player-terminal-drawer-action" type="button" data-player-action="notifications-read" ${data.notifications.length ? "" : "disabled"}>Mark all read ${icon("check")}</button>
@@ -105,9 +106,9 @@ function renderTopbar(route, data, ui, config) {
   const balance = bankAvailability(data.banking?.checking, data.session.currencyCode);
   return `<header class="player-terminal-app-topbar">
     <div class="player-terminal-breadcrumb" aria-label="Current location"><span>${escapeHtml(meta.groupLabel)}</span><i>/</i><strong>${escapeHtml(meta.label)}</strong></div>
-    <div class="player-terminal-topbar-status"><span class="player-terminal-balance-chip"><small>Available</small><strong>${escapeHtml(balance === null ? "Unavailable" : formatCurrency(balance, data.session.currencyCode))}</strong></span>${renderStatusPill(config.usePreviewData ? "PREVIEW" : "CONNECTED", config.usePreviewData ? "purple" : "green")}<span class="player-terminal-system-clock" data-player-clock></span></div>
+    <div class="player-terminal-topbar-status"><span class="player-terminal-balance-chip"><small>Available</small><strong>${escapeHtml(formatMoneyToTwoDecimals(balance, data.session.currencyCode))}</strong></span>${renderStatusPill(config.usePreviewData ? "PREVIEW" : "CONNECTED", config.usePreviewData ? "purple" : "green")}<span class="player-terminal-system-clock" data-player-clock></span></div>
     <div class="player-terminal-top-actions">
-      <button class="player-terminal-bell" type="button" data-player-local-action="toggle-notifications" aria-expanded="${String(ui.notificationsOpen)}" aria-label="${ui.notificationsOpen ? "Close" : "Open"} notifications">${icon("bell", "player-terminal-bell-icon")}<small style="right:0">${escapeHtml(data.notifications.length)}</small></button>
+      <button class="player-terminal-bell" type="button" data-player-local-action="toggle-notifications" aria-controls="player-notifications-drawer" aria-expanded="${String(ui.notificationsOpen)}" aria-label="${ui.notificationsOpen ? "Close" : "Open"} notifications">${icon("bell", "player-terminal-bell-icon")}<small style="right:0">${escapeHtml(data.notifications.length)}</small></button>
       <button class="player-terminal-user-button" type="button" data-route="profile" aria-label="Open player profile"><span class="player-terminal-avatar">${escapeHtml(data.session.initials)}</span><i></i></button>
       ${renderNotifications(data, ui.notificationsOpen)}
     </div>
@@ -117,7 +118,7 @@ function renderTopbar(route, data, ui, config) {
 function renderContextNav(route, capabilities, preserveProductSurface) {
   const group = activeGroupForRoute(route, capabilities, preserveProductSurface);
   if (!group || group.routes.length <= 1) return "";
-  return `<nav class="player-terminal-context-nav" aria-label="${escapeHtml(group.label)} sections">${group.routes.map((item) => `<button type="button" data-route="${item.route}" class="${item.route === route ? "active" : ""}${item.enabled ? "" : " is-pending"}"${pendingAttributes(item.enabled, item.label)}${item.route === route ? ' aria-current="page"' : ""}>${escapeHtml(item.label)}${item.enabled ? "" : " · Pending"}</button>`).join("")}</nav>`;
+  return `<nav class="player-terminal-context-nav" aria-label="${escapeHtml(group.label)} sections">${group.routes.map((item) => `<button type="button" data-route="${item.route}" class="${item.route === route ? "active" : ""}${item.enabled ? "" : " is-pending"}"${pendingAttributes(item.enabled, item.label)}${item.route === route ? ' aria-current="page"' : ""}>${escapeHtml(item.label)}${item.enabled ? "" : " · Unavailable"}</button>`).join("")}</nav>`;
 }
 
 function renderMobileNavigation(route, data, open, preserveProductSurface) {
@@ -128,20 +129,31 @@ function renderMobileNavigation(route, data, open, preserveProductSurface) {
     .map((item) => groups.find((candidate) => candidate.id === item.id) || { ...item, enabled: false, unavailable: true });
   const moreActive = group && ["world", "messages", "profile"].includes(group.id);
   return `<nav class="player-terminal-mobile-nav" aria-label="Mobile primary navigation">
-    ${primary.map((item) => `<button type="button" data-route="${item.defaultRoute}" class="${item.id === group?.id ? "active" : ""}${item.enabled ? "" : " is-pending"}" aria-label="${escapeHtml(item.enabled ? item.label : `${item.label}, integration pending`)}"${pendingAttributes(item.enabled, item.label)}${item.id === group?.id ? ' aria-current="page"' : ""}><span>${icon(item.iconName)}</span><strong>${escapeHtml(item.label)}</strong></button>`).join("")}
-    <button type="button" data-player-local-action="toggle-mobile-menu" class="${moreActive || open ? "active" : ""}" aria-expanded="${String(open)}" aria-label="${open ? "Close" : "Open"} more sections"><span>${icon("menu")}</span><strong>More</strong>${data.messages?.unread ? `<small>${escapeHtml(data.messages.unread)}</small>` : ""}</button>
+    <div class="player-terminal-mobile-nav__items">
+      ${primary.map((item) => `<button type="button" data-route="${item.defaultRoute}" class="${item.id === group?.id ? "active" : ""}${item.enabled ? "" : " is-pending"}" aria-label="${escapeHtml(item.enabled ? item.label : `${item.label}, unavailable in this class`)}"${pendingAttributes(item.enabled, item.label)}${item.id === group?.id ? ' aria-current="page"' : ""}><span>${icon(item.iconName)}</span><strong>${escapeHtml(item.label)}</strong></button>`).join("")}
+      <button type="button" data-player-local-action="toggle-mobile-menu" class="${moreActive || open ? "active" : ""}" aria-controls="player-more-sections" aria-expanded="${String(open)}" aria-label="${open ? "Close" : "Open"} more sections"><span>${icon("menu")}</span><strong>More</strong>${data.messages?.unread ? `<small>${escapeHtml(data.messages.unread)}</small>` : ""}</button>
+    </div>
   </nav>
   <div class="player-terminal-mobile-sheet${open ? " is-open" : ""}" ${open ? "" : "hidden"}>
-    <button class="player-terminal-mobile-sheet-scrim" type="button" data-player-local-action="toggle-mobile-menu" aria-label="Close menu"></button>
-    <section role="dialog" aria-modal="true" aria-label="More player sections" tabindex="-1">
-      <header><div><span>MORE SECTIONS</span><strong>Navigate the terminal</strong></div><button type="button" data-player-local-action="toggle-mobile-menu" aria-label="Close menu">${icon("close")}</button></header>
-      <div>${groups.filter((item) => ["world", "messages", "profile"].includes(item.id)).flatMap((item) => item.routes.map((subitem) => `<button type="button" data-route="${subitem.route}" class="${subitem.route === route ? "active" : ""}${subitem.enabled ? "" : " is-pending"}"${pendingAttributes(subitem.enabled, subitem.label)}${subitem.route === route ? ' aria-current="page"' : ""}><span>${icon(item.iconName)}</span><div><strong>${escapeHtml(subitem.label)}</strong><small>${escapeHtml(item.label)}${subitem.enabled ? "" : " · Integration pending"}</small></div>${icon("chevronRight")}</button>`)).join("")}</div>
-      <button class="player-terminal-mobile-game-code" type="button" data-player-local-action="copy-game-code" data-game-code="${escapeHtml(data.session.gameCode)}"><span>Game code</span><strong>${escapeHtml(data.session.gameCode)}</strong></button>
+    <button class="player-terminal-mobile-sheet-scrim" type="button" data-player-local-action="toggle-mobile-menu" tabindex="-1" aria-hidden="true"></button>
+    <section id="player-more-sections" role="dialog" aria-modal="true" aria-label="More player sections" tabindex="-1">
+      <header><strong>More sections</strong><button type="button" data-player-local-action="toggle-mobile-menu" aria-label="Close menu">${icon("close")}</button></header>
+      <div class="player-terminal-mobile-sheet__body">
+        <div class="player-terminal-mobile-sheet__groups">${groups.map((item) => `
+          <section aria-labelledby="player-menu-${item.id}">
+            <h2 id="player-menu-${item.id}">${escapeHtml(item.label)}</h2>
+            <div class="player-terminal-mobile-sheet__routes">${item.routes.map((subitem) => `
+              <button type="button" data-route="${subitem.route}" class="${subitem.route === route ? "active" : ""}${subitem.enabled ? "" : " is-pending"}"${pendingAttributes(subitem.enabled, subitem.label)}${subitem.route === route ? ' aria-current="page"' : ""}>
+                <span>${icon(item.iconName)}</span><div><strong>${escapeHtml(subitem.label)}</strong>${subitem.enabled ? "" : "<small>Unavailable in this class</small>"}</div>${icon("chevronRight")}
+              </button>`).join("")}</div>
+          </section>`).join("")}</div>
+        <button class="player-terminal-mobile-game-code" type="button" data-player-local-action="copy-game-code" data-game-code="${escapeHtml(data.session.gameCode)}"><span>Game code</span><strong>${escapeHtml(data.session.gameCode)}</strong></button>
+      </div>
     </section>
   </div>`;
 }
 
-export function renderShell({ route, data, pageHtml, ui, config }) {
+export function renderShell({ route, data, pageHtml, routeNotice = "", ui, config }) {
   const preserveProductSurface = config.preserveProductSurface === true;
   return `<div class="player-terminal-overview player-terminal-app-root">
     <a class="player-terminal-skip-link" href="#player-main-content">Skip to main content</a>
@@ -150,7 +162,7 @@ export function renderShell({ route, data, pageHtml, ui, config }) {
       <main id="player-main-content" class="player-terminal-shell-main" tabindex="-1">
         ${renderTopbar(route, data, ui, config)}
         ${renderContextNav(route, data.capabilities, preserveProductSurface)}
-        <div class="player-terminal-page-host">${pageHtml}</div>
+        <div class="player-terminal-page-host">${routeNotice ? `<p class="player-terminal-route-notice" role="status">${escapeHtml(routeNotice)}</p>` : ""}${pageHtml}</div>
       </main>
     </div>
     ${renderMobileNavigation(route, data, ui.mobileMenuOpen, preserveProductSurface)}

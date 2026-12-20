@@ -50,6 +50,7 @@ export function summary(model) {
 export function rosterTable(model, { controller = false, emptyState } = {}) {
   const table = AdminDataTable({
     caption: `Attendance roster for ${model.attendanceDate}`,
+    wrapRecords: true,
     rowKey: (row) => row.rowKey,
     rows: model.rows,
     columns: [

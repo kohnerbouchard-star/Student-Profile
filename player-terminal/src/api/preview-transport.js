@@ -11,6 +11,7 @@ const READ_KEY_MAP = Object.freeze({
   market: "market",
   portfolio: "portfolio",
   business: "business",
+  businessWorkforce: "businessWorkforce",
   store: "store",
   marketplace: "marketplace",
   contracts: "contracts",
@@ -359,7 +360,7 @@ export class PreviewTransport {
           economicRestrictions: []
         }
       };
-      return { arrival: clone(this.worldRuntime.arrival) };
+      return { ok: true, arrival: clone(this.worldRuntime.arrival) };
     }
     if (endpointKey === "travelQuote") {
       return { quote: {

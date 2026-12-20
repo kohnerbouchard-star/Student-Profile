@@ -88,7 +88,7 @@ export function toPublicPlayerContractListItemDto(
     publishedAt: contract.publishedAt,
     deadlineAt: contract.deadlineAt,
     expiresAt: contract.expiresAt,
-    metadata: publicMetadata(contract.metadata),
+    metadata: publicMetadata(contract),
     createdAt: contract.createdAt,
     updatedAt: contract.updatedAt,
   };
@@ -124,12 +124,83 @@ function publicTargetingPayload(
   return output;
 }
 
-function publicMetadata(metadata: Record<string, unknown>): Record<string, unknown> {
-  const issuer = publicString(metadata.issuer);
-  const summary = publicString(metadata.summary);
+type PublicQuizQuestion = {
+  questionKey: string;
+  prompt: string;
+  options: { optionKey: string; label: string }[];
+};
+
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown> : {};
+}
+
+export function publicContractQuiz(contract: GameSessionContractRecord): PublicQuizQuestion[] {
+  if (contract.completionMode !== "manual_review" || !Array.isArray(contract.metadata.materials)) return [];
+  const quizzes = contract.metadata.materials.map(record).filter((item) => item.type === "quiz");
+  const [quiz] = quizzes;
+  if (quizzes.length !== 1 || quiz.gradingMode !== "ungraded" || !Array.isArray(quiz.questions) ||
+    !quiz.questions.length || quiz.questions.length > 20) return [];
+
+  const questions: PublicQuizQuestion[] = [];
+  const publicKey = /^[a-z0-9][a-z0-9._-]{0,63}$/;
+  for (const value of quiz.questions) {
+    const question = record(value);
+    const questionKey = publicString(question.questionKey);
+    const prompt = publicString(question.prompt);
+    if (question.questionType !== "multiple_choice" || !publicKey.test(questionKey) ||
+      !prompt || !Array.isArray(question.options) || question.options.length < 2 ||
+      question.options.length > 8 || questions.some((entry) => entry.questionKey === questionKey)) return [];
+    const options: PublicQuizQuestion["options"] = [];
+    for (const value of question.options) {
+      const option = record(value);
+      const optionKey = publicString(option.optionKey);
+      const label = publicString(option.label);
+      if (!publicKey.test(optionKey) || !label || options.some((entry) => entry.optionKey === optionKey)) return [];
+      options.push({ optionKey, label });
+    }
+    questions.push({ questionKey, prompt, options });
+  }
+  return questions;
+}
+
+export function contractRequiresEvidenceLink(contract: GameSessionContractRecord): boolean {
+  return contract.completionMode === "manual_review" && contract.metadata.interactionType === "evidence";
+}
+
+export function publicContractWebLink(value: unknown): string {
+  if (typeof value !== "string" || !/^https?:\/\//i.test(value.trim())) return "";
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function publicMaterialLinks(metadata: Record<string, unknown>) {
+  if (!Array.isArray(metadata.materials)) return [];
+  return metadata.materials.flatMap((raw) => {
+    const item = record(raw);
+    if (item.type !== "link" || typeof item.url !== "string" || item.url.length > 2_000) return [];
+    const url = publicContractWebLink(item.url);
+    if (!url) return [];
+    const title = publicString(item.title).slice(0, 160);
+    return [{ type: "link", url, ...(title ? { title } : {}) }];
+  }).slice(0, 100);
+}
+
+function publicMetadata(contract: GameSessionContractRecord): Record<string, unknown> {
+  const issuer = publicString(contract.metadata.issuer);
+  const summary = publicString(contract.metadata.summary);
+  const questions = publicContractQuiz(contract);
+  const materials: Record<string, unknown>[] = publicMaterialLinks(contract.metadata);
+  if (questions.length) materials.push({ type: "quiz", questions });
   return {
     ...(issuer ? { issuer } : {}),
     ...(summary ? { summary } : {}),
+    ...(contractRequiresEvidenceLink(contract) ? { interactionType: "evidence" } : {}),
+    ...(materials.length ? { materials } : {}),
   };
 }
 

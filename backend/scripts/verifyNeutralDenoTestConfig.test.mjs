@@ -32,7 +32,7 @@ test("known direct checks and connected startup paths verify the canonical sourc
     ["player-multiplayer-load-e2e.yml", "npx supabase start --workdir backend"],
     ["business-player-store-cutover-v2.yml", "npx supabase start --workdir backend"],
   ]) {
-    const source = readFileSync(join(repository, ".github/workflows", name), "utf8");
+    const source = readFileSync(join(repository, "config/ci/suites", name), "utf8");
     assert(source.includes(guard), `${name}: canonical guard missing`);
     if (name !== "business-player-store-cutover-v2.yml") {
       assert(source.indexOf(guard) < source.indexOf(firstUse), `${name}: guard must precede dependency use`);

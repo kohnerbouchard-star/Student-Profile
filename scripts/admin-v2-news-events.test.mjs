@@ -275,6 +275,27 @@ test("News & Events recovery is limited to failed publish_news effects and sends
   controller.destroy();
 });
 
+test("News & Events doesn’t retry a replacement record at a previously reviewed row", async () => {
+  const effects = [newsEffect("failed", FAILED_EFFECT_ID)];
+  const replacementId = "cec_77777777777777777777777777777777";
+  const calls = [];
+  const controller = createNewsEventsController({
+    api: {
+      async readNewsEvents() { return batch({ effects }); },
+      async recoverNewsPublication(input) { calls.push(input); },
+    },
+    selectedGameId: GAME_ID,
+    hasPermission: () => true,
+  });
+  await controller.load();
+  const [reviewed] = controller.getState().data.news;
+  effects[0] = newsEffect("failed", replacementId);
+  await controller.load();
+  assert.equal(controller.getState().data.news[0].rowKey, reviewed.rowKey);
+  assert.equal(await controller.recover(reviewed.rowKey, "Reviewed the original publication.", FAILED_EFFECT_ID), false);
+  assert.deepEqual(calls, []);
+});
+
 test("News & Events API recovery posts only reason/requestId and surfaces safe errors", async () => {
   const calls = [];
   const requestId = "news-recover:test:12345678";

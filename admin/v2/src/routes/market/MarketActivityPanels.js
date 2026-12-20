@@ -36,9 +36,9 @@ export function sessionContractNotice() {
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
         children: [
-          createElement("strong", { text: "Some exchange context is not available in Admin" }),
+          createElement("strong", { text: "Exchange information unavailable" }),
           createElement("span", {
-            text: "Session open/closed state, composite index, total volume, and asset currency are not included in this view. Values are shown only when the game provides them.",
+            text: "Exchange hours and status, the market index, total volume, and asset currencies are unavailable in this view.",
           }),
         ],
       }),
@@ -82,7 +82,7 @@ export function recentTradesPanel(model, onRefresh) {
             text: titleCase(trade.side, "Side unavailable"),
           }),
           createElement("p", {
-            text: `${displayNumber(trade.quantity)} units · ${displayNumber(trade.executionPrice)} execution price · currency not exposed`,
+            text: `${displayNumber(trade.quantity)} units · ${displayNumber(trade.executionPrice)} execution price · currency unavailable`,
           }),
         ],
       })),

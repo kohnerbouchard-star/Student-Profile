@@ -29,6 +29,9 @@ Deno.test("public Banking repository reads account identities and hold-aware bal
       p_offset: 4,
     },
   }]);
+  assertEquals(client.selected, [
+    "account_key,account_kind,currency_code,posted_amount::text,held_amount::text,available_amount::text",
+  ]);
   assertEquals(page.entries.length, 2);
   assertEquals(page.hasMore, true);
   assertEquals(page.balances, [
@@ -53,11 +56,12 @@ Deno.test("public Banking repository reads account identities and hold-aware bal
 });
 
 class FakeClient {
+  readonly selected: string[] = [];
   readonly rpcCalls: { command: string; args: unknown }[] = [];
 
   rpc(command: string, args: unknown) {
     this.rpcCalls.push({ command, args });
-    return Promise.resolve({
+    const response = Promise.resolve({
       data: command === "list_player_bank_activity_v1"
         ? [
           ledger("25", "ECO", "2026-07-19T04:00:00.000Z"),
@@ -91,6 +95,12 @@ class FakeClient {
           ),
         ],
       error: null,
+    });
+    return Object.assign(response, {
+      select: (columns: string) => {
+        this.selected.push(columns);
+        return response;
+      },
     });
   }
 }

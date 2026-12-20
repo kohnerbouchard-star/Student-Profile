@@ -51,8 +51,8 @@ function fixedFixtureReadPath({ pathname, search }) {
       return search === "" ? `${sessionPath}/proxy/session/bootstrap` : null;
     case `${sessionPath}/proxy/games`:
       return search === "" ? `${sessionPath}/proxy/games` : null;
-    case `${sessionPath}/proxy/notifications`:
-      return search === "?scope=admin-console" ? `${sessionPath}/proxy/notifications?scope=admin-console` : null;
+    case `${sessionPath}/proxy/games/${selectedGameId}/notifications`:
+      return search === "" ? `${sessionPath}/proxy/games/${selectedGameId}/notifications` : null;
     case `${sessionPath}/proxy/games/${selectedGameId}/lifecycle`:
       return search === "" ? `${sessionPath}/proxy/games/${selectedGameId}/lifecycle` : null;
     case `${sessionPath}/proxy/games/${selectedGameId}/dashboard`:
@@ -107,13 +107,14 @@ async function startUpstream(backendOrigin, requests) {
           && /^[0-9a-f-]{36}$/u.test(req.headers["x-econovaria-device-id"])
           && /^admin\.attendance\.scan\.[0-9a-f-]{36}\.1$/u.test(req.headers["idempotency-key"] || "")
           && !req.headers.authorization
-          && Object.keys(body ?? {}).sort().join(",") === "deviceTimezone,playerId"
+          && Object.keys(body ?? {}).sort().join(",") === "deviceTimezone,expectedAttendanceDate,playerId"
           && body.playerId === screenCard && typeof body.deviceTimezone === "string" && body.deviceTimezone.length > 0
+          && /^\d{4}-\d{2}-\d{2}$/u.test(body.expectedAttendanceDate)
           && requests.filter((entry) => entry.method === "POST" && entry.path === scanPath).length === 1;
         if (!event.valid) return json(res, 403, { code: "invalid_fixture_scan" });
         json(res, 200, { data: {
-          player: { displayName: "Synthetic Player" },
-          attendance: { status: "present", wasCreated: true },
+          ok: true, player: { displayName: "Synthetic Player" },
+          attendance: { status: "present", wasCreated: true, attendanceDate: body.expectedAttendanceDate },
           reward: { amount: 4, currencyCode: "ECO" },
         } });
       } else if (req.method === "GET" && signed && hasSession && game === selectedGameId) {
@@ -186,6 +187,8 @@ function assertGameJourney(requests) {
     && event.signed && event.hasSession), "Expected only signed same-game bootstraps after sign-in.");
   assert.ok(requests.some((event) => event.path === `${sessionPath}/proxy/games/${selectedGameId}/dashboard`
     && event.signed && event.hasSession));
+  assert.ok(requests.some((event) => event.path === `${sessionPath}/proxy/games/${selectedGameId}/notifications`
+    && event.game === selectedGameId && event.signed && event.hasSession));
   assert.ok(!requests.some((event) => event.game === decoy.id || event.path.includes(decoy.id)));
 }
 
@@ -216,7 +219,7 @@ async function verifyHttpJourney(requests) {
   const scoped = { ...signedSession, "x-econovaria-game-id": selectedGameId };
   for (const path of [
     `/proxy/games/${selectedGameId}/dashboard?view=unknown`,
-    "/proxy/notifications?scope=other",
+    `/proxy/games/${selectedGameId}/notifications?scope=other`,
     `/proxy/games/${selectedGameId}/players`,
   ]) {
     const denied = await fetch(base + path, { headers: scoped, redirect: "error" });
@@ -227,6 +230,9 @@ async function verifyHttpJourney(requests) {
   assert.equal((await bootstrap.json()).data.activeGame.id, selectedGameId);
   const dashboard = await fetch(base + `/proxy/games/${selectedGameId}/dashboard`, { headers: scoped, redirect: "error" });
   assert.equal(dashboard.status, 200);
+  const notifications = await fetch(base + `/proxy/games/${selectedGameId}/notifications`, { headers: scoped, redirect: "error" });
+  assert.equal(notifications.status, 200);
+  assert.ok(Array.isArray((await notifications.json()).data.notifications));
   const attendance = await fetch(base + `/proxy/games/${selectedGameId}/attendance/today`, {
     headers: scoped, redirect: "error",
   });
@@ -237,7 +243,7 @@ async function verifyHttpJourney(requests) {
       ...scoped, "content-type": "application/json", "x-econovaria-csrf-token": statusBody.csrfToken,
       "x-econovaria-device-id": fixtureDevice, "idempotency-key": `admin.attendance.scan.${randomUUID()}.1`,
     },
-    body: JSON.stringify({ playerId: screenCard, deviceTimezone: "Asia/Seoul" }),
+    body: JSON.stringify({ playerId: screenCard, deviceTimezone: "Asia/Seoul", expectedAttendanceDate: "2026-08-07" }),
     redirect: "error",
   });
   assert.equal(scan.status, 200);

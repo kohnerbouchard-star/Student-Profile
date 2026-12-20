@@ -23,6 +23,7 @@ export function createWorldRouteHarness() {
       addEventListener(type, callback) { this.listeners[type] = callback; },
       async dispatch(type) { return this.listeners[type]?.({ currentTarget: this }); },
       closest(tagName) { return this.tag === tagName ? this : this.parent?.closest(tagName); },
+      querySelectorAll() { return []; },
       querySelector(tagName) {
         for (const child of this.children) {
           if (child?.tag === tagName) return child;
@@ -51,6 +52,7 @@ export function createWorldRouteHarness() {
   function AdminConfirmDialog(options) {
     const review = {
       options, opened: false, opens: 0, destroyed: 0,
+      setTone(value) { this.tone = value; },
       setTitle(value) { this.title = value; },
       setMessage(value) { this.message = value; },
       setDetail(value) { this.detail = value; },

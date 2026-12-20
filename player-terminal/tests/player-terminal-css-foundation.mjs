@@ -18,7 +18,8 @@ const stylesheetOrder = [...indexSource.matchAll(/<link\s+rel="stylesheet"\s+hre
 const requiredOrder = [
   "player-terminal-tokens.css", "player-terminal-foundation.css", "routes/player-terminal-shared-layout.css", "routes/player-terminal-shared-cards.css",
   "routes/player-terminal-shared-lists.css", "routes/player-terminal-shared-states.css", "routes/player-terminal-shared-details.css",
-  "routes/player-terminal-shared-responsive.css", "routes/player-terminal-shared-overlays.css", "routes/player-terminal-dashboard.css",
+  "routes/player-terminal-shared-responsive.css", "routes/player-terminal-shared-overlays.css", "routes/player-terminal-country-map.css",
+  "routes/player-terminal-dashboard.css",
   "player-terminal-skeletons.css", "player-terminal-interior-v2.css", "player-terminal-finance-v2.css", "player-terminal-communications-v2.css",
   "player-terminal-economy-items-v2.css", "player-terminal-operations-v2.css", "player-terminal-world-v2.css"
 ];

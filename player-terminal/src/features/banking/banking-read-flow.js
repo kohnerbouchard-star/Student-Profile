@@ -48,7 +48,7 @@ function invalidateDisplayedQuote(mount, owner) {
   quote.className = "player-terminal-fx-quote-empty";
   quote.replaceChildren();
   const eyebrow = document.createElement("small");
-  eyebrow.textContent = "IMMUTABLE QUOTE";
+  eyebrow.textContent = "EXCHANGE QUOTE";
   const title = document.createElement("strong");
   title.textContent = "Selections changed";
   const detail = document.createElement("p");
@@ -134,8 +134,9 @@ export function installBankingReadFlow({ mount, terminal, config }) {
         request,
         { bankingFx: { ...currentFx, currentQuote: quote, error: "" } },
         '[data-player-banking-fx-form="order"] button[type="submit"]',
+        { revealFocus: true },
       )) return;
-      terminal.showToast?.("Exact FX quote ready for review.", "cyan");
+      terminal.showToast?.("Exchange quote ready to review.", "cyan");
     } catch (error) {
       if (!owner.acceptsError(request, error)) return;
       if (dispatchInvalidSession(error, config)) return;

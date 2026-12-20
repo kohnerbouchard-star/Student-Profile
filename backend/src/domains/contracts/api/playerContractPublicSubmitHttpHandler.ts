@@ -24,6 +24,9 @@ import {
 import type { ContractRepository } from "../contracts/contractRepositoryContracts.ts";
 import { ContractRepositoryError } from "../contracts/contractRepositoryContracts.ts";
 import {
+  contractRequiresEvidenceLink,
+  publicContractWebLink,
+  publicContractQuiz,
   toPublicPlayerContractListItemDto,
   toPublicPlayerContractProgressDto,
 } from "../contracts/playerContractPublicListContracts.ts";
@@ -124,6 +127,20 @@ export async function handlePlayerContractPublicSubmitRequest(
 
     if (isStoryDecisionContract(contract.contractKey)) {
       assertValidStoryDecisionEvidence(submitBody.evidencePayload);
+    } else {
+      const questions = publicContractQuiz(contract);
+      if (!questions.length && contractRequiresEvidenceLink(contract) && !publicContractWebLink(submitBody.evidencePayload.submissionUrl)) {
+        return jsonError(422, { code: "invalid_contract_evidence_link", message: "Enter an HTTP or HTTPS link to your work.", retryable: false });
+      }
+      const answers = submitBody.evidencePayload.answers;
+      if (questions.length && (!Array.isArray(answers) || answers.length !== questions.length ||
+        !questions.every((question) => answers.some((answer) =>
+          answer && typeof answer === "object" && !Array.isArray(answer) &&
+          answer.questionKey === question.questionKey &&
+          question.options.some((option) => option.optionKey === answer.optionKey)
+        )))) {
+        return jsonError(422, { code: "invalid_contract_quiz_answers", message: "Choose one answer for every question.", retryable: false });
+      }
     }
 
     const existingProgress = await repository.getPlayerContractProgress({ gameSessionId, contractId: contract.id, playerId });

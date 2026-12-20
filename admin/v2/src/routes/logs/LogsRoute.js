@@ -1,10 +1,12 @@
 import {
   AdminDataTable,
+  AdminDrawer,
   AdminEmptyState,
   AdminErrorState,
   AdminField,
   AdminIcon,
   AdminPageFrame,
+  AdminPagination,
   AdminStaleState,
 } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
@@ -26,6 +28,7 @@ function formatTimestamp(value) {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
+    timeZoneName: "short",
   }).format(date);
 }
 
@@ -43,10 +46,10 @@ function isoFromLocal(value) {
   return Number.isNaN(date.getTime()) ? "" : date.toISOString();
 }
 
-function logsButton({ label, icon, quiet = false, disabled = false, onClick, type = "button" }) {
+function logsButton({ label, icon, quiet = false, disabled = false, onClick, type = "button", name }) {
   const button = createElement("button", {
     className: `admin-button${quiet ? " admin-button--quiet" : ""}`,
-    attrs: { type, disabled },
+    attrs: { type, disabled, name },
     children: [icon ? AdminIcon({ name: icon, size: 16 }) : null, label],
   });
   if (onClick) button.addEventListener("click", onClick);
@@ -91,9 +94,9 @@ function readOnlyNotice() {
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
         children: [
-          createElement("strong", { text: "Read-only operational record" }),
+          createElement("strong", { text: "Class activity" }),
           createElement("span", {
-            text: "This V2 surface suppresses internal identifiers and sensitive authentication or backend diagnostic material. Log editing, deletion, flag mutation, and raw CSV export are not exposed here.",
+            text: " Activity records are read-only. Sensitive details are hidden.",
           }),
         ],
       }),
@@ -103,7 +106,7 @@ function readOnlyNotice() {
 
 function metadataCell(entries) {
   if (!Array.isArray(entries) || entries.length === 0) {
-    return createElement("span", { className: "admin-u-muted", text: "No safe metadata" });
+    return createElement("span", { className: "admin-u-muted", text: "No additional details" });
   }
   return createElement("dl", {
     className: "admin-logs-route__metadata",
@@ -162,15 +165,16 @@ function filterPanel(filters, onApplyFilters, onClearFilters) {
   });
   const targetType = AdminField({
     name: "logs-target-type",
-    label: "Target/resource type",
+    label: "Resource type",
     value: safeText(filters?.targetType, "", 80),
     placeholder: "Example: store_item, player, attendance",
-    hint: "Use the exact resource type shown in the Action/Target columns when narrowing further.",
+    hint: "Enter the resource type, such as store_item.",
     autocomplete: "off",
   });
   const startAt = AdminField({
     name: "logs-start-at",
     label: "From",
+    hint: "Uses your device’s time zone.",
     type: "datetime-local",
     value: localDateTimeValue(filters?.startAt),
   });
@@ -204,9 +208,10 @@ function filterPanel(filters, onApplyFilters, onClearFilters) {
   const actions = createElement("div", {
     className: "admin-logs-route__filter-actions",
     children: [
-      logsButton({ label: "Apply filters", icon: "search", type: "submit" }),
+      logsButton({ label: "Apply filters", icon: "search", type: "submit", name: "logs-apply" }),
       logsButton({
         label: "Clear filters",
+        name: "logs-clear",
         quiet: true,
         onClick() { onClearFilters?.(); },
       }),
@@ -236,9 +241,46 @@ function filterPanel(filters, onApplyFilters, onClearFilters) {
   return form;
 }
 
-function logTable(model) {
+function eventDetail(row, opener) {
+  const facts = [
+    ["Time", formatTimestamp(row.timestamp)],
+    ["Actor", row.actor],
+    ["Action", row.action],
+    ["Resource", row.target],
+    ["Category", row.category],
+    ["Outcome", row.outcome],
+  ];
+  const drawer = AdminDrawer({
+    title: "Activity details",
+    className: "admin-logs-drawer",
+    content: [
+      createElement("dl", {
+        className: "admin-logs-route__detail",
+        children: facts.map(([label, value]) => createElement("div", {
+          children: [
+            createElement("dt", { text: label }),
+            createElement("dd", { text: value }),
+          ],
+        })),
+      }),
+      createElement("h3", { text: "Recorded details" }),
+      metadataCell(row.metadata),
+    ],
+  });
+  drawer.body.setAttribute("tabindex", "0");
+  drawer.body.setAttribute("role", "region");
+  drawer.body.setAttribute("aria-label", "Recorded activity");
+  drawer.element.addEventListener("admin-dialog-close", (event) => {
+    if (event.detail.reason !== "destroyed") drawer.destroy();
+  }, { once: true });
+  drawer.open(opener);
+  return drawer;
+}
+
+function logTable(model, openDetail) {
   return AdminDataTable({
     caption: "Read-only administrator audit events",
+    wrapRecords: true,
     rows: model.logs,
     rowKey: (row) => row.rowKey,
     columns: [
@@ -257,10 +299,17 @@ function logTable(model) {
         label: "Action",
         render: (value) => createElement("code", { className: "admin-logs-route__action", text: safeText(value, "Action unavailable", 240) }),
       },
-      { key: "target", label: "Target / resource", render: (value) => safeText(value, "General operation", 160) },
+      { key: "target", label: "Resource", render: (value) => safeText(value, "General operation", 160) },
       { key: "category", label: "Category", render: (value) => safeText(value, "General", 120) },
-      { key: "outcome", label: "Status / outcome", render: statusPill },
-      { key: "metadata", label: "Safe metadata", render: metadataCell },
+      { key: "outcome", label: "Outcome", render: statusPill },
+      { key: "metadata", label: "Recorded details", sortable: false, render: (value, row) => createElement("div", {
+        className: "admin-logs-route__recorded",
+        children: [logsButton({
+          label: "View details",
+          quiet: true,
+          onClick: (event) => openDetail(row, event.currentTarget),
+        }), metadataCell(value)],
+      }) },
     ],
     emptyState: AdminEmptyState({
       title: "No audit events match",
@@ -272,30 +321,15 @@ function logTable(model) {
 
 function pagination(model, onPageChange, refreshing) {
   const { page, totalPages, hasPreviousPage, hasNextPage } = model.pagination;
-  return createElement("nav", {
+  return AdminPagination({
     className: "admin-logs-route__pagination",
-    attrs: { "aria-label": "Audit log pagination" },
-    children: [
-      createElement("p", { text: `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}` }),
-      createElement("div", {
-        children: [
-          logsButton({
-            label: "Previous",
-            icon: "chevronLeft",
-            quiet: true,
-            disabled: refreshing || !hasPreviousPage,
-            onClick() { onPageChange?.(Math.max(1, page - 1)); },
-          }),
-          logsButton({
-            label: "Next",
-            icon: "chevronRight",
-            quiet: true,
-            disabled: refreshing || !hasNextPage,
-            onClick() { onPageChange?.(Math.min(totalPages, page + 1)); },
-          }),
-        ],
-      }),
-    ],
+    label: "Audit log pagination",
+    status: `Page ${page.toLocaleString()} of ${totalPages.toLocaleString()}`,
+    hasPrevious: hasPreviousPage,
+    hasNext: hasNextPage,
+    busy: refreshing,
+    onPrevious: () => onPageChange?.(Math.max(1, page - 1)),
+    onNext: () => onPageChange?.(Math.min(totalPages, page + 1)),
   });
 }
 
@@ -312,22 +346,16 @@ function resolvedContent(model, filters, callbacks) {
           createElement("header", {
             className: "admin-logs-route__section-head",
             children: [
-              createElement("div", {
-                children: [
-                  createElement("span", { text: "Authoritative audit read" }),
-                  createElement("h2", { attrs: { id: "admin-logs-events-title" }, text: "Operational events" }),
-                ],
-              }),
-              createElement("p", { text: `${model.logs.length.toLocaleString()} rows on this page` }),
+              createElement("h2", { attrs: { id: "admin-logs-events-title" }, text: "Activity records" }),
             ],
           }),
           filterPanel(filters, callbacks.onApplyFilters, callbacks.onClearFilters),
           model.isEmpty
             ? AdminEmptyState({
-              title: "No audit events are available",
-              message: "The authoritative audit read returned no events for the selected game and filters.",
+              title: activeFilterCount(filters) ? "No activity matches these filters" : "No activity recorded",
+              message: activeFilterCount(filters) ? "Change or clear the filters to see other activity." : "Activity for this class will appear here.",
             })
-            : logTable(model),
+            : logTable(model, callbacks.openDetail),
           pagination(model, callbacks.onPageChange, callbacks.refreshing),
         ],
       }),
@@ -339,12 +367,13 @@ function safeErrorMessage(error) {
   return safeText(error?.userMessage, "The audit log could not be loaded safely. Try again.", 360);
 }
 
-export function LogsRoute({ state, filters, showUnresolvedFilters, onRefresh, onApplyFilters, onClearFilters, onPageChange } = {}) {
+export function LogsRoute({ className, state, filters, showUnresolvedFilters, onRefresh, onApplyFilters, onClearFilters, onPageChange } = {}) {
   const root = createElement("section", {
     className: "admin-logs-route",
     dataset: { adminV2State: state?.status || ADMIN_DATA_STATES.INITIAL_LOADING },
   });
   let content;
+  let drawer;
 
   if (!state || state.status === ADMIN_DATA_STATES.INITIAL_LOADING) {
     content = LogsSkeleton();
@@ -359,11 +388,15 @@ export function LogsRoute({ state, filters, showUnresolvedFilters, onRefresh, on
   } else {
     const resolved = resolvedContent(state.data, filters, {
       onApplyFilters, onClearFilters, onPageChange,
+      openDetail(row, opener) {
+        drawer?.destroy();
+        drawer = eventDetail(row, opener);
+      },
       refreshing: state.status === ADMIN_DATA_STATES.REFRESHING,
     });
     if (state.status === ADMIN_DATA_STATES.STALE) {
       content = AdminStaleState({
-        message: "Showing the last safe audit page because the latest refresh failed.",
+        message: "Couldn’t refresh. Showing the last activity records loaded.",
         retry: state.error?.retryable ? { label: "Retry logs", onClick: onRefresh } : null,
         content: resolved,
       });
@@ -374,7 +407,7 @@ export function LogsRoute({ state, filters, showUnresolvedFilters, onRefresh, on
           createElement("div", {
             className: "admin-logs-route__refresh-state",
             attrs: { role: "status", "aria-live": "polite" },
-            children: [AdminIcon({ name: "refresh", size: 16 }), "Refreshing audit events…"],
+            children: [AdminIcon({ name: "refresh", size: 16 }), "Refreshing activity…"],
           }),
           resolved,
         ],
@@ -395,7 +428,7 @@ export function LogsRoute({ state, filters, showUnresolvedFilters, onRefresh, on
         state?.status === ADMIN_DATA_STATES.INITIAL_LOADING
           ? createElement("p", {
             attrs: { role: "status" },
-            text: "Loading audit results for the requested filters and page…",
+            text: "Loading activity for these filters…",
           })
           : null,
         content,
@@ -411,12 +444,12 @@ export function LogsRoute({ state, filters, showUnresolvedFilters, onRefresh, on
     onClick: onRefresh,
   });
   const frame = AdminPageFrame({
-    eyebrow: "System",
+    eyebrow: className || "Class activity",
     title: "Logs",
-    description: "Read-only audit and operational events for the selected game. Sensitive identifiers, credentials, backend diagnostics, and unsafe metadata are intentionally suppressed.",
+    description: "Review activity for this class.",
     actions: refreshButton,
     content,
   });
   root.append(frame.element);
-  return Object.freeze({ element: root, destroy() {} });
+  return Object.freeze({ element: root, destroy() { drawer?.destroy(); } });
 }

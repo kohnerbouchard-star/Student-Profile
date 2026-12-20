@@ -94,7 +94,6 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--admin-space-1);
-  inline-size: min(23rem, 32vw);
 }
 
 .admin-inventory-route__identity strong,
@@ -106,50 +105,14 @@
 
 .admin-inventory-route__identity small,
 .admin-inventory-route__item small,
-.admin-inventory-route__action-note,
-.admin-inventory-route__range {
+.admin-inventory-route__action-note {
   color: var(--admin-color-text-muted);
   font-size: var(--admin-text-xs);
-}
-
-.admin-inventory-route__status {
-  display: inline-flex;
-  inline-size: fit-content;
-  align-items: center;
-  padding: var(--admin-space-1) var(--admin-space-2);
-  border: 1px solid var(--admin-color-line-strong);
-  border-radius: 999px;
-  background: var(--admin-color-surface-2);
-  color: var(--admin-color-text-muted);
-  font-size: var(--admin-text-xs);
-  white-space: nowrap;
-}
-
-.admin-inventory-route__status[data-status="pending"] {
-  border-color: var(--admin-color-orange);
-  color: var(--admin-color-orange);
-}
-
-.admin-inventory-route__status[data-status="approved"] {
-  border-color: var(--admin-color-cyan);
-  color: var(--admin-color-cyan);
-}
-
-.admin-inventory-route__status[data-status="rejected"] {
-  border-color: var(--admin-color-red);
-  background: var(--admin-color-red-soft);
-  color: var(--admin-color-red);
-}
-
-.admin-inventory-route__status[data-status="fulfilled"] {
-  border-color: var(--admin-color-green);
-  background: var(--admin-color-green-soft);
-  color: var(--admin-color-green);
 }
 
 .admin-inventory-route__row-actions {
   display: flex;
-  min-inline-size: max-content;
+  min-inline-size: 0;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--admin-space-2);
@@ -167,15 +130,7 @@
 }
 
 .admin-inventory-route__pagination {
-  display: flex;
-  align-items: center;
   justify-content: flex-end;
-  gap: var(--admin-space-3);
-}
-
-.admin-inventory-route__range {
-  min-inline-size: 12rem;
-  text-align: center;
 }
 
 .admin-inventory-route__refresh-state {
@@ -244,44 +199,65 @@
   gap: var(--admin-space-3);
 }
 
-@media (max-width: 900px) {
-  .admin-inventory-route__summary {
-    grid-template-columns: 1fr;
-  }
+.admin-inventory-route .admin-page-frame__header {
+  flex-wrap: wrap;
+}
 
-  .admin-inventory-route__controls {
-    grid-template-columns: 1fr;
-  }
+.admin-inventory-route__resolved {
+  grid-template-columns: minmax(0, 1fr);
+  container: inventory-queue / inline-size;
+}
 
-  .admin-inventory-route .admin-data-table__scroll {
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-  }
+.admin-inventory-route__controls {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+}
 
-  .admin-inventory-route .admin-data-table__table,
-  .admin-inventory-route .admin-data-table__table tbody {
-    display: block;
-    inline-size: 100%;
-    min-inline-size: 0;
-  }
+.admin-inventory-route :is(.admin-data-table__scroll, .admin-data-table__table) {
+  min-inline-size: 0;
+  overflow: visible;
+}
 
-  .admin-inventory-route .admin-data-table__table thead {
+.admin-inventory-route .admin-data-table__table { table-layout: fixed; }
+.admin-inventory-route .admin-data-table__record-label { display: none; }
+
+.admin-inventory-route :is(.admin-data-table__heading, .admin-data-table__cell, .admin-data-table__record-value, .admin-data-table__sort, .admin-button),
+.admin-inventory-review-dialog :is(.admin-dialog__heading-group, .admin-dialog__body, .admin-dialog__footer, .admin-field, .admin-button) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.admin-inventory-route__review-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+}
+
+.admin-inventory-route__record-status details { margin-block-start: var(--admin-space-2); }
+.admin-inventory-route__record-status summary { cursor: pointer; }
+.admin-inventory-route__record-status p { margin-block: var(--admin-space-2); }
+
+@container inventory-queue (max-width: 64rem) {
+  .admin-inventory-route .admin-data-table__scroll { border: 0; }
+  .admin-inventory-route .admin-data-table__table :is(thead, tbody),
+  .admin-inventory-route .admin-data-table__table { display: block; }
+
+  .admin-inventory-route thead tr { display: flex; flex-wrap: wrap; }
+
+  .admin-inventory-route .admin-data-table__heading { padding: var(--admin-space-2); }
+
+  .admin-inventory-route thead th:not(:has(button)) {
     position: absolute;
-    overflow: hidden;
     inline-size: 1px;
     block-size: 1px;
-    clip: rect(0 0 0 0);
+    padding: 0;
+    overflow: hidden;
     clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .admin-inventory-route .admin-data-table__row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
-    margin-block-end: var(--admin-space-4);
-    padding: var(--admin-space-4);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    margin-block: var(--admin-space-2);
     border: 1px solid var(--admin-color-line);
     border-block-start: 2px solid var(--admin-color-cyan);
     background: var(--admin-color-surface-1);
@@ -289,71 +265,44 @@
 
   .admin-inventory-route .admin-data-table__cell {
     display: grid;
-    grid-template-columns: minmax(7rem, 0.7fr) minmax(0, 1.3fr);
-    gap: var(--admin-space-3);
-    align-items: start;
-    max-inline-size: none;
-    padding: var(--admin-space-3) 0;
-    border-block-end: 1px solid var(--admin-color-line);
+    align-content: start;
+    gap: var(--admin-space-1);
     text-align: start;
   }
 
-  .admin-inventory-route .admin-data-table__cell::before {
-    content: attr(data-column);
-    color: var(--admin-color-text-faint);
-    font-family: var(--admin-font-mono);
+  .admin-inventory-route .admin-data-table__cell:is([scope="row"], [data-column="actions"]) {
+    grid-column: 1 / -1;
+  }
+
+  .admin-inventory-route .admin-data-table__record-label {
+    display: block;
+    color: var(--admin-color-text-muted);
     font-size: var(--admin-text-xs);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
   }
 
-  .admin-inventory-route .admin-data-table__cell:last-child {
-    border-block-end: 0;
-  }
-
-  .admin-inventory-route__identity,
-  .admin-inventory-route__item {
-    inline-size: 100%;
-  }
-
-  .admin-inventory-route__row-actions {
-    min-inline-size: 0;
-    justify-content: flex-start;
-  }
+  .admin-inventory-route__row-actions { justify-content: start; }
 }
 
 @media (max-width: 620px) {
-  .admin-inventory-route__pagination,
+  .admin-inventory-route__summary {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+  }
+  .admin-inventory-route__metric {
+    padding: var(--admin-space-3);
+    overflow-wrap: anywhere;
+  }
+  .admin-inventory-route__pagination { flex-wrap: wrap; }
+  .admin-inventory-review-dialog .admin-dialog__footer {
+    padding: var(--admin-space-3);
+  }
+
   .admin-inventory-route__review-actions {
-    align-items: stretch;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.65fr);
+    gap: var(--admin-space-2);
   }
 
-  .admin-inventory-route__pagination .admin-button,
   .admin-inventory-route__review-actions .admin-button {
-    inline-size: 100%;
+    padding-inline: var(--admin-space-2);
   }
-
-  .admin-inventory-route__range {
-    min-inline-size: 0;
-    order: -1;
-  }
-
-  .admin-inventory-route__review-summary {
-    grid-template-columns: 1fr;
-  }
-
-  .admin-inventory-route .admin-data-table__cell {
-    grid-template-columns: 1fr;
-    gap: var(--admin-space-1);
-  }
-}
-
-@media (max-width: 900px) {
-  .admin-inventory-route .admin-data-table__cell[data-column="player"]::before { content: "Player"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="item"]::before { content: "Item"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="quantity"]::before { content: "Requested quantity"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="status"]::before { content: "State"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="requestedAt"]::before { content: "Requested"; }
-  .admin-inventory-route .admin-data-table__cell[data-column="actions"]::before { content: "Actions"; }
 }

@@ -646,15 +646,22 @@
   }
 
   .player-terminal-mobile-nav {
-    min-height: 4.5rem;
-    padding: var(--player-space-2) max(var(--player-space-2), env(safe-area-inset-right)) max(var(--player-space-2), env(safe-area-inset-bottom)) max(var(--player-space-2), env(safe-area-inset-left));
+    container: player-mobile-nav / inline-size;
+    padding-block: 4px max(4px, env(safe-area-inset-bottom));
+    padding-inline: max(var(--player-space-2), env(safe-area-inset-left)) max(var(--player-space-2), env(safe-area-inset-right));
     border-top: 0.0625rem solid var(--player-color-line-strong);
     background: rgb(4 13 27 / 96%);
     backdrop-filter: blur(1rem);
   }
 
+  .player-terminal-mobile-nav__items {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    min-block-size: 63px;
+  }
+
   .player-terminal-mobile-nav button {
-    min-height: 3.25rem;
+    min-height: 52px;
     gap: var(--player-space-1);
     border-radius: var(--player-radius-sm);
   }
@@ -665,13 +672,33 @@
   }
 
   .player-terminal-mobile-nav button strong {
+    font-family: var(--player-font-sans);
     font-size: 0.6875rem;
     font-weight: var(--player-weight-bold);
   }
 
+  @container player-mobile-nav (max-width: 17rem) {
+    .player-terminal-mobile-nav__items {
+      /* Leave room for Finance between the shorter Home and Work labels. */
+      grid-template-columns: repeat(2, minmax(0, 1fr)) repeat(2, minmax(0, 1.35fr)) repeat(2, minmax(0, 1fr));
+    }
+
+    .player-terminal-mobile-nav button {
+      grid-column: span 2;
+      min-block-size: 44px;
+    }
+
+    .player-terminal-mobile-nav button:nth-child(n + 4) {
+      grid-column: span 3;
+    }
+
+    .player-terminal-mobile-nav button > span {
+      display: none;
+    }
+  }
+
   .player-terminal-mobile-sheet section {
     border-radius: var(--player-radius-lg) var(--player-radius-lg) 0 0;
-    background: var(--player-color-surface-2);
   }
 }
 
@@ -711,4 +738,73 @@
   .player-terminal-nav-item:focus-visible {
     transform: none;
   }
+}
+
+/* Shared controls opt in by presentation class. Action selectors remain owned by the route. */
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control {
+  min-inline-size: 0;
+  min-block-size: var(--player-control-md);
+  gap: var(--player-space-2);
+  border: 1px solid var(--player-control-outline);
+  border-radius: var(--player-radius-md);
+  background: var(--player-control-surface);
+  color: var(--player-control-ink);
+  font: var(--player-weight-semibold) var(--player-text-meta)/1.35 var(--player-control-font);
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control.player-terminal-primary-button {
+  border-color: var(--player-control-accent);
+  background: var(--player-control-accent);
+  color: var(--player-control-accent-ink);
+}
+
+:is(.player-terminal-page, .player-terminal-modal) .player-terminal-control:is(:disabled, [aria-disabled="true"]) {
+  border-color: var(--player-control-outline);
+  background: var(--player-control-surface-raised);
+  color: var(--player-control-muted);
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-choice {
+  min-height: var(--player-control-md);
+  padding: var(--player-space-2) var(--player-space-3);
+  font-size: var(--player-text-meta);
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-choice[aria-pressed="true"] {
+  border-color: var(--player-control-accent);
+  background: var(--player-control-surface-raised);
+  color: var(--player-control-accent);
+  box-shadow: inset 0 -2px 0 var(--player-control-accent);
+}
+
+.player-terminal-control-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--player-space-2);
+  min-inline-size: 0;
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-field {
+  min-inline-size: 0;
+  min-block-size: var(--player-control-md);
+  border: 1px solid var(--player-control-outline);
+  border-radius: var(--player-radius-sm);
+  color: var(--player-control-ink);
+  background: var(--player-control-surface);
+  font-family: var(--player-control-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.player-terminal-app-root .player-terminal-page .player-terminal-control-field[aria-invalid="true"] {
+  border-color: var(--player-control-error);
+}
+
+.player-terminal-app-root .player-terminal-page :is(.player-terminal-control, .player-terminal-control-field):focus-visible,
+.player-terminal-app-root :is(.player-terminal-top-actions, .player-terminal-mobile-nav) button:focus-visible,
+:is(.player-terminal-error-page, .player-terminal-modal) .player-terminal-control:focus-visible {
+  outline: 2px solid var(--player-control-accent);
+  outline-offset: 3px;
 }

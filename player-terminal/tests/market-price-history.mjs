@@ -3,13 +3,53 @@ import test from "node:test";
 import { previewData } from "../src/data/preview-data.js";
 import { installLocalControlsFlow } from "../src/features/local-controls/local-controls-flow.js";
 import { marketHistoryChart, normalizeMarketObservations } from "../src/features/market/price-history.js";
-import { renderMarketPage } from "../src/pages/market-page.js";
+import { mergeSelectedMarketHistory } from "../src/features/market/selected-market-history.js";
+import { renderMarketPage, renderSelectedMarketHistory } from "../src/pages/market-page.js";
+import { readPreviousListingPeriod } from "../src/features/market/market-previous-listing-period.js";
 
 const start = Date.parse("2026-07-18T00:00:00.000Z");
 const point = (tickIndex, ms, price = tickIndex + 10) => ({
   tickIndex, price, createdAt: new Date(start + ms).toISOString(),
 });
 const observations = (spacing) => Array.from({ length: 40 }, (_, index) => point(index, index * spacing));
+
+test("selected Market history replaces the overlapping server window once and rejects stale or invalid payloads", () => {
+  const asset = { id: "ARC", symbol: "ARC", listingCurrencyCode: "ECO" };
+  const identity = { assetId: "ARC", ticker: "ARC", listingCurrencyCode: "ECO" };
+  const current = normalizeMarketObservations([point(1, 0), point(2, 120_000), point(3, 180_000)]);
+  const latest = { ...point(7, 420_000, 0), priceDecimal: "0.0000" };
+  const replacement = { ...point(2, 300_000, 16), resolution: "5m" };
+  const response = { asset: identity, history: [latest, replacement] };
+  const merged = mergeSelectedMarketHistory(response, asset, current);
+  assert.deepEqual(merged, [current[0], replacement, latest]);
+  assert.deepEqual(mergeSelectedMarketHistory(response, asset, merged), merged);
+  assert.deepEqual(mergeSelectedMarketHistory({ asset: identity, history: [] }, asset, current), []);
+  for (const invalid of [
+    { asset: identity, history: [current[0]] },
+    { asset: identity, history: [latest, latest] },
+    { asset: identity, history: [{ ...latest, createdAt: "" }] },
+    { asset: { ...identity, listingCurrencyCode: "CRD" }, history: [latest] },
+  ]) assert.equal(mergeSelectedMarketHistory(invalid, asset, current), null);
+  const maxWindow = Array.from({ length: 200 }, (_, index) => point(index + 2, (index + 2) * 60_000));
+  const bounded = mergeSelectedMarketHistory({ asset: identity, history: maxWindow }, asset, current);
+  assert.equal(bounded.length, 200);
+  assert.equal(bounded[0].tickIndex, 2);
+});
+
+test("a scoped history response omitting the previous-close field keeps that disclosure hidden", () => {
+  const asset = { id: "ARC", symbol: "ARC", listingCurrencyCode: "ECO", history: [point(1, 0)] };
+  const data = { capabilities: { routes: { market: true }, endpointKeys: { marketAsset: true } } };
+  const omitted = readPreviousListingPeriod(undefined, asset.listingCurrencyCode);
+  const admittedUnavailable = readPreviousListingPeriod(null, asset.listingCurrencyCode);
+  assert.equal(omitted, undefined);
+  assert.deepEqual(admittedUnavailable, { status: "unavailable" });
+  const history = (previousListingPeriod) => renderSelectedMarketHistory(data, { ...asset, previousListingPeriod });
+  assert.match(history(omitted), /data-player-market-chart-latest>ECO 11/);
+  assert.match(history(omitted), /aria-labelledby="playerMarketPeriodCloseHeading" hidden/);
+  assert.doesNotMatch(history(omitted), /We couldn’t check the previous session close/);
+  assert.doesNotMatch(history(admittedUnavailable), /aria-labelledby="playerMarketPeriodCloseHeading" hidden/);
+  assert.match(history(admittedUnavailable), /We couldn’t check the previous session close/);
+});
 
 test("equal observation counts over 39 minutes and 78 days report different actual UTC coverage", () => {
   const short = marketHistoryChart(normalizeMarketObservations(observations(60_000)));
@@ -46,7 +86,7 @@ test("Market rejects undated, malformed, duplicate and noncanonical history rath
     assert.equal(marketHistoryChart(normalizeMarketObservations(invalid)), null);
   }
   const html = renderMarketPage(previewData, {});
-  assert.match(html, /No recorded price history is loaded for this asset/);
+  assert.match(html, /Price history hasn’t loaded for this asset/);
   assert.doesNotMatch(html, /class="player-terminal-chart-line"|data-player-local-action="chart-range"|1M SERIES/);
   assert.match(html, /data-player-market-order-form="buy-quote"/);
 });
@@ -65,11 +105,34 @@ test("a missed minute breaks the line and fill despite consecutive tick indexes"
   assert.equal(chart.area, "M18.00,242.00 L189.00,167.33 L189.00,242 L18.00,242 Z M531.00,92.67 L702.00,18.00 L702.00,242 L531.00,242 Z");
   assert.match(chart.coverage, /1 gap in loaded history$/);
   assert.equal(chart.count, history.length);
+  assert.deepEqual(chart.records.map(({ tickIndex, gapBefore }) => [tickIndex, gapBefore]),
+    [[1, false], [2, false], [3, true], [4, false]]);
   assert.equal(chart.latestPrice, 14);
   const html = renderRecorded(history);
   assert.ok(html.includes(chart.line));
   assert.ok(html.includes(chart.area));
   assert.ok(html.includes(chart.coverage));
+});
+
+test("the accessible recording table exposes only the same selected records and marks archived bounds", () => {
+  const archive = { ...point(1, 0, 0), priceDecimal: "0.0000", resolution: "5m" };
+  const history = [archive, ...Array.from({ length: 26 }, (_, index) => point(index + 2, (10 + index) * 60_000 + 127))];
+  const normalized = normalizeMarketObservations(history);
+  const all = marketHistoryChart(normalized);
+  const recent = marketHistoryChart(normalized, "recent");
+  assert.equal(all.records.length, 27);
+  assert.equal(recent.records.length, 24);
+  assert.deepEqual(recent.records.map(({ tickIndex }) => tickIndex), all.records.slice(-24).map(({ tickIndex }) => tickIndex));
+  assert.equal(recent.records[0].gapBefore, false);
+  assert.equal(all.records[1].gapBefore, true);
+  const html = renderRecorded(history);
+  assert.equal((html.match(/data-player-market-observation="/gu) || []).length, history.length);
+  assert.match(html, /<time datetime="2026-07-18T00:05:00\.000Z">2026-07-18 00:05:00 UTC<\/time>/u);
+  assert.match(html, /<small>5-minute archive<\/small><\/th>\s*<td role="cell"><span class="player-terminal-observation-field-label" aria-hidden="true">Price<\/span><span data-player-market-observation-price>ECO 0<\/span><small>Archived prices unavailable<\/small><\/td>/u);
+  assert.equal((html.match(/Gap in loaded history before this observation/gu) || []).length, 1);
+  const sameTime = renderRecorded([point(3, 127, 1), point(4, 127, 2)]);
+  assert.match(sameTime, /2026-07-18 00:00:00\.127 \(1 of 2\)<\/option>/u);
+  assert.match(sameTime, /2026-07-18 00:00:00\.127 \(2 of 2\)<\/option>/u);
 });
 
 test("isolated observations stay visible without attributing time gaps to outages", () => {
@@ -88,10 +151,40 @@ test("isolated observations stay visible without attributing time gaps to outage
 test("one recorded price renders a dot, acknowledges missing listing currency, and exposes no range control", () => {
   const html = renderRecorded([point(1, 0, 25)], "");
   assert.match(html, /Listing currency not reported/);
-  assert.match(html, /Recorded price: 25/);
+  assert.match(html, /Only one price recorded/);
+  assert.match(html, /<strong data-player-market-chart-latest>25<\/strong>/);
   assert.match(html, /data-player-market-chart-dot cx="360" cy="130" r="4"/);
   assert.match(html, /Last loaded history/);
   assert.doesNotMatch(html, /data-player-local-action="chart-range"/);
+});
+
+test("adjacent exact extreme history prices plot different coordinates despite equal compatibility numbers", () => {
+  const high = "99999999999999.9999", low = "99999999999999.9998";
+  const rounded = 100_000_000_000_000;
+  const history = [
+    { ...point(1, 0, rounded), priceDecimal: low, previousPriceDecimal: low, highDecimal: high, lowDecimal: low, resolution: "5m" },
+    { ...point(2, 300_000, rounded), priceDecimal: high, previousPriceDecimal: low },
+  ];
+  const normalized = normalizeMarketObservations(history);
+  assert.deepEqual(normalized, history);
+  const chart = marketHistoryChart(normalized);
+  assert.equal(chart.line, "M18.00,242.00 L702.00,18.00");
+  assert.equal(chart.latestPrice, rounded);
+  assert.equal(chart.latestPriceDecimal, high);
+  const comparison = renderRecorded(history);
+  assert.match(comparison, /<strong data-player-market-chart-latest>ECO 99,999,999,999,999\.9999<\/strong>/);
+  assert.match(comparison, /data-player-market-range-change>ECO \+0\.0001</u);
+  assert.match(comparison, /5-minute archive close</u);
+  assert.match(renderRecorded(history.map((record, index) => ({ ...record, priceDecimal: index === 0 ? high : low }))),
+    /data-player-market-range-change>ECO -0\.0001</u);
+  assert.match(renderRecorded(history.map((record) => ({ ...record, priceDecimal: high }))),
+    /data-player-market-range-change>ECO 0</u);
+  assert.match(renderRecorded(history, ""), /data-player-market-range-change>Exact price change unavailable</u);
+  assert.match(renderRecorded([history[0], point(2, 300_000, 0)]), /data-player-market-range-change>Exact price change unavailable</u);
+  assert.match(marketHistoryChart(normalizeMarketObservations(history.map((row) => ({ ...row, priceDecimal: high })))).line, /130\.00 L702\.00,130\.00/);
+  for (const unavailable of [null, rounded, "null", "1e14", "99999999999999.99999"]) {
+    assert.deepEqual(normalizeMarketObservations([{ ...history[0], priceDecimal: unavailable }]), []);
+  }
 });
 
 test("first paint, active control, last 24 observations and return all share the same chart model", (t) => {

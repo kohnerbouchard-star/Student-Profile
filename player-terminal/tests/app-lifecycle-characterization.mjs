@@ -391,16 +391,16 @@ test("mounted News retains declared topics while independently hiding failed Mar
   marketAvailable = true;
   await f.terminal.refreshResources(["market"]);
   assert.match(markup(), /MARKET STATUS<\/small><strong>OPEN/);
-  assert.match(markup(), /Last reported by Dashboard/);
+  assert.match(markup(), /From the last Dashboard update/);
   assert.match(markup(), /data-player-market-link="aurx"/);
   assert.doesNotMatch(markup(), /data-player-market-link="nova"/);
-  assert.match(markup(), /OUTSIDE · Not in the loaded Market page/);
+  assert.match(markup(), /OUTSIDE · Asset details unavailable here/);
   assert.match(markup(), /ELDORAN · Country details unavailable/);
 
   countriesAvailable = true;
   await f.terminal.refreshResources(["countries"]);
   assert.match(markup(), /data-player-country="eldoran"/);
-  assert.match(markup(), /OUTSIDE · No matching country details loaded/);
+  assert.match(markup(), /OUTSIDE · Country details unavailable/);
 
   marketAvailable = false;
   await f.terminal.refreshResources(["market"]);
@@ -481,7 +481,7 @@ for (const first of ["market", "dashboard"]) test(`mounted Market status follows
   active = "closed";
   await f.terminal.refreshResources(["dashboard"]);
   assert.match(markup(), /data-player-market-session-status="CLOSED"/);
-  assert.match(markup(), /The Stock market is closed/);
+  assert.match(markup(), /The market is closed\./);
 
   unavailable = true;
   await f.terminal.refreshResources(["dashboard"]);

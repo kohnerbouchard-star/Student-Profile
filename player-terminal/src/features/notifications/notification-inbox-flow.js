@@ -145,7 +145,16 @@ export function installNotificationInboxFlow({ mount, terminal, config }) {
     const error = readError ? `<p class="player-terminal-inline-error" role="status">${escapeHtml(readError)}</p>` : "";
     const paging = paged ? '<p>Automatic refresh is paused while older alerts are loaded.</p>' : "";
     const status = actionMessage ? `<p role="status">${escapeHtml(actionMessage)}</p>` : "";
-    const markup = `<div class="player-terminal-drawer-head"><div><span>PLAYER ALERTS</span><strong>${escapeHtml(count)}</strong></div><small>${model.items.length} loaded</small></div><div class="player-terminal-notice-list">${notices}</div>${error}${status}${paging}${loadMore}<button class="player-terminal-drawer-action" type="button" data-player-notification-refresh aria-disabled="${busy()}" ${capabilityEnabled("notifications") ? "" : "disabled"}>Refresh newest alerts</button><button class="player-terminal-drawer-action" type="button" data-player-notification-mark-read aria-disabled="${busy() || unconfirmed}" ${canLoad && names.length && capabilityEnabled("notificationsRead") ? "" : "disabled"}>${write ? "Marking read…" : markLabel}</button>`;
+    const markup = `<div class="player-terminal-drawer-head">
+      <div><span>PLAYER ALERTS</span><strong>${escapeHtml(count)}</strong></div><small>${model.items.length} loaded</small>
+    </div>
+    <div class="player-terminal-drawer-actions">
+      <button class="player-terminal-drawer-action" type="button" data-player-notification-refresh aria-disabled="${busy()}" ${capabilityEnabled("notifications") ? "" : "disabled"}>Refresh alerts</button>
+      <button class="player-terminal-drawer-action" type="button" data-player-notification-mark-read aria-disabled="${busy() || unconfirmed}" ${canLoad && names.length && capabilityEnabled("notificationsRead") ? "" : "disabled"}>${write ? "Marking read…" : markLabel}</button>
+    </div>
+    ${error}${status}${paging}
+    <div class="player-terminal-notice-list">${notices}</div>
+    ${loadMore}`;
     if (renderedHost === host && renderedMarkup === markup) return;
     renderedHost = host;
     renderedMarkup = markup;
@@ -169,7 +178,7 @@ export function installNotificationInboxFlow({ mount, terminal, config }) {
       write = null;
       unconfirmed = true;
       countStale = model.unreadCount !== null;
-      actionMessage = "Mark read outcome not confirmed. Refresh newest alerts before trying again.";
+      actionMessage = "Mark read outcome not confirmed. Refresh alerts before trying again.";
     }
     if (!nextOpen || route !== state?.route) retireRead();
     route = state?.route;
@@ -245,7 +254,7 @@ export function installNotificationInboxFlow({ mount, terminal, config }) {
       // nothing but a validated receipt can establish which rows changed.
       unconfirmed = true;
       countStale = model.unreadCount !== null;
-      actionMessage = "Mark read outcome not confirmed. Refresh newest alerts before trying again.";
+      actionMessage = "Mark read outcome not confirmed. Refresh alerts before trying again.";
     } finally {
       if (write === controller) { write = null; render(); }
     }

@@ -31,8 +31,12 @@ const paths = Object.freeze({
   connectedRunner: "player-terminal/tools/connected-marketplace-mutation-runner.mjs",
 });
 
+// The historical PR allowlist still identifies the original path.
+const suiteInput = path => path === paths.workflow
+  ? "config/ci/suites/multicurrency-marketplace-funding-v1.yml" : path;
+
 const source = Object.fromEntries(await Promise.all(
-  Object.entries(paths).map(async ([key, path]) => [key, await readFile(path, "utf8")]),
+  Object.entries(paths).map(async ([key, path]) => [key, await readFile(suiteInput(path), "utf8")]),
 ));
 
 function includesAll(label, text, required) {
@@ -235,7 +239,7 @@ includesAll("Player Marketplace page", source.playerPage, [
   'name="sourceAccountKey"',
   'name="targetAmount"',
   'data-player-marketplace-funding-form="settlement"',
-  "IMMUTABLE FUNDING QUOTE",
+  'id="marketplace-review-title">Review your total',
   "Reference",
   "Customer",
   "Effective",

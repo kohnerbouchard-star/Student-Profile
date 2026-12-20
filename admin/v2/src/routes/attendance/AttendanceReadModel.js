@@ -1,3 +1,4 @@
+import { formatAdminDateTime } from "../../core/date-time.js";
 import { createAdminErrorEnvelope } from "../../core/error-envelope.js";
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -180,19 +181,28 @@ function mutationResultPayload(result) {
   return isRecord(result?.data) ? result.data : isRecord(result) ? result : {};
 }
 
-export function safeScanOutcome(result) {
+export function safeScanOutcome(result, scope) {
   const payload = mutationResultPayload(result);
   const player = isRecord(payload.player) ? payload.player : {};
   const attendance = isRecord(payload.attendance) ? payload.attendance : {};
   const reward = isRecord(payload.reward) ? payload.reward : {};
+  if (scope && (payload.ok !== true || !isRecord(payload.player)
+    || (payload.gameSession != null && payload.gameSession.id !== scope.gameId)
+    || attendance.attendanceDate !== scope.expectedAttendanceDate
+    || typeof attendance.wasCreated !== "boolean" || !ATTENDANCE_STATUSES.has(attendance.status))) {
+    throw createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true });
+  }
   const amount = safeNumber(reward.amount);
   const currency = safeText(reward.currencyCode, 16).toUpperCase();
   const created = attendance.wasCreated !== false;
   const status = normalizedStatus(attendance, "present");
+  const clockedInAt = safeTimestamp(attendance.clockedInAt);
+  const scanTimeZone = safeText(attendance.timezone, 80);
   return Object.freeze({
     name: safeText(player.displayName, 240) || "Player",
     status,
     created,
+    recordedAt: clockedInAt ? formatAdminDateTime(clockedInAt, { timeZone: scanTimeZone || "UTC", seconds: true }) : "",
     rewardText: amount === null ? "" : `${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}${currency ? ` ${currency}` : ""}`,
   });
 }

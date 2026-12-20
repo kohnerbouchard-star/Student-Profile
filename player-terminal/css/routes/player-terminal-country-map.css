@@ -1,0 +1,223 @@
+/* Shared country geometry and the World viewport. Dashboard frame and HUD stay route-owned. */
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-command-map .player-terminal-world-map,
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-command-map .player-terminal-world-map {
+  z-index: 1;
+  object-fit: contain;
+  object-position: center;
+  opacity: 0.88;
+  filter: saturate(0.96) contrast(1.08) brightness(0.76);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-world-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(circle at center, transparent 38%, rgb(2 8 16 / 28%) 74%, rgb(2 8 16 / 76%) 100%),
+    linear-gradient(180deg, rgb(2 8 16 / 18%), transparent 24%, transparent 72%, rgb(2 8 16 / 46%));
+  pointer-events: none;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-overlay {
+  z-index: 4;
+  overflow: visible;
+  pointer-events: auto;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region {
+  cursor: pointer;
+  outline: none;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-hit {
+  fill: rgb(255 255 255 / 0.001);
+  stroke: transparent;
+  stroke-width: 18;
+  vector-effect: non-scaling-stroke;
+  pointer-events: all;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-fill {
+  fill: var(--country-color);
+  fill-opacity: 0.015;
+  stroke: none;
+  pointer-events: none;
+  transition: fill-opacity var(--player-motion-fast) var(--player-ease-out);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-border {
+  fill: none;
+  stroke: var(--country-color);
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-opacity: 0.48;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+  filter: var(--player-country-glow, url(#playerCountryGlow));
+  transition: stroke-opacity var(--player-motion-fast) var(--player-ease-out), stroke-width var(--player-motion-fast) var(--player-ease-out);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-marker {
+  color: var(--country-color);
+  opacity: 0.88;
+  pointer-events: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform var(--player-motion-fast) var(--player-ease-out), opacity var(--player-motion-fast) var(--player-ease-out);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-marker circle:first-child {
+  fill: rgb(2 8 16 / 88%);
+  stroke: var(--country-color);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-marker circle:last-child {
+  fill: var(--country-color);
+  filter: drop-shadow(0 0 0.35rem var(--country-color));
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region:is(:hover, :focus-visible) .player-terminal-country-fill {
+  fill-opacity: 0.16;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region:is(:hover, :focus-visible) .player-terminal-country-border {
+  stroke-width: 2.4;
+  stroke-opacity: 1;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region:is(:hover, :focus-visible) .player-terminal-country-marker {
+  opacity: 1;
+  transform: scale(1.28);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region:focus-visible .player-terminal-country-border {
+  stroke: var(--player-color-text);
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region.is-home-country .player-terminal-country-fill {
+  fill-opacity: 0.09;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region.is-home-country .player-terminal-country-border {
+  stroke-width: 2;
+  stroke-opacity: 0.98;
+}
+
+:is(.player-terminal-dashboard-page, .player-terminal-world-country-map) .player-terminal-country-region.is-home-country .player-terminal-country-marker circle:first-child {
+  stroke-width: 2.2;
+}
+
+.player-terminal-world-country-map {
+  --player-country-glow: url(#playerWorldCountryGlow);
+  display: grid;
+  gap: var(--player-space-3);
+  min-width: 0;
+  margin: 0;
+}
+
+.player-terminal-world-country-map .player-terminal-world-map-viewport {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  aspect-ratio: 1672 / 941;
+  margin: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--player-color-line-strong);
+  border-radius: var(--player-radius-md);
+  background: var(--player-color-canvas);
+  touch-action: pan-y;
+}
+
+.player-terminal-world-country-map [data-player-country-map-stage] {
+  position: absolute;
+  inset: 0;
+  transform: translate(var(--player-map-pan-x, 0%), var(--player-map-pan-y, 0%)) scale(var(--player-map-scale, 1));
+}
+
+.player-terminal-world-country-map :is(.player-terminal-country-region, .player-terminal-world-map-controls button) {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.player-terminal-world-country-map :is([data-player-country-map-viewport], .player-terminal-world-map-controls button):focus-visible {
+  outline: 0.125rem solid var(--player-color-text);
+  outline-offset: 0.125rem;
+}
+
+.player-terminal-world-country-map [data-player-country-map-viewport].can-pan {
+  cursor: grab;
+  touch-action: none;
+}
+
+.player-terminal-world-country-map [data-player-country-map-viewport].is-panning,
+.player-terminal-world-country-map [data-player-country-map-viewport].is-panning .player-terminal-country-region {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.player-terminal-world-country-map .player-terminal-country-outline {
+  fill: none;
+  stroke: var(--player-color-text-muted);
+  stroke-opacity: 0.32;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.player-terminal-world-country-map figcaption {
+  display: grid;
+  gap: var(--player-space-2);
+  min-width: 0;
+}
+
+.player-terminal-world-country-map figcaption p {
+  margin: 0;
+  color: var(--player-color-text-muted);
+  font-size: var(--player-text-meta);
+  line-height: 1.45;
+}
+
+.player-terminal-world-map-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--player-space-2);
+}
+
+.player-terminal-world-map-controls[hidden] {
+  display: none;
+}
+
+.player-terminal-world-map-controls button {
+  min-width: var(--player-control-md);
+  min-height: var(--player-control-md);
+  padding-inline: var(--player-space-3);
+  border: 0.0625rem solid var(--player-color-line-strong);
+  border-radius: var(--player-radius-sm);
+  background: var(--player-color-surface-1);
+  color: var(--player-color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.player-terminal-world-map-controls button[aria-disabled="true"] {
+  opacity: 0.56;
+  cursor: default;
+}
+
+.player-terminal-world-map-controls output {
+  color: var(--player-color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

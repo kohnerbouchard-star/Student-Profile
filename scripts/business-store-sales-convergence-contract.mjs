@@ -83,8 +83,8 @@ const [
     "backend/supabase/functions/game-data-purger/runtimeBinding.test.ts",
     "utf8",
   ),
-  readFile(".github/workflows/business-store-sales-convergence-v2.yml", "utf8"),
-  readFile(".github/workflows/edge-function-inventory-converge.yml", "utf8"),
+  readFile("config/ci/suites/business-store-sales-convergence-v2.yml", "utf8"),
+  Promise.all([readFile(".github/workflows/deploy-staging.yml", "utf8"), readFile(".github/workflows/promote-production.yml", "utf8")]).then(([staging, production]) => ({ staging, production })),
   readFile(
     "docs/operations/contracts/player-cross-cutting/pr-680.json",
     "utf8",
@@ -151,89 +151,26 @@ for (const manifestSection of ["allowedPaths", "requiredFiles"]) {
   }
 }
 
-const edgeConvergenceEvents = edgeConvergenceWorkflow.slice(
-  edgeConvergenceWorkflow.indexOf("\non:\n") + 1,
-  edgeConvergenceWorkflow.indexOf("\npermissions:"),
-);
-assert.deepEqual(
-  [...edgeConvergenceEvents.matchAll(/^  ([a-z_]+):/gmu)].map((match) =>
-    match[1]
-  ),
-  ["workflow_dispatch", "push"],
-  "Edge inventory convergence accepts explicit release dispatch and inert main-push events only",
-);
-assert.match(
-  edgeConvergenceEvents,
-  /\n  push:\n    branches:\n      - main\n    paths:/u,
-  "Edge inventory convergence must keep the bounded main push path filter",
-);
-assert.equal(
-  (edgeConvergenceWorkflow.match(/if: github\.event_name == 'workflow_dispatch' && inputs\.release_authorized == true && github\.ref == 'refs\/heads\/main'/gu) || []).length,
-  2,
-  "Both staging and production require an explicit authorized main release; pushes cannot deploy",
-);
-assert.doesNotMatch(
-  edgeConvergenceEvents,
-  /(?:pull_request(?:_target)?|workflow_run|repository_dispatch|schedule|cron):/u,
-  "Edge convergence must not acquire a PR writer, indirect release event, or scheduler",
-);
-export function assertBusinessWorkerEdgeDeployment(edgeConvergenceWorkflow, edgeManifest) {
+export function assertBusinessWorkerEdgeDeployment(workflows, edgeManifest) {
   assert.deepEqual(
     deploymentPlan(edgeManifest).filter(({ slug }) => slug === "business-operations-worker"),
     [{ slug: "business-operations-worker", verifyJwt: false }],
-    "The validated deployment plan must include the Business operations worker exactly once with its service-role boundary",
+    "The canonical deployment plan must include the Business worker exactly once with its custom-auth boundary",
   );
-  assert.equal(
-    edgeConvergenceWorkflow.split("  MANIFEST_PATH: backend/supabase/edge-function-manifest.json\n").length - 1,
-    1,
-    "Both deployment jobs must use the validated canonical manifest",
-  );
-  const edgeStagingJobStart = edgeConvergenceWorkflow.indexOf("\n  staging:\n");
-  const edgeProductionJobStart = edgeConvergenceWorkflow.indexOf("\n  production:\n");
-  assert.ok(
-    edgeStagingJobStart >= 0 && edgeProductionJobStart > edgeStagingJobStart,
-    "Edge convergence must retain ordered staging and production jobs",
-  );
-  const edgeEnvironmentJobs = {
-    staging: edgeConvergenceWorkflow.slice(edgeStagingJobStart, edgeProductionJobStart),
-    production: edgeConvergenceWorkflow.slice(edgeProductionJobStart),
-  };
-  const expectedDeploymentLines = [
-    "set -euo pipefail",
-    "node scripts/edge-function-inventory/deployment-plan.mjs \"$MANIFEST_PATH\" \\",
-    "  > \"$RUNNER_TEMP/edge-deployment-plan.tsv\"",
-    "while IFS=$'\\t' read -r slug verify_jwt; do",
-    "  args=(--workdir backend --project-ref \"$__ENVIRONMENT___PROJECT_REF\")",
-    "  case \"$verify_jwt\" in",
-    "    true) ;;",
-    "    false) args+=(--no-verify-jwt) ;;",
-    "    *) echo \"Invalid deployment JWT setting for $slug\" >&2; exit 1 ;;",
-    "  esac",
-    "  supabase functions deploy \"$slug\" \"${args[@]}\"",
-    "done < \"$RUNNER_TEMP/edge-deployment-plan.tsv\"",
-  ];
-  for (const [environment, source] of Object.entries(edgeEnvironmentJobs)) {
-    const marker = `      - name: Deploy exact ${environment} canonical runtime\n`;
-    assert.equal(source.split(marker).length - 1, 1, `${environment} must have one deployment step`);
-    const step = source.split(marker)[1].split("\n      - name:")[0];
-    const script = step.split("        run: |\n")[1]?.split("\n")
-      .map((line) => line.replace(/^          /u, "")).join("\n").trim();
-    assert.equal(
-      script,
-      expectedDeploymentLines.join("\n").replace("__ENVIRONMENT__", environment.toUpperCase()),
-      `${environment} must execute the entire validated plan exactly once with exact project/JWT flags and fail-fast semantics`,
-    );
-    assert.equal(
-      [...source.matchAll(/^\s+'POST business-operations-worker' \\$/gmu)].length,
-      1,
-      `${environment} Edge security smoke must probe the Business operations worker exactly once`,
-    );
+  assert.deepEqual(Object.keys(workflows).sort(), ["production", "staging"]);
+  for (const [environment, source] of Object.entries(workflows)) {
+    assert.match(source, new RegExp(`environment: ${environment}\\n`));
+    assert.match(source, /if: github.ref == 'refs\/heads\/main'/);
+    assert.match(source, /persist-credentials: false/);
+    assert.match(source, new RegExp(`RELEASE_OPERATION: ${environment}\\n`));
+    assert.equal((source.match(new RegExp(`cli\\.mjs ${environment} --candidate`, 'g')) ?? []).length, 1,
+      "The environment must invoke the sole manifest-bound deployment owner once");
+    assert.doesNotMatch(source, /supabase functions deploy|continue-on-error:|false &&/);
   }
-  assert.equal(
-    [...edgeConvergenceWorkflow.matchAll(/business-operations-worker/gu)].length,
-    2,
-    "The worker is selected by the manifest plan; only both explicit smoke probes name it in the workflow",
-  );
+  assert.match(workflows.staging, /ref: \$\{\{ needs.candidate.outputs.source_commit \}\}/);
+  assert.match(workflows.production, /ref: \$\{\{ needs.resolve.outputs.source_commit \}\}/);
+  assert.match(workflows.production, /verify-run.*--kind staging/);
+  assert.match(workflows.production, /--staging-receipt/);
 }
 assertBusinessWorkerEdgeDeployment(
   edgeConvergenceWorkflow,

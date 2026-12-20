@@ -31,6 +31,8 @@ const PRIVATE_UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-
 const VIEWPORTS = Object.freeze([
   Object.freeze({ width: 1440, height: 900 }),
   Object.freeze({ width: 1024, height: 768 }),
+  Object.freeze({ width: 768, height: 1024 }),
+  Object.freeze({ width: 360, height: 800 }),
   Object.freeze({ width: 390, height: 844 }),
   Object.freeze({ width: 320, height: 568 }),
 ]);
@@ -178,6 +180,9 @@ async function installWorldContract(page, scenario, mutationCalls) {
       return jsonRoute(route, 200, envelope({ history: data.history }));
     }
     if (pathname === `${prefix}/effects`) {
+      if (scenario === "partial") {
+        return route.fulfill({ status: 200, contentType: "text/plain", body: ADMIN_V2_RAW_BACKEND_DIAGNOSTIC });
+      }
       assert.equal(url.searchParams.get("status"), "all");
       assert.equal(url.searchParams.get("limit"), "250");
       return jsonRoute(route, 200, envelope({
@@ -189,7 +194,7 @@ async function installWorldContract(page, scenario, mutationCalls) {
   });
 }
 
-async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT) {
+async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEWPORT, zoom = 100) {
   const runId = randomUUID();
   const context = await browser.newContext({ viewport, colorScheme: "dark", reducedMotion: "reduce" });
   await context.addCookies([
@@ -216,6 +221,13 @@ async function createRuntime(browser, fixture, scenario, viewport = DEFAULT_VIEW
   });
   const mutationCalls = [];
   await installWorldContract(page, scenario, mutationCalls);
+  if (zoom !== 100) {
+    await page.route("**/admin/v2/styles/routes/news-events.css", async (route) => {
+      const response = await route.fetch();
+      const stylesheet = await response.text();
+      await route.fulfill({ response, body: `${stylesheet}\nhtml { font-size: ${zoom}%; }` });
+    });
+  }
   await page.goto(`${fixture.origin}/admin/v2.html?game=${encodeURIComponent(ADMIN_V2_FIXTURE_GAME_ID)}#news-events`, {
     waitUntil: "domcontentloaded",
     timeout: 15_000,
@@ -258,15 +270,63 @@ async function assertNoPrivateIds(page, label) {
   assert.equal(exposure.text.includes(ADMIN_V2_RAW_BACKEND_DIAGNOSTIC), false);
 }
 
-async function responsiveScenario(browser, fixture, viewport) {
-  const runtime = await createRuntime(browser, fixture, "many", viewport);
+async function responsiveScenario(browser, fixture, viewport, zoom = 100) {
+  const runtime = await createRuntime(browser, fixture, "many", viewport, zoom);
   try {
     await waitForState(runtime.page, "ready");
-    await assertNoHorizontalOverflow(runtime.page, `responsive ${viewport.width}x${viewport.height}`);
+    const { page } = runtime;
+    assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), `${16 * zoom / 100}px`);
+    const label = `${viewport.width}px at ${zoom}% text`;
+    await assertNoHorizontalOverflow(page, label);
+    const route = page.locator(".admin-news-events");
+    assert.match(await route.locator(".admin-page-frame__description").innerText(), /^Class: Northreach/);
+    const search = page.getByLabel("Search News & Events");
+    await search.scrollIntoViewIfNeeded();
+    const overflow = await route.locator(".admin-news-events__controls, .admin-data-table__scroll, .admin-data-table__row, .admin-news-events__schedule").evaluateAll((nodes) =>
+      nodes.filter((node) => node.scrollWidth > node.clientWidth + 1).map((node) => node.className));
+    assert.deepEqual(overflow, [], label);
+    if (zoom === 100 && [390, 1440].includes(viewport.width)) {
+      await route.locator(".admin-news-events__timeline").evaluate((node) => node.scrollIntoView());
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, `timeline-${viewport.width}.png`) });
+    }
+    await page.getByLabel("Timeline status", { exact: true }).selectOption("failed");
+    const detail = route.getByRole("button", { name: "View details" });
+    await detail.focus();
+    await page.keyboard.press("Enter");
+    const drawer = page.getByRole("dialog", { name: "News publication detail" });
+    await drawer.waitFor({ state: "visible" });
+    assert.match(await drawer.innerText(), /Individual player delivery isn’t shown here/);
+    const reason = drawer.getByLabel("Recovery reason");
+    await reason.focus();
+    const submit = drawer.getByRole("button", { name: "Recover failed publication" });
+    await page.keyboard.press("Tab");
+    assert.equal(await submit.evaluate((node) => document.activeElement === node), true);
+    const drawerFits = await drawer.evaluate((node) => {
+      const body = node.querySelector(".admin-dialog__body");
+      return body.scrollWidth <= body.clientWidth + 1;
+    });
+    assert.equal(drawerFits, true, label);
+    await page.waitForFunction(() => {
+      const button = document.activeElement;
+      const body = button?.closest(".admin-dialog__body");
+      if (!body) return false;
+      const rect = button.getBoundingClientRect();
+      const clip = body.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth + 1 && rect.top >= clip.top - 1
+        && rect.bottom <= Math.min(clip.bottom, innerHeight) + 1;
+    });
+    if (zoom === 100 && viewport.width === 390) {
+      await page.screenshot({ path: path.join(EVIDENCE_DIRECTORY, "retry-390.png") });
+    }
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
+    assert.equal(await detail.evaluate((node) => document.activeElement === node), true);
+    assert.deepEqual(runtime.mutationCalls, []);
+    await page.getByLabel("Timeline status", { exact: true }).selectOption("all");
     await assertNoPrivateIds(runtime.page, `responsive ${viewport.width}x${viewport.height}`);
     const body = await runtime.page.locator("body").innerText();
     assert.match(body, /항만 혼잡과 공급 제약/);
-    assert.match(body, /Read-only publication monitor/);
+    assert.match(body, /Publication and delivery/);
     assert.doesNotMatch(body, /Create news|Create event|Schedule event|Edit news/i);
     assert.deepEqual(runtime.browserErrors, [], `responsive ${viewport.width}x${viewport.height} emitted browser errors`);
   } finally {
@@ -283,7 +343,7 @@ async function filtersAndRecoveryScenario(browser, fixture) {
     await runtime.page.waitForTimeout(50);
     assert.equal(await runtime.page.locator(".admin-news-events .admin-data-table__row").count(), 1);
     await search.fill("");
-    await runtime.page.getByLabel("Lifecycle", { exact: true }).selectOption("failed");
+    await runtime.page.getByLabel("Timeline status", { exact: true }).selectOption("failed");
     await runtime.page.waitForTimeout(50);
     const rows = runtime.page.locator(".admin-news-events .admin-data-table__row");
     assert.equal(await rows.count(), 1);
@@ -308,7 +368,7 @@ async function emptyScenario(browser, fixture) {
   try {
     await waitForState(runtime.page, "empty");
     const body = await runtime.page.locator("body").innerText();
-    assert.match(body, /No authoritative news or events yet/);
+    assert.match(body, /No news or events yet/);
     await assertNoHorizontalOverflow(runtime.page, "empty");
     await assertNoPrivateIds(runtime.page, "empty");
     assert.deepEqual(runtime.browserErrors, [], "empty emitted browser errors");
@@ -325,7 +385,7 @@ async function dueCheckpointScenario(browser, fixture) {
     assert.match(await schedule.getByRole("status").innerText(), /Checkpoints due among campaigns shown .*: 1\./);
     assert.equal(await schedule.locator("time").getAttribute("datetime"), DUE_CHECKPOINT);
     assert.deepEqual(await schedule.locator("li [data-status]").allTextContents(), ["Active"]);
-    assert.match(await runtime.page.locator("body").innerText(), /No authoritative news or events yet/);
+    assert.match(await runtime.page.locator("body").innerText(), /No news or events yet/);
     assert.deepEqual(runtime.mutationCalls, []);
     await assertNoHorizontalOverflow(runtime.page, "due checkpoint");
     await assertNoPrivateIds(runtime.page, "due checkpoint");
@@ -344,6 +404,23 @@ async function staleScenario(browser, fixture) {
     assert.match(await runtime.page.locator("body").innerText(), /most recently resolved News & Events data/i);
     await assertNoPrivateIds(runtime.page, "stale");
     assert.deepEqual(runtime.browserErrors, [], "stale emitted browser errors");
+  } finally {
+    await runtime.context.close();
+  }
+}
+
+async function partialScenario(browser, fixture) {
+  const runtime = await createRuntime(browser, fixture, "partial");
+  try {
+    await waitForState(runtime.page, "ready");
+    const route = runtime.page.locator(".admin-news-events");
+    await route.getByText("News publication status is unavailable", { exact: true }).waitFor();
+    assert.equal(await route.locator('[data-news-events-metric="news"] output').innerText(), "Unavailable");
+    assert.equal(await route.locator('[data-news-events-metric="events"] output').innerText(), "1");
+    assert.match(await route.locator(".admin-data-table__row").innerText(), /Event recorded/);
+    assert.deepEqual(runtime.mutationCalls, []);
+    assert.deepEqual(runtime.browserErrors, []);
+    await assertNoPrivateIds(runtime.page, "partial");
   } finally {
     await runtime.context.close();
   }
@@ -370,7 +447,11 @@ const checks = [];
 try {
   for (const viewport of VIEWPORTS) {
     await responsiveScenario(browser, fixture, viewport);
-    checks.push(`responsive-${viewport.width}x${viewport.height}`);
+    checks.push(`responsive-${viewport.width}x${viewport.height}-100`);
+    if ([360, 390, 768, 1440].includes(viewport.width)) {
+      await responsiveScenario(browser, fixture, viewport, 200);
+      checks.push(`responsive-${viewport.width}x${viewport.height}-200`);
+    }
   }
   await filtersAndRecoveryScenario(browser, fixture);
   checks.push("filters-detail-recovery");
@@ -380,6 +461,8 @@ try {
   checks.push("stored-due-checkpoint-without-outcomes");
   await staleScenario(browser, fixture);
   checks.push("stale");
+  await partialScenario(browser, fixture);
+  checks.push("partial-publication-feed");
   await failedScenario(browser, fixture);
   checks.push("failed-safe-errors");
 } finally {

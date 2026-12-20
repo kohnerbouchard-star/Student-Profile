@@ -26,6 +26,12 @@ export interface StaffSignupVerificationEmailDependencies {
 const RESEND_EMAIL_ENDPOINT = "https://api.resend.com/emails";
 const AUTH_EMAIL_SENDER_NAME = "Econovaria Security";
 const STAGING_PROJECT_REF = "eecvbssdvarfcykcfrny";
+const CLEAN_STAGING_PROJECT_REF = "hyagywlfurjjscsfxhkr";
+const CLEAN_STAGING_HOST = `${CLEAN_STAGING_PROJECT_REF}.supabase.co`;
+const CLEAN_STAGING_DATABASE = `https://${CLEAN_STAGING_HOST}`;
+const CLEAN_STAGING_BROWSER =
+  /^https:\/\/econovaria-staging-clean-[a-z0-9]{9}-econovaria\.vercel\.app\/?$/u;
+const VERIFICATION_EDGE_PATH = "/functions/v1/admin-email-verification";
 const STAGING_NOTICE = "STAGING ENVIRONMENT — TEST ACCOUNT MESSAGE";
 const TOKEN_HASH_PATTERN = /^[A-Za-z0-9_-]{16,256}$/u;
 const UUID_PATTERN =
@@ -60,19 +66,16 @@ export async function sendStaffSignupVerificationEmail(
   const from = normalizeAuthEmailFrom(
     environmentValue("ECONOVARIA_AUTH_EMAIL_FROM"),
   );
-  const verificationBaseUrl = verificationUrl(environmentValue);
-  if (!apiKey || !from || !verificationBaseUrl) return false;
+  const target = verificationTarget(environmentValue, input);
+  if (!apiKey || !from || !target) return false;
 
   // Authentication-link click tracking must be disabled on the provider sending
   // domain. Tracking systems can rewrite single-use verification URLs. Delivery,
   // bounce and complaint telemetry may remain enabled.
-  const verificationUrlValue = new URL(verificationBaseUrl);
-  verificationUrlValue.searchParams.set("token_hash", input.tokenHash);
-  verificationUrlValue.searchParams.set("type", input.verificationType);
+  const { url: verificationUrlValue, environmentNotice } = target;
   const idempotencyKey =
     `staff-signup-verification/${input.signupRequestId}/${deliveryVersion}`;
   const expiryLabel = expiresAt.toISOString();
-  const environmentNotice = verificationEnvironmentNotice(environmentValue);
   const subjectPrefix = environmentNotice ? "[STAGING] " : "";
   const subject =
     `${subjectPrefix}Confirm your Econovaria administrator email`;
@@ -143,22 +146,48 @@ function normalizeAuthEmailFrom(rawValue: string): string {
   return `${AUTH_EMAIL_SENDER_NAME} <${senderEmail}>`;
 }
 
-function verificationUrl(
+function verificationTarget(
   environmentValue: (name: string) => string,
-): string {
+  input: StaffSignupVerificationEmailInput,
+): { url: URL; environmentNotice: string } | null {
   const configured = environmentValue("ECONOVARIA_EMAIL_VERIFICATION_URL");
-  const supabaseUrl = environmentValue("SUPABASE_URL").replace(/\/+$/u, "");
+  const database = environmentValue("SUPABASE_URL");
+  const browser = environmentValue("ECONOVARIA_BROWSER_ORIGIN");
+  if (database === CLEAN_STAGING_DATABASE || database === CLEAN_STAGING_DATABASE + "/") {
+    if (!CLEAN_STAGING_BROWSER.test(browser)) return null;
+    const url = new URL("/auth/security-review.html", browser);
+    if (
+      configured && configured !== CLEAN_STAGING_DATABASE + VERIFICATION_EDGE_PATH &&
+      configured !== url.href
+    ) return null;
+    // The initial review GET must carry no verification parameters.
+    url.hash = new URLSearchParams({
+      project_ref: CLEAN_STAGING_PROJECT_REF,
+      type: input.verificationType,
+      token_hash: input.tokenHash,
+    }).toString();
+    return { url, environmentNotice: STAGING_NOTICE };
+  }
+
+  // Never fall back to query-string delivery for a mismatched clean staging binding.
+  if (CLEAN_STAGING_BROWSER.test(browser)) return null;
+  const supabaseUrl = database.replace(/\/+$/u, "");
   const candidate = configured ||
-    (supabaseUrl
-      ? `${supabaseUrl}/functions/v1/admin-email-verification`
-      : "");
+    (supabaseUrl ? supabaseUrl + VERIFICATION_EDGE_PATH : "");
   try {
-    const parsed = new URL(candidate);
-    if (parsed.protocol !== "https:") return "";
-    if (parsed.username || parsed.password || parsed.hash) return "";
-    return parsed.href;
+    const url = new URL(candidate);
+    if (url.protocol !== "https:") return null;
+    if (url.username || url.password || url.hash) return null;
+    if (
+      (database && new URL(database).hostname === CLEAN_STAGING_HOST) ||
+      url.hostname === CLEAN_STAGING_HOST ||
+      CLEAN_STAGING_BROWSER.test(url.origin)
+    ) return null;
+    url.searchParams.set("token_hash", input.tokenHash);
+    url.searchParams.set("type", input.verificationType);
+    return { url, environmentNotice: verificationEnvironmentNotice(environmentValue) };
   } catch {
-    return "";
+    return null;
   }
 }
 

@@ -1,18 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
 const WORKFLOWS = Object.freeze([
-  ".github/workflows/admin-scroll-integrity.yml",
-  ".github/workflows/beta-security-contract.yml",
-  ".github/workflows/database-replay.yml",
-  ".github/workflows/player-terminal-verify.yml",
-  ".github/workflows/production-web-session-secrets.yml",
-  ".github/workflows/workflow-action-pinning.yml",
+  "config/ci/suites/admin-scroll-integrity.yml",
+  "config/ci/suites/beta-security-contract.yml",
+  ".github/workflows/release-pipeline-ci.yml",
+  ".github/workflows/deploy-staging.yml",
+  ".github/workflows/promote-production.yml",
+  ".github/workflows/release-verify.yml",
+  ".github/workflows/release-recovery.yml",
+  ".github/workflows/database-backup.yml",
+  "config/ci/suites/player-terminal-verify.yml",
+  "config/ci/suites/workflow-action-pinning.yml",
 ]);
 
 const IMMUTABLE_REVISION = /^[0-9a-f]{40}$/u;
-const USES_LINE = /^\s*uses:\s*([^\s#]+)(?:\s+#.*)?$/gmu;
+const USES_LINE = /^\s*(?:-\s+)?uses:\s*([^\s#]+)(?:\s+#.*)?$/gmu;
 
 function thirdPartyActionReferences(source) {
   return [...source.matchAll(USES_LINE)]
@@ -35,6 +39,15 @@ test("merge-critical workflows pin third-party actions to full commit SHAs", () 
         IMMUTABLE_REVISION,
         `${workflow} must pin ${reference.slice(0, separator)} to a full 40-character commit SHA.`,
       );
+    }
+  }
+});
+
+test("all active workflows pin external actions including list-form steps", () => {
+  for (const name of readdirSync(".github/workflows").filter(name => /\.ya?ml$/.test(name))) {
+    const source = readFileSync(".github/workflows/" + name, "utf8");
+    for (const action of thirdPartyActionReferences(source)) {
+      assert.match(action, /^[A-Za-z0-9._/-]+@[a-f0-9]{40}$/u, name + ": " + action);
     }
   }
 });

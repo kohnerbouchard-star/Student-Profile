@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const workflowPath = path.join(
   repositoryRoot,
-  ".github/workflows/canonical-fx-authority-v1.yml",
+  "config/ci/suites/canonical-fx-authority-v1.yml",
 );
 const workflow = await readFile(workflowPath, "utf8");
 const rootPackage = JSON.parse(

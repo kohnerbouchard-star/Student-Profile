@@ -14,7 +14,7 @@ const files = {
   repository: "backend/src/domains/store/infrastructure/supabaseStoreWithdrawalRepository.ts",
   index: "backend/src/domains/store/index.ts",
   scope: "docs/roadmaps/business-phase9-store-withdrawal-safety-scope-v1.md",
-  workflow: ".github/workflows/business-store-withdrawal-safety-v2.yml",
+  workflow: "config/ci/suites/business-store-withdrawal-safety-v2.yml",
 };
 
 const source = Object.fromEntries(

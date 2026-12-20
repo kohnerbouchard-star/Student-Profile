@@ -15,30 +15,25 @@ function safeList(value) {
   return Array.isArray(value) ? value : [];
 }
 
+const LIVE_INDICATOR_STATES = Object.freeze({
+  connected: { tone: "green", label: "LIVE", detail: "Connected" },
+  updating: { tone: "amber", label: "UPDATING", detail: "Refreshing data" },
+  reconnecting: { tone: "amber", label: "RECONNECTING", detail: "Waiting to reconnect" },
+  offline: { tone: "red", label: "OFFLINE", detail: "Cached information" },
+  error: { tone: "red", label: "UNAVAILABLE", detail: "Last update failed" },
+});
+
 export function renderLiveIndicator(live = {}) {
   const status = String(live.status || "connected").toLowerCase();
-  const tone = status === "offline" || status === "error"
-    ? "red"
-    : status === "reconnecting" || status === "updating"
-      ? "amber"
-      : "green";
-  const label = status === "offline"
-    ? "OFFLINE"
-    : status === "reconnecting"
-      ? "RECONNECTING"
-      : status === "updating"
-        ? "UPDATING"
-        : "LIVE";
+  const state = Object.hasOwn(LIVE_INDICATOR_STATES, status)
+    ? LIVE_INDICATOR_STATES[status]
+    : LIVE_INDICATOR_STATES.error;
   const updatedAt = Number(live.updatedAt || 0);
   const ageSeconds = updatedAt > 0 ? Math.max(0, Math.floor((Date.now() - updatedAt) / 1000)) : null;
-  const detail = status === "offline"
-    ? "Cached information"
-    : ageSeconds === null
-      ? "Connected"
-      : ageSeconds < 2
-        ? "Updated now"
-        : `Updated ${ageSeconds}s ago`;
-  return `<span class="player-terminal-live-indicator is-${tone}" data-player-live-status="${escapeHtml(status)}" role="status" aria-live="polite"><i aria-hidden="true"></i><strong>${escapeHtml(label)}</strong><small>${escapeHtml(detail)}</small></span>`;
+  const showAge = ageSeconds !== null && (status === "connected" || status === "updating" || status === "reconnecting");
+  let detail = state.detail;
+  if (showAge) detail = ageSeconds < 2 ? "Updated now" : `Updated ${ageSeconds}s ago`;
+  return `<span class="player-terminal-live-indicator is-${state.tone}" data-player-live-status="${escapeHtml(status)}" role="status" aria-live="polite"><i aria-hidden="true"></i><strong>${state.label}</strong><small>${escapeHtml(detail)}</small></span>`;
 }
 
 export function renderSectionHeader({ eyebrow = "", title, detail = "", actionHtml = "", live = null } = {}) {
@@ -59,14 +54,14 @@ export function renderActionCard({ title, detail = "", meta = "", iconName = "ch
 }
 
 export function renderChoiceQuestion(question, { namePrefix = "contractChoice", selected = {} } = {}) {
-  const questionId = safeText(question?.id || question?.questionId || question?.key);
+  const questionId = safeText(question?.questionKey || question?.id || question?.questionId || question?.key);
   const prompt = safeText(question?.prompt || question?.question || question?.title, "Choose an answer");
   const detail = safeText(question?.detail || question?.description);
   const options = safeList(question?.options || question?.choices);
   const name = `${namePrefix}-${questionId || "question"}`;
   return `<fieldset class="player-terminal-v2-choice-question" data-player-choice-question="${escapeHtml(questionId)}"><legend>${escapeHtml(prompt)}</legend>${detail ? `<p>${escapeHtml(detail)}</p>` : ""}<div class="player-terminal-v2-choice-grid">${options.map((option, index) => {
     const optionObject = option && typeof option === "object" && !Array.isArray(option) ? option : { label: option };
-    const optionId = safeText(optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
+    const optionId = safeText(optionObject.optionKey || optionObject.id || optionObject.optionId || optionObject.value || String.fromCharCode(65 + index));
     const label = safeText(optionObject.label || optionObject.text || optionObject.title || optionId);
     const explanation = safeText(optionObject.detail || optionObject.description);
     const checked = String(selected?.[questionId] || "") === optionId;

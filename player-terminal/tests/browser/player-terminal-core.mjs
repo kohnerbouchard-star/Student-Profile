@@ -70,19 +70,30 @@ test("World onboarding and travel lifecycle is keyboard-operable", async ({ page
     await option.focus();
     await page.keyboard.press("Space");
   }
-  await page.getByRole("button", { name: "Review and confirm class" }).click();
+  await expect(questions.locator('input:checked')).toHaveCount(6);
+  await page.getByRole("button", { name: "Submit answers", exact: true }).press("Enter");
   await expect(page.getByRole("heading", { name: "Analyst" })).toBeVisible();
 
-  await page.locator('form[data-world-form="travelQuote"] select[name="toLocationId"]').selectOption("loc_valerion_capital_v1");
-  await page.getByRole("button", { name: "Calculate authoritative quote" }).click();
-  await expect(page.getByText("AUTHORITATIVE QUOTE", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Confirm travel" }).click();
+  const destination = page.locator('form[data-world-form="travelQuote"] select[name="toLocationId"]');
+  await destination.selectOption("loc_valerion_capital_v1");
+  const destinationLabel = (await destination.locator("option:checked").innerText()).split(" · ")[0];
+  expect(destinationLabel).toMatch(/Valerion/i);
+  await page.getByRole("button", { name: "Get a travel quote", exact: true }).press("Enter");
+  const quote = page.locator('form[data-world-form="travelExecute"]');
+  await expect(quote.getByRole("heading", { name: "Review travel quote", exact: true })).toBeVisible();
+  await expect(quote).toContainText(destinationLabel);
+  await expect(quote).toContainText("Quoted cost");
+  await expect(quote).toContainText("Expires");
+  await expect(quote.locator('input[name="quoteId"]')).toHaveValue(/^trq_[0-9a-f]{32}$/);
+  await quote.getByRole("button", { name: "Confirm travel", exact: true }).press("Enter");
   await expect(page.getByText("ACTIVE JOURNEY")).toBeVisible();
-  await page.getByRole("button", { name: "Complete eligible arrival" }).click();
-  await expect(page.getByText("loc_valerion_capital_v1", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Complete eligible arrival", exact: true }).press("Enter");
+  await expect(page.locator("#world-travel-title")).toHaveText(destinationLabel);
+  await expect(page.locator(".player-world-journey")).toHaveCount(0);
+  await expect(destination.locator('option[value="loc_valerion_capital_v1"]')).toHaveCount(0);
 
   await page.locator('form[data-world-form="residencyRequest"] select[name="countryId"]').selectOption("valerion");
-  await page.getByRole("button", { name: "Request residency review" }).click();
+  await page.getByRole("button", { name: "Request residency review", exact: true }).press("Enter");
   await expect(page.getByText("Request pending")).toBeVisible();
 
   const overflow = await horizontalOverflow(page);
@@ -175,9 +186,31 @@ test("C3E immediate Stock ticket replaces the retired limit-order interface", as
   await expect(buy.locator("[data-player-market-estimated-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-funded-total]")).toBeVisible();
   await expect(buy.locator("[data-player-market-remaining-total]")).toBeVisible();
-  await expect(buy.getByRole("button", { name: /Create exact quote/i })).toBeVisible();
+  await expect(buy.getByRole("button", { name: "Get a buy quote", exact: true })).toBeVisible();
   await expect(sell.getByRole("button", { name: /Review sale/i })).toBeVisible();
-  await expect(page.getByText("C3 QUOTE + SETTLEMENT", { exact: true })).toBeVisible();
+  await expect(buy.getByText("Review a buy quote first", { exact: true })).toBeVisible();
+  await expect(buy.getByText("The quote shows the price, what each account will pay, and when the quote expires.", { exact: true })).toBeVisible();
+});
+
+test("Market listings contain long company names and their metadata", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openTerminal(page, "market");
+  const result = await page.locator(".player-terminal-asset-list").evaluate(async (list) => {
+    await document.fonts.ready;
+    const [asset, nextAsset] = list.querySelectorAll(".player-terminal-asset-row");
+    asset.querySelector(".player-terminal-asset-name").textContent =
+      "글로벌 경제 협력 연구 기술 국제 시장 분석 Novaria Systems International Exchange";
+    const [identity] = asset.getElementsByClassName("player-terminal-asset-identity");
+    return {
+      metadataBottom: identity.getBoundingClientRect().bottom,
+      rowBottom: asset.getBoundingClientRect().bottom,
+      nextTop: nextAsset.getBoundingClientRect().top,
+      documentWidth: document.documentElement.scrollWidth,
+    };
+  });
+  expect(result.metadataBottom).toBeLessThan(result.rowBottom);
+  expect(result.rowBottom).toBeLessThan(result.nextTop);
+  expect(result.documentWidth).toBe(320);
 });
 
 test("market search and Banking export work; undated Market fixtures do not produce a price graph", async ({ page }, testInfo) => {
@@ -195,6 +228,10 @@ test("market search and Banking export work; undated Market fixtures do not prod
   await expect(page.locator("[data-player-market-search-empty]")).toBeVisible();
   await search.fill("");
   expect(await page.locator(".player-terminal-asset-row:visible").count()).toBeGreaterThan(0);
+  await search.press("Escape");
+  await expect(search).toBeHidden();
+  await expect(searchToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(searchToggle).toBeFocused();
 
   const market = page.locator('[data-page="market"]');
   await expect(market.getByText("History unavailable", { exact: true })).toBeVisible();

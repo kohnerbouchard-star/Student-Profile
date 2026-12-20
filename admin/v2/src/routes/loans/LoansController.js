@@ -1,4 +1,5 @@
 import {
+  ADMIN_DATA_STATES,
   beginAdminDataLoad,
   createAdminDataState,
   rejectAdminDataLoad,
@@ -242,6 +243,7 @@ export function createLoansController({
   selectedGameId,
   hasPermission = () => false,
   onChange = () => {},
+  onReviewCompleted = () => {},
   notify = () => {},
   cryptoObject = globalThis.crypto,
 } = {}) {
@@ -254,6 +256,7 @@ export function createLoansController({
   let mutationSequence = 0;
   let destroyed = false;
   let currentView = null;
+  let applicationToFocus = null;
   const activeMutations = new Set();
   const pendingKeys = new Map();
   const refreshTimers = new Set();
@@ -330,10 +333,10 @@ export function createLoansController({
     }
   }
 
-  function reviewApplication(application, decision, reason) {
+  async function reviewApplication(application, decision, reason) {
     const normalizedDecision = String(decision || "").trim().toLowerCase();
     const fingerprint = JSON.stringify({ action: "review", id: application?.id, decision: normalizedDecision, reason });
-    return runMutation({
+    const result = await runMutation({
       action: "review",
       fingerprint,
       invoke: (key) => api.reviewApplication({
@@ -346,6 +349,16 @@ export function createLoansController({
       successTitle: normalizedDecision === "approve" ? "Loan approved" : "Loan declined",
       successMessage: `${application?.borrower?.displayName || "Loan application"} was ${normalizedDecision === "approve" ? "approved" : "declined"}.`,
     });
+    if (result.ok && !destroyed) onReviewCompleted();
+    return result;
+  }
+
+  function openApplicationReviewQueue(applicationId) {
+    if (destroyed || !hasPermission("economy.adjust") || typeof applicationId !== "string"
+      || !PUBLIC_PATTERNS.application.test(applicationId)) return false;
+    applicationToFocus = applicationId;
+    void load();
+    return true;
   }
 
   function restructureLoan(loan, input) {
@@ -384,26 +397,42 @@ export function createLoansController({
   function render() {
     if (destroyed) throw new Error("Loans controller has been destroyed.");
     currentView?.destroy?.();
-    currentView = LoansRoute({
+    const view = LoansRoute({
       state,
       onRefresh: load,
-      onReviewApplication: reviewApplication,
+      onReviewApplication: async (application, decision, reason) => {
+        const result = await reviewApplication(application, decision, reason);
+        if (result.ok && currentView === view && view.element.isConnected && !applicationToFocus) {
+          applicationToFocus = application.id;
+        }
+        return result;
+      },
       onRestructureLoan: restructureLoan,
       onUpsertProduct: upsertProduct,
       onServiceLoans: serviceLoans,
     });
-    return currentView;
+    currentView = view;
+    if (applicationToFocus && ![ADMIN_DATA_STATES.INITIAL_LOADING, ADMIN_DATA_STATES.REFRESHING].includes(state.status)) {
+      queueMicrotask(() => {
+        if (view !== currentView || !view.element.isConnected || !applicationToFocus) return;
+        view.focusApplication(applicationToFocus);
+        applicationToFocus = null;
+      });
+    }
+    return view;
   }
 
   return Object.freeze({
     getState: () => state,
     load,
     render,
+    openApplicationReviewQueue,
     reviewApplication,
     restructureLoan,
     upsertProduct,
     serviceLoans,
     deactivate() {
+      applicationToFocus = null;
       requestVersion += 1;
       api.cancelLoansRequest?.();
       currentView?.destroy?.();
@@ -412,6 +441,7 @@ export function createLoansController({
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      applicationToFocus = null;
       requestVersion += 1;
       api.cancelLoansRequest?.();
       currentView?.destroy?.();

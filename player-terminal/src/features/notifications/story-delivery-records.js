@@ -1,0 +1,97 @@
+const DELIVERY_ID = /^ndl_[0-9a-f]{32}$/;
+const NOTIFICATION_ID = /^ntf_[0-9a-f]{32}$/;
+const ASSET_KEY = /^[a-z0-9][a-z0-9._-]{0,159}$/;
+const DISPLAY_MODES = new Set(["modal_immediate", "modal_on_next_login"]);
+const PRIORITIES = new Set(["critical", "major", "normal", "low"]);
+export const ACTIONS = new Set(["seen", "dismissed", "acknowledged"]);
+export const DELIVERY_LIMIT = 10;
+const ACTION_TIMES = Object.freeze({ seen: "seenAt", dismissed: "dismissedAt", acknowledged: "acknowledgedAt" });
+
+function text(value, limit) {
+  return typeof value === "string" ? value.trim().slice(0, limit) : "";
+}
+
+function requiredIso(value) {
+  const normalized = text(value, 80);
+  return normalized && Number.isFinite(Date.parse(normalized)) ? normalized : "";
+}
+
+function optionalIso(value) {
+  if (value === null || value === undefined || value === "") return "";
+  return requiredIso(value);
+}
+
+function normalizeItem(item) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+  const deliveryId = text(item.deliveryId, 64).toLowerCase();
+  const notificationId = text(item.notificationId, 64).toLowerCase();
+  const content = item.content && typeof item.content === "object" && !Array.isArray(item.content) ? item.content : {};
+  const videoAssetKey = text(content.videoAssetKey, 160).toLowerCase();
+  const posterAssetKey = text(content.posterAssetKey, 160).toLowerCase();
+  const displayMode = text(item.displayMode, 40).toLowerCase();
+  const publishedAt = requiredIso(item.publishedAt);
+  const deliveredAt = requiredIso(item.deliveredAt);
+  if (
+    !DELIVERY_ID.test(deliveryId) || !NOTIFICATION_ID.test(notificationId) ||
+    !ASSET_KEY.test(videoAssetKey) || (posterAssetKey && !ASSET_KEY.test(posterAssetKey)) ||
+    !DISPLAY_MODES.has(displayMode) || !publishedAt || !deliveredAt
+  ) return null;
+  const priority = text(item.priority, 32).toLowerCase();
+  return Object.freeze({
+    deliveryId,
+    notificationId,
+    category: "story",
+    title: text(item.title, 180) || "Story briefing",
+    summary: text(item.summary, 1200),
+    priority: PRIORITIES.has(priority) ? priority : "normal",
+    displayMode,
+    publishedAt,
+    deliveredAt,
+    seenAt: optionalIso(item.seenAt),
+    acknowledgedAt: optionalIso(item.acknowledgedAt),
+    dismissedAt: optionalIso(item.dismissedAt),
+    requiresAcknowledgement: item.requiresAcknowledgement === true,
+    content: Object.freeze({
+      videoAssetKey,
+      posterAssetKey: posterAssetKey || null,
+      tone: text(content.tone, 64).toLowerCase() || null,
+      act: Number.isSafeInteger(content.act) && content.act >= 0 && content.act <= 1000 ? content.act : null,
+      sequence: Number.isSafeInteger(content.sequence) && content.sequence >= 0 && content.sequence <= 100000 ? content.sequence : null,
+    }),
+  });
+}
+
+export function normalizeStoryDeliveryList(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray(body.items)) {
+    throw new TypeError("Story delivery response is invalid.");
+  }
+  return Object.freeze(body.items.map(normalizeItem).filter(Boolean).slice(0, DELIVERY_LIMIT));
+}
+
+export function normalizeCommittedState(body, target, expectedAction) {
+  const delivery = body?.delivery;
+  const action = text(body?.action, 32).toLowerCase();
+  const deliveryId = text(delivery?.deliveryId, 64).toLowerCase();
+  if (body?.ok !== true || action !== expectedAction || deliveryId !== target.deliveryId
+    || delivery.notificationId !== target.notificationId) {
+    throw new TypeError("Story delivery state response is invalid.");
+  }
+  const state = {
+    seenAt: optionalIso(delivery.seenAt),
+    dismissedAt: optionalIso(delivery.dismissedAt),
+    acknowledgedAt: optionalIso(delivery.acknowledgedAt),
+  };
+  if (!state[ACTION_TIMES[action]] || (state.dismissedAt && state.acknowledgedAt)) {
+    throw new TypeError("Story delivery response does not confirm the requested action.");
+  }
+  return Object.freeze(state);
+}
+
+export function recordedResponse(items, target) {
+  const matches = items.filter((item) => item?.deliveryId === target.deliveryId && item.notificationId === target.notificationId);
+  if (matches.length !== 1) return "";
+  const acknowledged = Boolean(optionalIso(matches[0].acknowledgedAt));
+  const dismissed = Boolean(optionalIso(matches[0].dismissedAt));
+  if (acknowledged === dismissed) return "";
+  return acknowledged ? "acknowledged" : "dismissed";
+}

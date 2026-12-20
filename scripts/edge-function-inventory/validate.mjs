@@ -1,8 +1,9 @@
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const DIGEST_PATTERN = /^[a-f0-9]{64}$/u;
-const PROJECT_REF_PATTERN = /^[a-z0-9]{20}$/u;
+const RELEASE_ENVIRONMENTS = JSON.parse(readFileSync(new URL('../../config/release/environments.json', import.meta.url), 'utf8')).environments;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/u;
 
 function assert(condition, message) {
@@ -98,15 +99,9 @@ export function validateManifest(manifest) {
     manifest.verifyJwtExactMatchRequired === true,
     "verify_jwt settings must match exactly.",
   );
-  for (const environment of ["staging", "production"]) {
-    assert(
-      PROJECT_REF_PATTERN.test(String(manifest.environments?.[environment]?.projectRef || "")),
-      `Manifest ${environment} project ref is invalid.`,
-    );
-  }
   assert(
-    manifest.environments.staging.projectRef !== manifest.environments.production.projectRef,
-    "Staging and production project refs must differ.",
+    manifest.environmentConfiguration === "config/release/environments.json" && !manifest.environments,
+    "Edge catalog must delegate target identities to the central release configuration.",
   );
 
   const canonical = canonicalEntries(manifest);
@@ -191,7 +186,7 @@ export function validateInventory({ manifest, environment, inventory }) {
   return Object.freeze({
     ok,
     environment,
-    projectRef: manifest.environments[environment].projectRef,
+    projectRef: RELEASE_ENVIRONMENTS[environment].supabase.projectRef,
     canonicalCount: canonical.size,
     temporaryCount: temporary.size,
     actualCount: actual.size,

@@ -102,7 +102,7 @@ test("dashboard bootstrap and shared Available chip do not borrow aggregate or p
   const ledger = read([row({ postedAmount: 90, heldAmount: 6, availableAmount: 84 })]);
   const refreshed = mergeTerminalRead(ledger, "dashboard", input);
   assert.deepEqual(refreshed.banking.checking, ledger.banking.checking);
-  assert.equal(chip(refreshed), "ELD 84");
+  assert.equal(chip(refreshed), "ELD 84.00");
   const oldChecking = ledger.banking.checking;
   const moved = mergeTerminalRead(ledger, "dashboard", { ...input, me: { cash: {
     primaryCurrencyCode: "LUM", totalBalance: 1000, balances: [row({ currencyCode: "LUM", balance: 12.75 })],
@@ -112,7 +112,7 @@ test("dashboard bootstrap and shared Available chip do not borrow aggregate or p
   assert.equal(ledger.banking.checking, oldChecking);
   assert.equal(oldChecking.available, 84);
   assert.equal(chip(boot), "Unavailable");
-  assert.equal(chip(read([row({ availableAmount: 0 })])), "ELD 0");
+  assert.equal(chip(read([row({ availableAmount: 0 })])), "ELD 0.00");
   const differentCurrency = terminal();
   differentCurrency.banking.checking = { available: 10, currencyCode: "LUM" };
   assert.equal(chip(differentCurrency), "Unavailable");

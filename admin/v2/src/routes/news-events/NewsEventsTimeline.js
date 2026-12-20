@@ -3,6 +3,13 @@ import { createElement } from "../../components/dom.js";
 import { formatTime, number, safeText, statusBadge, titleCase, typeBadge } from "./NewsEventsViewHelpers.js";
 import { openDetail } from "./NewsEventsDetail.js";
 
+const PUBLICATION_LABELS = Object.freeze({
+  upcoming: "Waiting to publish",
+  active: "Publishing",
+  past: "Publication complete",
+  failed: "Publication failed",
+});
+
 function combinedRows(model) {
   const events = (model?.events || []).map((event) => ({
     ...event,
@@ -10,6 +17,7 @@ function combinedRows(model) {
     title: titleCase(event.eventKey, "World event"),
     detail: event.reason || `${titleCase(event.fromPhase)} → ${titleCase(event.toPhase)}`,
     status: event.lifecycle,
+    statusLabel: "Event recorded",
     scope: event.toPhase === "unknown" ? "world" : event.toPhase,
     timestamp: event.occurredAt || event.createdAt,
   }));
@@ -21,6 +29,7 @@ function combinedRows(model) {
       ? `Delivery error: ${titleCase(item.lastErrorCode)}`
       : `${titleCase(item.audience)} audience`,
     status: item.lifecycle,
+    statusLabel: PUBLICATION_LABELS[item.lifecycle] || "Publication status unknown",
     scope: item.audience,
     timestamp: item.completedAt || item.claimedAt || item.createdAt,
   }));
@@ -45,7 +54,7 @@ function controls({ rows, filters, onFiltersChange, table }) {
     name: "news-events-search",
     label: "Search News & Events",
     type: "search",
-    placeholder: "Event key, definition, phase, audience, or reason",
+    placeholder: "Search records",
     autocomplete: "off",
     value: safeText(filters?.query, "", 160),
     prefix: AdminIcon({ name: "search", size: 16 }),
@@ -63,15 +72,15 @@ function controls({ rows, filters, onFiltersChange, table }) {
   });
   const status = AdminField({
     name: "news-events-status",
-    label: "Lifecycle",
+    label: "Timeline status",
     type: "select",
     value: filters?.status || "all",
     options: [
-      { value: "all", label: "All lifecycle states" },
-      { value: "active", label: "Active" },
-      { value: "upcoming", label: "Upcoming" },
-      { value: "past", label: "Past" },
-      { value: "failed", label: "Failed" },
+      { value: "all", label: "All statuses" },
+      { value: "active", label: "Publishing" },
+      { value: "upcoming", label: "Waiting to publish" },
+      { value: "past", label: "Recorded or complete" },
+      { value: "failed", label: "Publication failed" },
     ],
   });
   const scopes = scopeOptions(rows);
@@ -131,6 +140,7 @@ function controls({ rows, filters, onFiltersChange, table }) {
 
 export function timeline(model, filters, onFiltersChange, onRecover) {
   const rows = combinedRows(model);
+  const incomplete = [model.panels?.history, model.panels?.effects].some((panel) => panel?.status === "failed");
   const table = AdminDataTable({
     caption: "Authoritative world event and news publication timeline",
     rowKey: (row) => row.rowKey,
@@ -148,7 +158,7 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
           ],
         }),
       },
-      { key: "status", label: "Lifecycle", render: statusBadge },
+      { key: "status", label: "Status", render: (value, row) => statusBadge(value, row.statusLabel) },
       { key: "scope", label: "Scope / audience", render: (value) => titleCase(value) },
       { key: "timestamp", label: "Time", render: (value) => formatTime(value) },
       {
@@ -182,17 +192,18 @@ export function timeline(model, filters, onFiltersChange, onRecover) {
         children: [
           createElement("div", {
             children: [
-              createElement("span", { text: "Campaign authority" }),
               createElement("h2", { attrs: { id: "admin-news-events-timeline" }, text: "Event & publication timeline" }),
             ],
           }),
-          createElement("p", { text: `${number(rows.length)} records` }),
+          incomplete ? createElement("p", { text: `${number(rows.length)} records from available feeds` }) : null,
         ],
       }),
       controls({ rows, filters, onFiltersChange, table }),
       rows.length ? table.element : AdminEmptyState({
-        title: "No authoritative news or events yet",
-        message: "No executed campaign events or publish-news effects are available for the selected game.",
+        title: incomplete ? "Timeline data is incomplete" : "No news or events yet",
+        message: incomplete
+          ? "Retry the unavailable feed to check for more records."
+          : "Campaign events and news publications will appear here for this class.",
       }),
     ],
   });

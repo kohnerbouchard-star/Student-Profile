@@ -89,6 +89,8 @@ function prepareFixture() {
       v_recipe_id uuid;
       v_effect_item_key text;
       v_store_item_id uuid;
+      v_game_item_id uuid;
+      v_inventory_account_id uuid;
       v_input record;
     begin
       select game.id, player.id, pack.pack_id
@@ -177,8 +179,10 @@ function prepareFixture() {
         raise exception 'Connected Crafting fixture found no active equipment recipe with salvage authority.';
       end if;
 
+      v_inventory_account_id := economy_private.ensure_player_inventory_account_v2(v_game_id, v_player_id);
+
       for v_input in
-        select input.item_key, item.id as store_item_id
+        select input.item_key, item.id as store_item_id, item.game_item_id
         from public.physical_economy_recipe_inputs input
         join public.store_items item
           on item.game_session_id = v_game_id
@@ -186,12 +190,19 @@ function prepareFixture() {
           and item.status = 'active'
         where input.recipe_id = v_recipe_id
       loop
+        -- Paid and legacy Store rows may identify the same canonical game item.
+        -- Increase the existing holding without rewriting its Store binding.
+        if v_input.game_item_id is null then
+          raise exception 'Connected Crafting ingredient has no canonical item.';
+        end if;
         insert into public.inventory_holdings (
-          game_session_id, player_id, store_item_id, quantity_owned, quantity_reserved
+          game_session_id, player_id, inventory_account_id, game_item_id,
+          store_item_id, quantity_owned, quantity_reserved
         ) values (
-          v_game_id, v_player_id, v_input.store_item_id, 100000, 0
+          v_game_id, v_player_id, v_inventory_account_id, v_input.game_item_id,
+          v_input.store_item_id, 100000, 0
         )
-        on conflict (game_session_id, player_id, store_item_id) do update set
+        on conflict on constraint inventory_holdings_account_item_unique do update set
           quantity_owned = greatest(
             public.inventory_holdings.quantity_owned,
             public.inventory_holdings.quantity_reserved + 100000
@@ -199,8 +210,8 @@ function prepareFixture() {
           updated_at = now();
       end loop;
 
-      select definition.item_key, item.id
-      into v_effect_item_key, v_store_item_id
+      select definition.item_key, item.id, item.game_item_id
+      into v_effect_item_key, v_store_item_id, v_game_item_id
       from public.physical_economy_item_definitions definition
       join public.physical_economy_effect_definitions effect
         on effect.pack_id = definition.pack_id
@@ -219,16 +230,18 @@ function prepareFixture() {
         and public.physical_economy_safe_effect_handler_v1(effect.effect_code) is not null
       order by definition.item_key
       limit 1;
-      if v_effect_item_key is null or v_store_item_id is null then
+      if v_effect_item_key is null or v_store_item_id is null or v_game_item_id is null then
         raise exception 'Connected Crafting fixture found no enabled safe-effect consumable.';
       end if;
 
       insert into public.inventory_holdings (
-        game_session_id, player_id, store_item_id, quantity_owned, quantity_reserved
+        game_session_id, player_id, inventory_account_id, game_item_id,
+        store_item_id, quantity_owned, quantity_reserved
       ) values (
-        v_game_id, v_player_id, v_store_item_id, 2, 0
+        v_game_id, v_player_id, v_inventory_account_id, v_game_item_id,
+        v_store_item_id, 2, 0
       )
-      on conflict (game_session_id, player_id, store_item_id) do update set
+      on conflict on constraint inventory_holdings_account_item_unique do update set
         quantity_owned = greatest(
           public.inventory_holdings.quantity_owned,
           public.inventory_holdings.quantity_reserved + 2
