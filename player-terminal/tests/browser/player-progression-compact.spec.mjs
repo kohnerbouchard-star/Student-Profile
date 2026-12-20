@@ -120,6 +120,9 @@ async function expectFocusAfterRefresh(page, heading) {
   });
   expect(state).toBe("ready");
   await expect(heading).toBeFocused();
+  // A shell redraw can also replace the record without a store update.
+  await page.evaluate(() => globalThis.Econovaria.playerTerminal.requestRender());
+  await expect(heading).toBeFocused();
 }
 
 test("Progression explains available and unavailable skills and unlocks Workshop Basics once", async ({ page, baseURL }, testInfo) => {

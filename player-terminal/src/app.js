@@ -234,7 +234,8 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const shellFocus = !modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen
       ? ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']
         .find((selector) => previousFocus?.matches?.(selector) && mount.contains(previousFocus))
-        || progressionHeadingSelector(mount, previousFocus, previous, state)
+        // An explicit redraw reuses the current snapshot without a store transition.
+        || progressionHeadingSelector(mount, previousFocus, previous ?? state, state)
       : null;
     const requestedRoute = readRouteRequest();
     const routeNotice = requestedRoute === null
