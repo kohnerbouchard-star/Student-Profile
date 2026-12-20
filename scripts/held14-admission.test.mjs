@@ -17,6 +17,7 @@ import {
   baseDigest,
   changes,
   GENERATOR,
+  GENERATOR_HELPER,
   INVENTORY,
   PREDECESSOR,
   REGISTRY,
@@ -29,6 +30,13 @@ import {
   verifyTrigger,
 } from "./verify-held14-admission.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// Historical admission records bind the original path in their fixture tree.
+function fixtureInput(file) {
+  const source = file.startsWith(".github/workflows/")
+    ? file.replace(".github/workflows/", "config/ci/suites/")
+    : file;
+  return path.join(ROOT, source);
+}
 const REPO = "kohnerbouchard-star/Student-Profile";
 const scopes = JSON.parse(readFileSync(path.join(ROOT, SCOPE)));
 const predecessor = JSON.parse(readFileSync(path.join(ROOT, PREDECESSOR)));
@@ -78,12 +86,13 @@ function fixture(t, tranche = "economy2", mutate = () => {}) {
       VALIDATOR,
       "scripts/held14-admission-contracts.mjs",
       GENERATOR,
+      GENERATOR_HELPER,
       PREDECESSOR,
       market,
       lab,
     ]
   ) {
-    const content = readFileSync(path.join(ROOT, file), "utf8");
+    const content = readFileSync(fixtureInput(file), "utf8");
     // Model a new fixture admission even when this suite runs on that source PR.
     put(
       cwd,
@@ -260,6 +269,7 @@ for (
     ],
     ["validator modification", VALIDATOR],
     ["generator modification", GENERATOR],
+    ["generator helper modification", GENERATOR_HELPER],
     ["extra unrelated source", "backend/src/domains/markets/activate.ts"],
     ["seed collision", "docs/seed-content/catalog.json"],
     ["migration", "backend/supabase/migrations/new.sql"],
@@ -353,7 +363,7 @@ test("base digest binds every path/mode except the two base-owned data records, 
 });
 for (const preceding of [[], [979], [979, 980]]) {
   test(`trigger validator preserves all negative mutations after ${preceding.join("/") || "legacy"} paths`, () => {
-    let before = readFileSync(path.join(ROOT, market), "utf8").replace(
+    let before = readFileSync(fixtureInput(market), "utf8").replace(
       /^      - "docs\/operations\/contracts\/player-cross-cutting\/pr-(979|980)\.json"\n/gmu,
       "",
     );
@@ -387,7 +397,7 @@ for (const preceding of [[], [979], [979, 980]]) {
   });
 }
 function guardCommand(file) {
-  const text = readFileSync(path.join(ROOT, file), "utf8");
+  const text = readFileSync(fixtureInput(file), "utf8");
   const step = text.slice(text.indexOf("      - name: Enforce ")).split(
     "\n      - name:",
   )[0];

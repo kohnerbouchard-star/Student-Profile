@@ -1,9 +1,10 @@
 # Release pipeline v1. Source validation is not a hosted release certificate.
 name: Deploy Staging
 'on':
-  push:
-    branches:
-    - main
+  workflow_run:
+    workflows: ['Release Pipeline CI']
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       prepare_database:
@@ -32,12 +33,15 @@ run-name: Staging candidate ${{ github.sha }} · Review R2 lock and private doma
 jobs:
   candidate:
     name: Build immutable merged source candidate
-    if: github.ref == 'refs/heads/main'
+    # workflow_run uses the current default-branch SHA. A superseded CI
+    # completion must never select a different candidate or code from a fork.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_sha == github.sha && github.event.workflow_run.path == '.github/workflows/release-pipeline-ci.yml'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     outputs:
       artifact_id: ${{ steps.candidate-upload.outputs.artifact-id }}
       source_commit: ${{ github.sha }}
+      ci_binding: ${{ steps.qualification.outputs.ci_binding }}
     steps:
     - name: Require the protected main entry point
       env:
@@ -76,6 +80,13 @@ jobs:
       with:
         node-version: 22.23.1
         cache: npm
+    - name: Authenticate successful main CI and native reference before requesting staging approval
+      id: qualification
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TRIGGER_CI_ID: ${{ github.event.workflow_run.id }}
+        RELEASE_TRIGGER_CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      run: node scripts/release-pipeline/cli.mjs qualify-staging --output "$RUNNER_TEMP/qualification"
     - name: Pin npm
       run: npm install --global npm@10.9.8
     - name: Install locked tooling
@@ -169,6 +180,7 @@ jobs:
       id: staging
       env:
         RELEASE_OPERATION: staging
+        RELEASE_CI_BINDING: ${{ needs.candidate.outputs.ci_binding }}
         RELEASE_FIRST_ENROLLMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.first_enrollment && 'true' || 'false' }}
         RELEASE_PREPARE_DATABASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prepare_database && 'true' || 'false' }}
         RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}

@@ -11,7 +11,7 @@ import { verifyRuntime } from './runtime-equivalence.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)),'../..');
 const frontendTestInputs = [
-  'package.json', '.github/workflows/admin-v2-players.yml',
+  'package.json', 'config/ci/suites/admin-v2-players.yml',
   ...['csv-browser-smoke.mjs','csv.test.mjs','import-browser-smoke.mjs','import.test.mjs']
     .map(suffix => `scripts/admin-v2-roster-${suffix}`),
 ];

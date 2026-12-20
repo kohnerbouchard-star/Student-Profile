@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { COMMIT, demand, run, sleep } from './common.mjs';
+import { COMMIT, demand, digest, run } from './common.mjs';
 
 const WORKFLOWS = Object.freeze({ staging: 'deploy-staging.yml', production: 'promote-production.yml', ci: 'release-pipeline-ci.yml', custody: 'database-backup.yml', controls: 'release-recovery.yml' });
 const ARTIFACTS = Object.freeze({ staging: 'econovaria-staging-release', production: 'econovaria-production-release', ci: 'econovaria-release-database-reference', custody: 'econovaria-database-custody', controls: 'econovaria-release-controls' });
@@ -17,6 +17,9 @@ export function backupTitle(environment) {
     : 'custody for production';
 }
 
+// Historical push records still participate in recovery and unresolved-attempt checks.
+const STAGING_EVENTS = ['push', 'workflow_dispatch', 'workflow_run'];
+
 function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}) {
   const repo = configuration.repository;
   demand(WORKFLOWS[kind], 'RUN_KIND', 'Unknown release workflow kind.');
@@ -26,7 +29,8 @@ function validateRunOrigin(runInfo, { configuration, kind, expectedCommit } = {}
   const allowedPaths = [`.github/workflows/${WORKFLOWS[kind]}`,
     ...(['staging', 'production'].includes(kind) ? ['.github/workflows/release-recovery.yml'] : [])];
   const events = kind === 'custody' ? ['schedule', 'workflow_dispatch'] :
-    kind === 'controls' || runInfo.path === '.github/workflows/release-recovery.yml' ? ['workflow_dispatch'] : ['push', 'workflow_dispatch'];
+    kind === 'controls' || runInfo.path === '.github/workflows/release-recovery.yml' ? ['workflow_dispatch'] :
+    kind === 'staging' ? STAGING_EVENTS : ['push', 'workflow_dispatch'];
   demand(allowedPaths.includes(runInfo.path) && runInfo.head_branch === repo.defaultBranch &&
     events.includes(runInfo.event) && COMMIT.test(runInfo.head_sha ?? ''),
   'RUN_ORIGIN', 'Evidence must come from the reviewed main-branch workflow.');
@@ -50,7 +54,7 @@ export function validateTrustedRun(runInfo, { configuration, kind, allowFailure 
 // Missing fields, unexpected jobs and any step evidence are not equivalent.
 function unassignedStagingJob(runInfo, jobs, kind) {
   if (kind !== 'staging' || runInfo.path !== '.github/workflows/deploy-staging.yml' ||
-    runInfo.head_branch !== 'main' || !['push', 'workflow_dispatch'].includes(runInfo.event) ||
+    runInfo.head_branch !== 'main' || !STAGING_EVENTS.includes(runInfo.event) ||
     !Number.isSafeInteger(runInfo.id) || runInfo.id < 1 || !COMMIT.test(runInfo.head_sha ?? '') ||
     jobs.length !== 2 || !Number.isSafeInteger(runInfo.run_attempt) || runInfo.run_attempt < 1 ||
     !jobs.every(job => Number.isSafeInteger(job.id) && job.id > 0 && job.run_attempt === runInfo.run_attempt &&
@@ -141,8 +145,30 @@ export function selectTrustedArtifact(artifacts, { runInfo, kind, now = Date.now
     sourceCommit: runInfo.head_sha, conclusion: runInfo.conclusion, createdAt: artifact.created_at };
 }
 
+export function qualificationBinding(evidence) {
+  const { runId, runAttempt, sourceCommit, id, digest: artifactDigest } = evidence.artifact;
+  return digest({ runId, runAttempt, sourceCommit, id, artifactDigest });
+}
+
+export async function qualifyStagingCandidate(github, configuration, env) {
+  const { fullName, defaultBranch } = configuration.repository;
+  demand(env.GITHUB_REPOSITORY === fullName && env.GITHUB_REF === 'refs/heads/' + defaultBranch &&
+    env.GITHUB_WORKFLOW_REF === fullName + '/.github/workflows/deploy-staging.yml@refs/heads/' + defaultBranch &&
+    ['workflow_run', 'workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) && COMMIT.test(env.GITHUB_SHA ?? ''),
+  'QUALIFICATION_CONTEXT', 'Expected the main Deploy Staging workflow.');
+  const evidence = await github.qualification(env.GITHUB_SHA);
+  if (env.GITHUB_EVENT_NAME === 'workflow_run') {
+    demand(evidence.run.event === 'push' && String(evidence.run.id) === env.RELEASE_TRIGGER_CI_ID &&
+      String(evidence.run.run_attempt) === env.RELEASE_TRIGGER_CI_ATTEMPT,
+    'QUALIFICATION_TRIGGER', 'Automatic staging requires the latest successful main push run and attempt.');
+  }
+  const main = await github.api('/commits/' + defaultBranch);
+  demand(main.sha === env.GITHUB_SHA, 'QUALIFICATION_SUPERSEDED', 'Main has advanced since the staging request.');
+  return evidence;
+}
+
 export function createGitHub({ configuration, token, fetchImpl = globalThis.fetch, execute = run,
-  now = Date.now, wait = sleep, onProgress = () => {} }) {
+  now = Date.now }) {
   const repo = configuration.repository.fullName;
   const prefix = `/repos/${repo}`;
   async function api(suffix) {
@@ -288,31 +314,25 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
       }
     }
   }
+  // A release runner never waits on an unfinished CI runner. Recheck once
+  // after approval so supersession or a fresh attempt requires a new review.
   async function qualification(commit) {
     await assertMerged(commit);
-    const { timeoutMs, pollIntervalMs } = configuration.qualification;
-    const deadline = now() + timeoutMs;
-    const maximumAttempts = Math.ceil(timeoutMs / pollIntervalMs) + 1;
-    for (let attempt = 0; attempt < maximumAttempts; attempt++) {
-      const runs = await pages(`/actions/workflows/${WORKFLOWS.ci}/runs?head_sha=${commit}&branch=main`, 'workflow_runs');
-      const candidates = runs.filter(item => ['push', 'workflow_dispatch'].includes(item.event) && item.head_sha === commit)
-        .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt);
-      const latest = candidates[0];
-      if (latest?.status === 'completed') {
-        demand(latest.conclusion === 'success', 'QUALIFICATION_FAILED', 'Exact-source release CI failed or was cancelled; rerun that source before releasing.');
-        return await verifyRun({ runId: latest.id, kind: 'ci', expectedCommit: commit });
-      }
-      if (now() >= deadline || attempt === maximumAttempts - 1) break;
-      onProgress({ state: 'awaiting_qualification', sourceCommit: commit, attempt: attempt + 1 });
-      await wait(pollIntervalMs);
-    }
-    throw new Error('Exact-source native release qualification did not complete before the deadline.');
+    const runs = await pages(`/actions/workflows/${WORKFLOWS.ci}/runs?head_sha=${commit}&branch=main`, 'workflow_runs');
+    const latest = runs.filter(item => ['push', 'workflow_dispatch'].includes(item.event) && item.head_sha === commit)
+      .sort((a, b) => b.id - a.id || b.run_attempt - a.run_attempt)[0];
+    demand(latest?.status === 'completed', 'QUALIFICATION_PENDING', 'Finish release CI for this source before dispatching a release.');
+    demand(latest.conclusion === 'success', 'QUALIFICATION_FAILED', 'Exact-source release CI failed or was cancelled; rerun that source before releasing.');
+    const evidence = await verifyRun({ runId: latest.id, kind: 'ci', expectedCommit: commit });
+    demand(evidence.run.run_attempt === latest.run_attempt, 'QUALIFICATION_CHANGED', 'The selected CI attempt changed during verification.');
+    return evidence;
   }
   async function latest(kind) {
     demand(['staging', 'production'].includes(kind), 'RUN_KIND', 'Unknown deployed environment.');
     const runs = await pages(`/actions/workflows/${WORKFLOWS[kind]}/runs?branch=main&status=success`, 'workflow_runs');
     const recoveries = await pages('/actions/workflows/release-recovery.yml/runs?branch=main&status=success', 'workflow_runs');
-    const eligible = [...runs, ...recoveries].filter(item => ['push', 'workflow_dispatch'].includes(item.event)).sort((a, b) => b.id - a.id);
+    const events = kind === 'staging' ? STAGING_EVENTS : ['push', 'workflow_dispatch'];
+    const eligible = [...runs, ...recoveries].filter(item => events.includes(item.event)).sort((a, b) => b.id - a.id);
     for (const candidate of eligible) {
       const artifacts = await pages(`/actions/runs/${candidate.id}/artifacts`, 'artifacts');
       if (artifacts.some(item => item.name === `${ARTIFACTS[kind]}-${candidate.run_attempt}`))

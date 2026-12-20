@@ -8,7 +8,7 @@ export const INCIDENT_READINESS_PATHS = Object.freeze({
   continuity: "docs/operations/classroom-continuity-and-economic-correction.md",
   communications: "docs/operations/incident-communications-templates.md",
   issueTemplate: ".github/ISSUE_TEMPLATE/incident.yml",
-  workflow: ".github/workflows/incident-readiness.yml",
+  workflow: "config/ci/suites/incident-readiness.yml",
   amendment: "docs/roadmaps/econovaria-incident-readiness-amendment-2026-07-20.md",
 });
 

@@ -101,7 +101,7 @@ test("classic state owner loads before API facade and remains guarded in aggrega
 });
 test("existing explicit API workflow selectors also cover extracted state and its tests", () => {
   for (const name of ["player-runtime-cutover-verify", "admin-shell-smoke", "beta-security-contract", "admin-mfa-browser", "admin-auth-boundary"]) {
-    const workflow = read(`.github/workflows/${name}.yml`);
+    const workflow = read(`config/ci/suites/${name}.yml`);
     const count = (path) => workflow.split(`      - "${path}"`).length - 1;
     assert.ok(count("frontend/src/core/api.js") > 0);
     assert.equal(count("frontend/src/core/api-session-state.js"), count("frontend/src/core/api.js"));

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createGitHub, releaseAttemptActivity, selectTrustedArtifact, validateTrustedRun } from './github.mjs';
+import { createGitHub, qualificationBinding, qualifyStagingCandidate, releaseAttemptActivity, selectTrustedArtifact, validateTrustedRun } from './github.mjs';
 import configuration from '../../config/release/environments.json' with { type: 'json' };
 
 const commit = 'a'.repeat(40);
@@ -78,19 +78,77 @@ test('expired, duplicate, missing-digest, and wrong-origin artifacts are rejecte
     assert.throws(() => selectTrustedArtifact([{ ...artifact(), ...changed }], opts));
   assert.throws(() => selectTrustedArtifact([artifact(), artifact()], opts), /Exactly one/);
 });
-test('qualification polls a running exact-source gate and refuses a completed failure', async () => {
-  let attempts = 0; const waits = [];
-  const github = createGitHub({ configuration: { ...configuration, qualification: { ...configuration.qualification, timeoutMs: 30, pollIntervalMs: 10 } },
-    token: 'fixture-only', wait: async ms => { waits.push(ms); }, now: () => 0,
+function qualificationFixture({ state = 'success', changed = {}, newer = [], main = commit, artifactChange = {}, origin = {} } = {}) {
+  const run = { ...workflow(), path: '.github/workflows/release-pipeline-ci.yml', ...changed };
+  const selected = { ...run, ...(state === 'in_progress' ? { status: state, conclusion: null } : { conclusion: state }) };
+  let lookups = 0;
+  const github = createGitHub({ configuration, token: 'fixture-only', now: () => Date.parse('2026-12-14T02:00:00Z'),
     fetchImpl: async address => {
       const url = new URL(address);
-      if (url.pathname.includes('/compare/')) return new Response(JSON.stringify({ status: 'identical', merge_base_commit: { sha: commit } }));
-      attempts++;
-      return new Response(JSON.stringify({ workflow_runs: [{ ...workflow(), path: '.github/workflows/release-pipeline-ci.yml',
-        status: attempts === 1 ? 'in_progress' : 'completed', conclusion: attempts === 1 ? null : 'failure' }] }));
+      if (url.pathname.includes('/compare/')) return Response.json({ status: 'identical', merge_base_commit: { sha: commit } });
+      if (url.pathname.endsWith('/actions/workflows/release-pipeline-ci.yml/runs')) {
+        assert.equal(url.searchParams.get('branch'), 'main');
+        assert.equal(url.searchParams.get('head_sha'), commit);
+        assert.equal(++lookups, 1, 'Only one qualification lookup may run');
+        return Response.json({ workflow_runs: [...(state === 'missing' ? [] : [selected]), ...newer] });
+      }
+      if (url.pathname.endsWith('/actions/runs/77')) return Response.json({ ...selected, ...origin });
+      if (url.pathname.endsWith('/actions/runs/77/artifacts')) return Response.json({
+        artifacts: [{ ...artifact(), name: 'econovaria-release-database-reference-2', ...artifactChange }] });
+      if (url.pathname.endsWith('/commits/main')) return Response.json({ sha: main });
+      assert.fail('Unexpected GitHub request: ' + url.pathname);
     } });
-  await assert.rejects(github.qualification(commit), /failed or was cancelled/);
-  assert.deepEqual(waits, [10]);
+  return github;
+}
+const trigger = { GITHUB_REPOSITORY: configuration.repository.fullName, GITHUB_REF: 'refs/heads/main',
+  GITHUB_WORKFLOW_REF: configuration.repository.fullName + '/.github/workflows/deploy-staging.yml@refs/heads/main',
+  GITHUB_EVENT_NAME: 'workflow_run', GITHUB_SHA: commit, RELEASE_TRIGGER_CI_ID: '77', RELEASE_TRIGGER_CI_ATTEMPT: '2' };
+
+test('CI qualification refuses pending, cancelled, missing or superseded runs without polling', async () => {
+  for (const [state, code] of [['in_progress', 'QUALIFICATION_PENDING'], ['missing', 'QUALIFICATION_PENDING'],
+    ['failure', 'QUALIFICATION_FAILED'], ['cancelled', 'QUALIFICATION_FAILED'], ['skipped', 'QUALIFICATION_FAILED']]) {
+    await assert.rejects(qualificationFixture({ state }).qualification(commit), { code });
+  }
+  const newer = [{ ...workflow(), id: 78, status: 'queued', conclusion: null }];
+  await assert.rejects(qualificationFixture({ newer }).qualification(commit), { code: 'QUALIFICATION_PENDING' });
+  await assert.rejects(qualificationFixture({ changed: { run_attempt: 1 }, origin: { run_attempt: 2 } }).qualification(commit),
+    { code: 'QUALIFICATION_CHANGED' });
+});
+
+test('automatic staging authenticates its push, attempt, current main SHA and immutable native reference', async () => {
+  const proof = await qualifyStagingCandidate(qualificationFixture(), configuration, trigger);
+  assert.equal(proof.artifact.id, 99);
+  assert.match(qualificationBinding(proof), /^[a-f0-9]{64}$/u);
+  for (const change of [{ runId: 78 }, { runAttempt: 3 }, { sourceCommit: 'f'.repeat(40) },
+    { id: 101 }, { digest: 'sha256:' + 'c'.repeat(64) }])
+    assert.notEqual(qualificationBinding(proof), qualificationBinding({ artifact: { ...proof.artifact, ...change } }));
+  for (const change of [{ RELEASE_TRIGGER_CI_ID: '' }, { RELEASE_TRIGGER_CI_ATTEMPT: '1' },
+    { GITHUB_EVENT_NAME: 'pull_request' }, { GITHUB_REF: 'refs/heads/fork' }, { GITHUB_REPOSITORY: 'wrong/repo' },
+    { GITHUB_WORKFLOW_REF: 'unreviewed' }])
+    await assert.rejects(qualifyStagingCandidate(qualificationFixture(), configuration, { ...trigger, ...change }));
+  for (const change of [{ changed: { event: 'workflow_dispatch' } }, { changed: { event: 'pull_request' } },
+    { changed: { head_repository: { id: 4, full_name: 'fork/repo' } } }, { changed: { head_sha: 'f'.repeat(40) } },
+    { changed: { path: '.github/workflows/untrusted.yml' } }, { main: 'b'.repeat(40) },
+    { artifactChange: { expired: true } }, { artifactChange: { workflow_run: { ...artifact().workflow_run, head_sha: 'f'.repeat(40) } } }])
+    await assert.rejects(qualifyStagingCandidate(qualificationFixture(change), configuration, trigger));
+});
+
+test('manual staging accepts a successful manual CI run but still requires completed native evidence', async () => {
+  const manual = { ...trigger, GITHUB_EVENT_NAME: 'workflow_dispatch', RELEASE_TRIGGER_CI_ID: '', RELEASE_TRIGGER_CI_ATTEMPT: '' };
+  const proof = await qualifyStagingCandidate(qualificationFixture({ changed: { event: 'workflow_dispatch' } }), configuration, manual);
+  assert.equal(proof.run.run_attempt, 2);
+  for (const change of [{ state: 'in_progress' }, { state: 'failure' }, { artifactChange: { digest: null } }])
+    await assert.rejects(qualifyStagingCandidate(qualificationFixture(change), configuration, manual));
+});
+
+test('workflow_run is a staging origin only, and preserves superseded attempt inspection', () => {
+  const run = { ...workflow(), event: 'workflow_run' };
+  assert.equal(validateTrustedRun(run, options), run);
+  for (const [kind, file] of [['production', 'promote-production.yml'], ['staging', 'release-recovery.yml'],
+    ['ci', 'release-pipeline-ci.yml'], ['custody', 'database-backup.yml']])
+    assert.throws(() => validateTrustedRun({ ...run, path: '.github/workflows/' + file }, { configuration, kind }));
+  const pending = gatedStaging('cancelled');
+  assert.equal(releaseAttemptActivity({ ...pending.run, event: 'workflow_run' }, pending.jobs, 'staging').state, 'not_started');
 });
 
 function gatedStaging(state, attempt = 1) {

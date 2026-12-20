@@ -2,7 +2,7 @@
 
 ## Clean staging database preparation
 
-Use **Deploy Staging** on current qualified main with only `prepare_database` selected, no continuation and attempt one. This manual operation addresses the clean staging ledger at 20261208220500. The automatic push remains a full release. Check the run ID, candidate summary, existing staging reviewer and R2 policy before approval. Never approve the automatic run to perform preparation.
+Use **Deploy Staging** on current qualified main with only `prepare_database` selected, no continuation and attempt one. This manual operation addresses the clean staging ledger at 20261208220500. The automatic run after successful Release Pipeline CI for main remains a full release. Check the run ID, candidate summary, existing staging reviewer and R2 policy before approval. Never approve the automatic run to perform preparation.
 
 The ordered versions are 20261210011643, 20261210013655, 20261210015230, 20261210020958, 20261217040318, 20261217050906, 20261217053503 and 20261217232954. The stable digest over ordered version, name, path and raw SHA-256 is `da195847bfe73aec137b4daf0e420f7479e58f345d859e5f04689135664747f1`. A partial or different set blocks the operation.
 
@@ -11,6 +11,10 @@ Before approval verify the disposable project, the protected staging baseline `d
 The existing first-deployment guard may register only the missing disabled dispatcher under that hold. It verifies all seven disabled jobs and drains leases before the atomic migration transaction. Inspect the migration plan, registration evidence, checkpoints, committed ledger, complete effective schema and permissions, and final hold in the staging artifact. A successful `database-only` receipt leaves traffic closed and workers disabled. It cannot qualify a release or promotion.
 
 If interrupted after a checkpoint, keep the fence closed. Reconcile the authenticated attempt, locked checkpoint, six or seven jobs and exact before or after ledger before reviewing a correction. Never rerun an uncertain transaction. A separate operator handoff must reconcile the closed preparation fence and explicitly authorize restricted enrollment access before the next protected first-enrollment run. Do not reopen general traffic or count database preparation as Staff or Player acceptance.
+
+## Actions consolidation · 20 December 2026
+
+Automatic Deploy Staging follows successful Release Pipeline CI for the current main push. Before approval the candidate verifies the run, attempt and native artifact. The protected operation rechecks that identity and main SHA. Manual dispatch requires completed CI. An unfinished or superseded candidate fails immediately. Use the [validation guide](ci-validation.md) for check names and dispatch. The enrollment-only route remains manual. Check the last interrupted operation and its persisted receipt before any further staging action.
 
 ## Temporary first enrollment
 
@@ -68,7 +72,7 @@ The only live entry points are:
 
 | Action | Inputs | Result |
 | --- | --- | --- |
-| **Deploy Staging** | Main push or manual run on main; optional paired failed run/attempt for continuation | Immutable source candidate and a staging release receipt. |
+| **Deploy Staging** | Successful matching main push CI or qualified manual run on main with optional paired continuation | Immutable source candidate and a staging release receipt. |
 | **Promote Production** | Successful staging run ID; optional paired failed production run/attempt for continuation | The staging candidate applied and published under the protected production environment. |
 | **Verify Release** | Environment and release run ID | Read-only database/runtime inspection plus authenticated fixture sessions; no SQL application or publication. |
 | **Database Backup** | Select `staging` or `production` on `main`, or explicitly opt in to that environment's schedule | A fresh encrypted database archive and a sanitized, verified custody receipt. No release or restore. |
