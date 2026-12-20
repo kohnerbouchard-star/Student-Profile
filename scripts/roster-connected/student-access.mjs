@@ -1,4 +1,4 @@
-import { markCheckpoint } from './checkpoints.mjs';
+import { markCheckpoint, recordStudentFailure } from './checkpoints.mjs';
 import { createHash } from 'node:crypto';
 import { runSql, sqlLiteral, assertNoUuid } from './auth-fixture.mjs';
 import { absent, check, equal } from './evidence.mjs';
@@ -202,7 +202,7 @@ export async function verifyStudentAccess({game, gameName, cohorts, pageFor, pri
         exactGameAndStudent:true,canonical600000Verifier:true,serverRevoked:true,revokedCookieDenied:true,storageValidated:true,elapsedMs});
     };
     try {await Promise.race([work(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('student-auth-deadline')),120_000);})]);}
-    catch {throw new Error('student-access-check-failed');}
+    catch (error) {recordStudentFailure(report, error);throw new Error('student-access-check-failed');}
     finally {clearTimeout(timer);await context.close();}
   }
   report.studentAccess={representativeAccounts:2,totalImportedInCohorts:70,allCredentialsAuthenticated:false,
