@@ -190,7 +190,7 @@ function normalizeHeldCron(catalog, hold, { environment, projectRef, sourceCommi
  * Ledger history is checked by migrations.mjs, never by equal migration counts.
  */
 export function verifySchemaReference({ root = rootDirectory, environment, projectRef, manifest,
-  reference, referenceRunId, actualSchema, actualCatalog, maintenanceHold, now = Date.now() }) {
+  reference, referenceRunId, actualSchema, actualCatalog, maintenanceHold, now = Date.now(), enrollment = false }) {
   requireThat(["staging", "production"].includes(environment) && projectRef === TARGETS[environment],
     "SCHEMA_TARGET", "Schema verification requires a canonical release target.");
   const sourceCommit = manifest?.source?.commit ?? manifest?.sourceCommit;
@@ -210,7 +210,9 @@ export function verifySchemaReference({ root = rootDirectory, environment, proje
   if (environment === "staging") {
     try {
       const cron = stagingCronCatalog(canonicalCatalog.cron, configuration.environments.staging);
-      expectedCatalog = { ...canonicalCatalog, cron };
+      const beforeRegistration = enrollment === true && actualCatalog?.cron?.length === 6;
+      expectedCatalog = { ...canonicalCatalog, cron: beforeRegistration
+        ? cron.filter(row => row.name !== 'econovaria-game-data-purge-scheduler-v1') : cron };
     } catch {
       throw new SchemaVerificationError("SCHEMA_STAGING_REFERENCE", "The native scheduler catalog does not match the reviewed staging replay.");
     }

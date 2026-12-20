@@ -257,6 +257,16 @@ function heldFixture(environment = "staging") {
   return input;
 }
 
+test("enrollment accepts only the exact disabled pre-registration profile and leaves normal release strict", () => {
+  const input = heldFixture();
+  delete input.maintenanceHold;
+  input.actualCatalog.cron = input.actualCatalog.cron.filter(row => row.name !== 'econovaria-game-data-purge-scheduler-v1');
+  assert.throws(() => verifySchemaReference(input));
+  assert.equal(verifySchemaReference({ ...input, enrollment: true }).status, 'verified');
+  input.actualCatalog.cron[0].active = true;
+  assert.throws(() => verifySchemaReference({ ...input, enrollment: true }));
+});
+
 test("staging authenticates the six native jobs and the seven disabled hosted jobs during and after a hold", () => {
   const input = heldFixture();
   const original = structuredClone(input);

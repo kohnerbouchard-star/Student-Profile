@@ -1,5 +1,7 @@
 # Econovaria Complete Development Roadmap
 
+**20 December · RP-09 IN_PROGRESS.** [Draft #1162](https://github.com/kohnerbouchard-star/Student-Profile/pull/1162) starts at 8e6dbda65 on merged #1161. See the release ledger for temporary first enrollment. Protected setup, real fixtures, traffic enforcement and full staging qualification remain outstanding.
+
 ## RP-09 clean staging BFF target correction — 18 December 2026
 
 **Status: IN_PROGRESS.** Current main is `7e1c24d9e1f9c8a0ed7d6063a8ba0175dae8c440`, which merged [PR #1159](https://github.com/kohnerbouchard-star/Student-Profile/pull/1159). The prior backup implementation is merged; the dated checkpoint below is retained as history. The bounded follow-up owner is `fix/staging-bff-production-target-20261218`, published in [draft PR #1161](https://github.com/kohnerbouchard-star/Student-Profile/pull/1161) at implementation commit `52257a7cee7417adbbe9d445885f2b26ebff3b69`, tree `203bc8da0666d052ea16eee94fa1b383bc502de7`. Hosted qualification remains pending.

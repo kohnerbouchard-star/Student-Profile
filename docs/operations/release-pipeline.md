@@ -1,5 +1,11 @@
 # Econovaria release operations
 
+## Temporary first enrollment
+
+On current qualified main only, dispatch Deploy Staging with first_enrollment enabled and both continuation fields empty. Require protected staging review. Confirm the existing publication, SSO on every deployment, v35 bootstrap and absence of ECONOVARIA_STAGING_ENROLLMENT. A successful setup-only receipt cannot qualify for promotion. Use its binding.origin with authorized Vercel access for signup or resend within one hour. Keep ordinary deployment held until both enrolled personas and caller controls are ready.
+
+This uses the canonical unpublished web build, checks the review assets and GET rejection, deploys only bootstrap-api and sets a dedicated expiring binding. No alias or shared CORS change. On interruption preserve the receipt and compare the observed publication, Edge bundle and setting digest before further action. Do not rerun or promote. The v35 source is 3c92c1543ed5c5cd247f782673e131eebedde6cb. Restoring it or clearing a binding requires a reviewed protected correction. Expiry disables the additional origin and leaves the deployed code in place.
+
 ## Current source status — 18 December 2026
 
 **Implementation owner:** [PR #1159](https://github.com/kohnerbouchard-star/Student-Profile/pull/1159), `docs/backup-recovery-plan-20261218`, extending main `febbafc4819de6f1d47f93854202a9a57201d55c`. [#1154](https://github.com/kohnerbouchard-star/Student-Profile/pull/1154) already separated scheduled/manual capture into **Database Backup**; [#1158](https://github.com/kohnerbouchard-star/Student-Profile/pull/1158) added guarded first-staging dispatcher registration. PR #1159 implements the researched correction in that existing pipeline.

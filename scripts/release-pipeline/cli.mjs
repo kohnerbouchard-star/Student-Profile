@@ -8,6 +8,7 @@ import { assertMutationContext, loadConfiguration } from './configuration.mjs';
 import { assertSource, buildManifest, validateManifest, verifyManifestSource } from './manifest.mjs';
 import { discoverMigrations, planMigrations } from './migrations.mjs';
 import { createGitHub } from './github.mjs';
+import { runEnrollment, rollbackBundle } from './enrollment.mjs';
 import { createAdapters, databaseEnvironment } from './adapters.mjs';
 import { restoreOffline, rehearseSynthetic } from './restore.mjs';
 import { createIngress } from './ingress.mjs';
@@ -123,13 +124,21 @@ export async function operationalEvidence(github, manifest, environment, directo
   return controls;
 }
 
-async function authenticatedArtifact(github, origin, directory, { configuration, kind, allowIncomplete = false, checkAge = true }) {
+async function authenticatedArtifact(github, origin, directory, { configuration, kind, allowIncomplete = false, checkAge = true, historyOnly = false }) {
   await github.download(origin, directory);
   const manifest = validateManifest(await loadJson(path.join(directory, 'manifest.json')));
   const receipt = await loadJson(path.join(directory, 'receipt.json'));
   demand(digest(manifest.repository) === digest(configuration.repository), 'MANIFEST_REPOSITORY', 'Release evidence belongs to another repository.');
   if (origin.run.path === '.github/workflows/deploy-staging.yml') demand(manifest.source.commit === origin.run.head_sha, 'STAGING_SOURCE', 'Staging run and candidate source differ.');
   await github.assertMerged(manifest.source.commit);
+  if (historyOnly && kind === 'staging' && receipt.operation === 'first-enrollment' &&
+    origin.run.path === '.github/workflows/deploy-staging.yml' && origin.run.event === 'workflow_dispatch' &&
+    origin.run.conclusion === 'success' && origin.run.run_attempt === 1 && receipt.status === 'setup-only' &&
+    receipt.rollbackBundle === rollbackBundle && receipt.published === false && receipt.databaseWriteAttempted === false &&
+    receipt.binding?.commit === manifest.source.commit && receipt.binding.projectId === configuration.environments.staging.vercel.projectId) {
+    validateReceipt(receipt, { manifest, environment: kind, configuration, runId: origin.run.id, runAttempt: 1, requireComplete: false });
+    return { manifest, receipt, origin, setupOnly: true };
+  }
   validateReceipt(receipt, { manifest, environment: kind, configuration, runId: origin.run.id,
     runAttempt: origin.run.run_attempt, requireComplete: !allowIncomplete, checkAge });
   demand(receipt.operation === (origin.run.path === '.github/workflows/release-recovery.yml' ? 'recover' : kind),
@@ -248,7 +257,7 @@ export async function resolveReleaseHistory({ github, configuration, environment
     validateManifest(manifest);
   }
   const cache = new Map();
-  async function authenticate(origin, { checkpoints = false } = {}) {
+  async function authenticate(origin, { checkpoints = false, historyOnly = false } = {}) {
     const key = `${origin.run.id}:${origin.run.run_attempt}`;
     const destination = path.join(directory, `${origin.run.id}-${origin.run.run_attempt}`);
     let evidence = cache.get(key);
@@ -256,7 +265,8 @@ export async function resolveReleaseHistory({ github, configuration, environment
       'ARTIFACT_CHANGED', 'Historical release evidence changed during authentication.');
     else {
       evidence = await authenticatedArtifact(github, origin, destination,
-        { configuration, kind: environment, allowIncomplete: origin.run.conclusion !== 'success', checkAge: false });
+        { configuration, kind: environment, allowIncomplete: origin.run.conclusion !== 'success', checkAge: false, historyOnly });
+      if (evidence.setupOnly) return evidence;
       cache.set(key, evidence);
     }
     if (checkpoints && !evidence.plan) {
@@ -337,7 +347,8 @@ export async function resolveReleaseHistory({ github, configuration, environment
     if (!attempt.artifact) { uncertain.push({ ...identity, reason: attempt.artifactError ?? 'MISSING_MUTATION_EVIDENCE' }); continue; }
     try {
       const complete = attempt.run.conclusion === 'success';
-      const evidence = await authenticate(attempt);
+      const evidence = await authenticate(attempt, { historyOnly: true });
+      if (evidence.setupOnly) continue;
       const started = Date.parse(evidence.receipt.startedAt);
       demand(Number.isFinite(started) && started <= attempt.endedAt + 1000 &&
         (attempt.activity.startedAt === undefined || started >= attempt.activity.startedAt - 1000),
@@ -562,6 +573,28 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
       continueFromRun: options['continue-from-run'], continueFromAttempt: options['continue-from-attempt'],
       directory: path.join(inputs, 'release-history'), currentRunId: env.GITHUB_RUN_ID, currentRunAttempt: env.GITHUB_RUN_ATTEMPT });
     await writeJson(path.join(output, 'history.json'), history);
+    if (env.RELEASE_FIRST_ENROLLMENT === 'true') {
+      const projectRef = configuration.environments.staging.supabase.projectRef;
+      const binding = await runEnrollment({ command, env, manifest, previous, continuation, adapters,
+        compatibility: async () => {
+          const main = await github.api('/commits/main');
+          demand(main.sha === manifest.source.commit, 'ENROLLMENT_MAIN', 'Enrollment requires current main.');
+          const ledger = await adapters.readLedger('staging');
+          const plan = planMigrations({ root, environment: 'staging', projectRef, ledger });
+          demand(plan.pending.length === 0, 'ENROLLMENT_PENDING', 'Enrollment cannot apply migrations.');
+          const actual = await adapters.readSchema('staging');
+          return verifySchemaReference({ root, environment: 'staging', projectRef, manifest, ...qualified,
+            actualSchema: actual.schema, actualCatalog: actual.catalog, enrollment: true });
+        },
+        checkpoint: async baseline => {
+          executionCheckpointStarted = true;
+          Object.assign(pending, baseline, { operation: 'first-enrollment', runtimeMutationAttempted: true, phase: 'web' });
+          await savePending();
+        } });
+      Object.assign(pending, { status: 'setup-only', binding, completedAt: new Date().toISOString() });
+      await savePending();
+      return { status: 'setup-only', origin: binding.origin, published: false };
+    }
     if (previous) await run('git', ['merge-base', '--is-ancestor', previous.manifest.source.commit, manifest.source.commit], { cwd: root });
     executionCheckpointStarted = true;
     return await executeRelease({ root, output, environment, configuration, manifest, previousManifest: previous?.manifest, previousReceipt: previous?.receipt,
