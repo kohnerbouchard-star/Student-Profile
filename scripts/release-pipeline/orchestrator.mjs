@@ -8,7 +8,7 @@ import { classifyLedgerAgainstPlan, planMigrations, renderMigrationTransaction, 
 import { verifySchemaReference } from './schema.mjs';
 import { maintenanceGuardSql, validateWorkerHold, workerHoldFromEvidence } from './maintenance.mjs';
 import { newReceipt, receiptSummary, sealReceipt, validateReceipt } from './receipts.mjs';
-import { requirePreparationPlan, verifyPreparation } from './preparation.mjs';
+import { priorDeployment, requirePreparationPlan, verifyPreparation, verifyPreparationPublication } from './preparation.mjs';
 
 const verified = (value, environment, projectRef, sourceCommit, phase) => {
   demand(value?.status === 'verified' && value.environment === environment && value.projectRef === projectRef &&
@@ -27,10 +27,8 @@ export async function executeRelease({ root, output, configuration, environment,
   const target = configuration.environments[environment];
   const checkPreparationTarget = async () => {
     await assertCurrentMain();
-    const publication = await adapters.readPublication(environment, { allowAbsent: true });
-    demand(publication.status === 'verified' && publication.environment === 'staging' &&
-      publication.projectRef === target.supabase.projectRef && publication.publicationState === 'absent' &&
-      publication.deploymentId === null, 'PREPARATION_PUBLICATION', 'Clean staging must still be unpublished.');
+    const observed = await adapters.enrollmentObservation(manifest, priorDeployment);
+    receipt.preparationPublicationSha256 = verifyPreparationPublication(observed);
   };
   const gates = { planMigrations, renderMigrationTransaction, verifyAppliedPlan, verifySchemaReference, maintenanceGuardSql,
     classifyLedgerAgainstPlan, validateContinuationEvidence, validateContinuationPublication, validateContinuationRehearsal,
@@ -123,7 +121,7 @@ export async function executeRelease({ root, output, configuration, environment,
       plan = gates.planMigrations({ root, environment, projectRef: target.supabase.projectRef, ledger });
       if (preparation) {
         requirePreparationPlan(plan, manifest);
-        demand(provider.previousDeploymentId === null, 'PREPARATION_PUBLICATION', 'Staging already has a published deployment.');
+        demand(provider.previousDeploymentId === priorDeployment, 'PREPARATION_PUBLICATION', 'Unexpected staging deployment.');
         await checkPreparationTarget();
       }
       const risk = executionRisk(manifest, plan, previousManifest);
@@ -131,10 +129,11 @@ export async function executeRelease({ root, output, configuration, environment,
       assertRequiredWorkers(effective, manifest.artifacts.edge.functions.map(worker => worker.name));
       if (environment === 'staging') {
         // The pre-migration scheduler catalog is authenticated independently of
-        // the candidate's forward plan. Never bootstrap over an existing publication
-        // or an earlier attempt's evidence and worker state.
+        // the candidate's forward plan. Ordinary releases still require an absent
+        // publication. Preparation preserves one pinned, SSO-protected predecessor.
         const firstDeployment = !previousManifest && !continued && !continuedHold &&
-          provider.previousDeploymentId === null && effective.risk.requiresMaintenance === true;
+          (preparation ? provider.previousDeploymentId === priorDeployment : provider.previousDeploymentId === null) &&
+          effective.risk.requiresMaintenance === true;
         const previousRegistration = continued?.selected?.receipt?.schedulerRegistration;
         scheduler = await adapters.inspectScheduler(environment, { manifest, reference, referenceRunId, firstDeployment,
           previousRegistration });

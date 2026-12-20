@@ -9,7 +9,7 @@ import configuration from '../../config/release/environments.json' with { type: 
 import { digest } from './common.mjs';
 import { main, receiptStoppedBeforeMutation, resolveReleaseHistory } from './cli.mjs';
 import { executeRelease } from './orchestrator.mjs';
-import { requirePreparationDispatch, requirePreparationPlan } from './preparation.mjs';
+import { priorDeployment, requirePreparationDispatch, requirePreparationPlan, verifyPreparationPublication } from './preparation.mjs';
 import { openStagingController } from './staging-controller.mjs';
 import { createIngress } from './ingress.mjs';
 import { randomBytes } from 'node:crypto';
@@ -515,6 +515,31 @@ test('preparation binds exact reviewed SQL, main and a distinct staging-only dis
   }
 });
 
+function priorPublication() {
+  const { projectId, teamId } = configuration.environments.staging.vercel;
+  return { project: { id: projectId, accountId: teamId, link: { repoId: configuration.repository.id },
+    ssoProtection: { deploymentType: 'all' }, targets: { production: { id: priorDeployment } } },
+  deployment: { id: priorDeployment, projectId, target: 'production', readyState: 'READY', readySubstate: 'PROMOTED',
+    url: 'econovaria-staging-clean-cgo6awkvo-econovaria.vercel.app',
+    alias: ['econovaria-staging-clean.vercel.app','econovaria-staging-clean-econovaria.vercel.app'] } };
+}
+
+test('preparation pins only the separately approved immutable staging publication', () => {
+  const prior = priorPublication();
+  verifyPreparationPublication(prior);
+  for (const project of [{targets: {}}, {targets: null}, {targets: {production: {id: 'dpl_other'}}},
+    {ssoProtection: {deploymentType: 'preview'}}, {ssoProtection: {deploymentType: 'all', enabled: false}},
+    {id: configuration.environments.production.vercel.projectId}, {accountId: 'team_other'}, {link: null}]) {
+    assert.throws(() => verifyPreparationPublication({ ...prior, project: { ...prior.project, ...project } }),
+      { code: 'PREPARATION_PUBLICATION' });
+  }
+  for (const deployment of [{id:'dpl_other'}, {projectId:'prj_other'}, {target:null}, {aliasError:{}},
+    {readyState:'ERROR'}, {readySubstate:'STAGED'}, {url:'other.vercel.app'}, {alias:[]}, {alias:[...prior.deployment.alias,'other']}]) {
+    assert.throws(() => verifyPreparationPublication({ ...prior, deployment: { ...prior.deployment, ...deployment } }),
+      { code: 'PREPARATION_PUBLICATION' });
+  }
+});
+
 async function preparationRun(t) {
   const entry = attempt({ conclusion: 'success' });
   entry.run.event = 'workflow_dispatch';
@@ -546,8 +571,8 @@ async function preparationRun(t) {
     ({ jobName, schedule, commandSha256, jobId: index+1, active: false, identitySha256: digest(jobName) }));
   const writes = [];
   const adapters = {
-    preflight: async () => ({ ...status, previousDeploymentId: null }),
-    readPublication: async () => ({ ...status, deploymentId: null, publicationState: 'absent' }),
+    preflight: async () => ({ ...status, previousDeploymentId: priorDeployment }),
+    enrollmentObservation: async () => priorPublication(),
     preflightOriginAdmission: async () => status,
     readLedger: async () => writes.includes('sql') ? batchPlan.afterLedger : firstLedger,
     inspectScheduler: async () => ({ needsRegistration: true, priorStateSha256: digest('six'), expectedSha256: digest('expected') }),
@@ -600,7 +625,7 @@ test('preparation failures before maintenance are read only, later failures stay
       if (failure === 'ci') args.qualification.run.conclusion = 'failure';
       if (failure === 'main') args.assertCurrentMain = fail;
       if (failure === 'controller') args.ingress.preflightPreparation = fail;
-      if (failure === 'publication') args.adapters.readPublication = fail;
+      if (failure === 'publication') args.adapters.enrollmentObservation = fail;
       if (failure === 'ledger') args.adapters.readLedger = async () => batchPlan.afterLedger;
       if (failure === 'transaction') args.adapters.applyMigrations = fail;
       if (failure === 'schema') args.adapters.readSchema = fail;
@@ -612,6 +637,27 @@ test('preparation failures before maintenance are read only, later failures stay
         if (!attempted) assert.deepEqual(writes, []);
         return true;
       });
+    });
+  }
+});
+
+test('publication drift blocks registration or SQL and never releases the closed fence', async t => {
+  for (const failOn of [2, 3, 4]) {
+    const { args, writes } = await preparationRun(t);
+    let observations = 0;
+    args.adapters.enrollmentObservation = async () => {
+      const observed = priorPublication();
+      if (++observations === failOn) observed.deployment.alias = [];
+      return observed;
+    };
+    await assert.rejects(executeRelease(args), error => {
+      assert.equal(error.code, 'PREPARATION_PUBLICATION');
+      assert.equal(receiptStoppedBeforeMutation(error.receipt), false);
+      assert.equal(error.receipt.published, false);
+      assert.equal(error.receipt.workersResumed, false);
+      assert.equal(error.receipt.databaseApplied, failOn === 4);
+      assert.deepEqual(writes, ['registration','sql'].slice(0,failOn-2));
+      return true;
     });
   }
 });

@@ -5,6 +5,26 @@ import config from '../../config/release/environments.json' with { type: 'json' 
 
 const staging = config.environments.staging;
 const projectRef = staging.supabase.projectRef;
+// This pre-canonical publication is only an immovable boundary for SQL.
+// It is never qualified as a previous release or a recovery artifact.
+export const priorDeployment = 'dpl_8iN6A1PdvojosfqUDfE2zjKPnmjo';
+const priorURL = 'econovaria-staging-clean-cgo6awkvo-econovaria.vercel.app';
+const aliases = ['econovaria-staging-clean.vercel.app', 'econovaria-staging-clean-econovaria.vercel.app'].sort();
+const boundary = { deploymentId: priorDeployment, url: priorURL, aliases, projectId: staging.vercel.projectId,
+  teamId: staging.vercel.teamId, sso: 'all' };
+
+export function verifyPreparationPublication({ project, deployment }) {
+  demand(project?.id === boundary.projectId && project.accountId === boundary.teamId &&
+    String(project.link?.repoId) === String(config.repository.id) &&
+    project.ssoProtection?.deploymentType === 'all' && project.ssoProtection.enabled !== false &&
+    project.targets?.production?.id === priorDeployment && deployment?.id === priorDeployment &&
+    deployment.projectId === boundary.projectId && deployment.url === priorURL &&
+    deployment.target === staging.vercel.target && deployment.readyState === 'READY' &&
+    deployment.readySubstate === 'PROMOTED' && !deployment.aliasError &&
+    Array.isArray(deployment.alias) && digest([...deployment.alias].sort()) === digest(aliases),
+  'PREPARATION_PUBLICATION', 'The protected clean staging publication must match its reviewed identity and aliases.');
+  return digest(boundary);
+}
 // Ordered version, name, path and raw SQL hash from the eight reviewed
 // migrations after 20261208220500 at e65a37ab1. Never derive this pin at runtime.
 const batch = 'da195847bfe73aec137b4daf0e420f7479e58f345d859e5f04689135664747f1';
@@ -45,7 +65,8 @@ export function verifyPreparation({ receipt, manifest, plan }) {
     !receipt.recoveryRequired && completed >= Date.parse(receipt.startedAt) &&
     ['qualification','preflight','maintenance','database','schema'].every(name => steps[name]?.status === 'verified') &&
     ['edge','web','origins','runtime','acceptance','publication','resume'].every(name => steps[name]?.status === 'pending') &&
-    preflight.provider?.previousDeploymentId === null && preflight.planSha256 === plan.planSha256 &&
+    preflight.provider?.previousDeploymentId === priorDeployment && preflight.planSha256 === plan.planSha256 &&
+    receipt.preparationPublicationSha256 === digest(boundary) &&
     database.appliedCount === 8 && database.ledgerSha256 === plan.afterLedgerSha256 &&
     classifyLedgerAgainstPlan({ plan, ledger: database.ledger }).state === 'after' &&
     [database,schema].every(value => value.environment === 'staging' && value.projectRef === projectRef &&
