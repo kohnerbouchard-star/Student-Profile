@@ -39,7 +39,12 @@ test('backup automation is operational with no deployment authority or additiona
 });
 
 test('unclassified additions, silent deletion, duplicate ownership, and missing replacement fail closed', () => {
-  assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/unreviewed-release.yml']), /Unclassified workflow/);
+  for (const extension of ['yml', 'yaml']) {
+    assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/unreviewed-release.' + extension]), /Unclassified workflow/);
+  }
+  for (const writer of ['business-workforce-payroll-v2', 'sync-exchange-calendar-config-v1', 'staging-account-recovery']) {
+    assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/' + writer + '.yml']), /restored as a bypass/);
+  }
   assert.throws(() => validateDispositionPolicy(policy, files.filter(file => !file.endsWith('connected-checks.yml'))), /Inventoried workflow is missing/);
   assert.throws(() => validateDispositionPolicy(policy, [...files, '.github/workflows/production-git-release.yml']), /restored as a bypass/);
   const duplicate = copy(); duplicate.workflows.push(structuredClone(duplicate.workflows[0]));
