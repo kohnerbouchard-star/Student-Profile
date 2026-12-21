@@ -112,6 +112,7 @@
     "scripts/ci/compile.py",
     "scripts/ci/test_routes.py",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
@@ -219,6 +220,7 @@
     "scripts/ci/compile.py",
     "scripts/ci/test_routes.py",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/gate.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
