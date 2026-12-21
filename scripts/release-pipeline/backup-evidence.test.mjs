@@ -56,6 +56,8 @@ test('one protected context admits only the scheduled target or manual main, ind
   await assert.rejects(readFile(path.join(output, 'database-custody.json')), { code: 'ENOENT' });
   const result = await main(['backup-health', '--output', output], { ...context, RUNNER_TEMP: output });
   assert.equal(result.status, 'disabled');
+  assert.deepEqual(result.observations.map(row => row.status), ['disabled', 'disabled']);
+  assert.equal(result.restore, 'not-assessed');
   await assert.rejects(main(['backup-health', '--output', output], { ...context, GITHUB_EVENT_NAME: 'workflow_dispatch',
     RUNNER_TEMP: output }), { code: 'BACKUP_HEALTH_CONTEXT' });
 });
@@ -91,7 +93,12 @@ test('watchdog reads the actual successful attempt and fails closed on stale, mi
     } });
     return checkBackupHealth({ configuration, env, github, inputs: directory, output: directory, now });
   };
-  assert.equal((await check()).observations[0].backup_age_hours, 2);
+  const verified = await check();
+  assert.equal(verified.status, 'current');
+  assert.equal(verified.restore, 'not-assessed');
+  assert.deepEqual(verified.observations[0], { environment: 'staging', status: 'current', runId: 4, runAttempt: 2,
+    custody: 'verified', backup_age_hours: 2 });
+  assert.equal((await check({ record: { ...receipt, startedAt: date(-30) } })).status, 'current');
   for (const [changes, expected] of [[{ runs: [] }, 'missing'], [{ record: { ...receipt, startedAt: date(-31) } }, 'stale'],
     [{ record: { ...receipt, environment: 'production' } }, 'unverified'], [{ record: { ...receipt, status: 'running' } }, 'unverified'],
     [{ proof: { ...artifact, expired: true } }, 'unverified'], [{ proof: { ...artifact, name: 'econovaria-database-custody-1' } }, 'unverified'],
@@ -101,5 +108,72 @@ test('watchdog reads the actual successful attempt and fails closed on stale, mi
     assert.equal(observations[0].status, expected);
     assert.equal(observations[1].status, 'disabled');
   }
-  assert.match(await readFile(summary, 'utf8'), /staging backup stale/);
+  const text = await readFile(summary, 'utf8');
+  for (const state of ['current', 'stale', 'unverified', 'missing']) assert.ok(text.includes('staging backup ' + state));
+  assert.match(text, /production backup disabled/);
+  assert.match(text, /custody verified, backup_age_hours 2/);
+  assert.match(text, /Independent restore verification was not assessed/);
+});
+
+test('watchdog reports the latest failed capture without turning that attempt into release evidence', async t => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'failed-capture-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const failed = { ...run, id: 3, run_attempt: 3, updated_at: date(-0.5), conclusion: 'failure' };
+  const summary = path.join(directory, 'summary');
+  const env = { ...context, BACKUP_STAGING_ENABLED: 'true', GITHUB_STEP_SUMMARY: summary };
+  let attempts = [run, failed];
+  let rechecked = failed;
+  let downloads = 0;
+  const github = createGitHub({ configuration, token: 'fixture', now: () => now, fetchImpl: async address => {
+    const url = new URL(address);
+    if (url.pathname.endsWith('/database-backup.yml/runs')) {
+      const status = url.searchParams.get('status');
+      return Response.json({ workflow_runs: attempts.filter(item => item.status === status || item.conclusion === status) });
+    }
+    if (address.endsWith('/runs/3/attempts/3')) return Response.json(rechecked);
+    if (address.endsWith('/runs/4/attempts/2')) return Response.json(run);
+    if (address.includes('/compare/' + commit + '...main')) return Response.json({ status: 'identical', merge_base_commit: { sha: commit } });
+    if (address.includes('/runs/4/artifacts?')) return Response.json({ artifacts: [artifact] });
+    assert.fail(address);
+  }, execute: async (_, args) => {
+    downloads++;
+    await writeJson(path.join(args.at(-1), 'database-custody.json'), receipt);
+  } });
+  const observe = async () => {
+    await assert.rejects(checkBackupHealth({ configuration, env, github, inputs: directory, output: directory, now }),
+      { code: 'BACKUP_HEALTH' });
+    const result = await loadJson(path.join(directory, 'backup-health.json'));
+    assert.equal(result.status, 'failed');
+    return result.observations[0];
+  };
+  const release = await github.latestBackup('staging');
+  assert.equal(release.run.id, run.id);
+  assert.equal(release.artifact.id, artifact.id);
+  const expected = { environment: 'staging', status: 'failed', runId: failed.id, runAttempt: 3, conclusion: 'failure' };
+  assert.deepEqual(await observe(), expected);
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'action_required']) {
+    rechecked = { ...failed, conclusion };
+    attempts = [rechecked];
+    assert.deepEqual(await observe(), { ...expected, conclusion });
+    assert.equal(await github.latestBackup('staging'), null);
+  }
+  attempts = [failed];
+  for (const change of [{ head_repository: {} }, { id: 9 }, { run_attempt: 1 }, { head_sha: 'b'.repeat(40) },
+    { status: 'pending' }, { display_title: backupTitle('production') }, { conclusion: 'success' },
+    { conclusion: 'sensitive provider details' }]) {
+    rechecked = { ...failed, ...change };
+    assert.equal((await observe()).status, 'unverified');
+  }
+  for (const change of [{ updated_at: 'invalid' }, { updated_at: run.updated_at }, { updated_at: date(1) }, { conclusion: 'sensitive provider details' }]) {
+    rechecked = { ...failed, ...change };
+    attempts = [run, rechecked];
+    assert.equal((await observe()).status, 'unverified');
+  }
+  assert.equal(downloads, 0, 'A failed attempt must never reach download.');
+  attempts = [run, { ...failed, updated_at: date(-3) }];
+  assert.equal((await checkBackupHealth({ configuration, env, github, inputs: directory, output: directory, now })).status, 'current');
+  assert.equal(downloads, 1);
+  const report = await readFile(summary, 'utf8');
+  assert.match(report, /staging backup failed .*run 3.*attempt 3.*failure/);
+  assert.doesNotMatch(report, /sensitive provider details|undefined/);
 });

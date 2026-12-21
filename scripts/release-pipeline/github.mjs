@@ -340,15 +340,45 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
-  // Listing is only discovery. Recheck the selected attempt and artifact before download.
-  async function latestBackup(environment) {
+  async function backupCandidate(environment, status) {
+    const title = backupTitle(environment);
     const cutoff = encodeURIComponent('>=' + new Date(now() - 3 * 86400000).toISOString());
-    const runs = await pages(`/actions/workflows/${WORKFLOWS.custody}/runs?branch=main&status=success&created=${cutoff}`, 'workflow_runs');
-    const candidate = runs.filter(item => item.display_title === backupTitle(environment))
-      .sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
-    if (!candidate) return null;
+    const runs = await pages(`/actions/workflows/${WORKFLOWS.custody}/runs?branch=main&status=${status}&created=${cutoff}`, 'workflow_runs');
+    const matches = runs.filter(item => item.display_title === title);
+    // Reruns can finish after higher run IDs. Never let an invalid timestamp hide a failure.
+    for (const item of matches) {
+      const updated = Date.parse(item.updated_at);
+      demand(Number.isFinite(updated) && updated <= now() + 1000, 'HISTORY_TIME', 'Invalid backup workflow update time.');
+    }
+    matches.sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at));
+    const [latest] = matches;
+    demand(!matches.some(item => Date.parse(item.updated_at) === Date.parse(latest.updated_at) && item.conclusion !== latest.conclusion),
+      'HISTORY_TIME', 'Conflicting backup outcomes have the same update time.');
+    return latest;
+  }
+  async function verifiedBackup(candidate) {
     validateTrustedRun(candidate, { configuration, kind: 'custody' });
     return verifyRun({ kind: 'custody', runId: candidate.id, runAttempt: candidate.run_attempt, expectedCommit: candidate.head_sha });
+  }
+  // The release consumer may only select an authenticated successful capture.
+  async function latestBackup(environment) {
+    const candidate = await backupCandidate(environment, 'success');
+    return candidate ? verifiedBackup(candidate) : null;
+  }
+  // Health must surface a newer failure even when an earlier backup is still fresh.
+  // Failed attempts are diagnostic only. Never request their artifacts or allowFailure.
+  async function latestBackupAttempt(environment) {
+    const candidate = await backupCandidate(environment, 'completed');
+    if (!candidate) return null;
+    if (candidate.conclusion === 'success') return verifiedBackup(candidate);
+    validateRunOrigin(candidate, { configuration, kind: 'custody' });
+    demand(candidate.status === 'completed' && ['failure', 'cancelled', 'timed_out', 'action_required'].includes(candidate.conclusion),
+      'RUN_CONCLUSION', 'Unknown backup attempt outcome.');
+    const attempt = validateRunOrigin(await api(`/actions/runs/${candidate.id}/attempts/${candidate.run_attempt}`),
+      { configuration, kind: 'custody', expectedCommit: candidate.head_sha });
+    demand(['id', 'run_attempt', 'event', 'display_title', 'status', 'conclusion'].every(key => attempt[key] === candidate[key]),
+      'RUN_IDENTITY', 'Backup attempt changed during inspection.');
+    return { run: attempt };
   }
   async function controls(commit, environment, { purpose = 'exact', maxAgeMs = 2 * 86400000 } = {}) {
     demand(['staging', 'production'].includes(environment) && (COMMIT.test(commit ?? '') ||
@@ -369,5 +399,5 @@ export function createGitHub({ configuration, token, fetchImpl = globalThis.fetc
     }
     return null;
   }
-  return { api, assertMerged, assertAncestor, verifyRun, download, qualification, latest, controls, latestBackup, releaseAttempts };
+  return { api, assertMerged, assertAncestor, verifyRun, download, qualification, latest, controls, latestBackup, latestBackupAttempt, releaseAttempts };
 }

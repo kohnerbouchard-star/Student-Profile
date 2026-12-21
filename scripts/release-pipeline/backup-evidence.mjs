@@ -69,9 +69,14 @@ export async function checkBackupHealth({ configuration, env, github, inputs, ou
       continue;
     }
     try {
-      const origin = await github.latestBackup(environment);
+      const origin = await github.latestBackupAttempt(environment);
       if (!origin) {
         observations.push({ environment, status: 'missing' });
+        continue;
+      }
+      const identity = { runId: origin.run.id, runAttempt: origin.run.run_attempt };
+      if (origin.run.conclusion !== 'success') {
+        observations.push({ environment, status: 'failed', ...identity, conclusion: origin.run.conclusion });
         continue;
       }
       const directory = path.join(inputs, environment);
@@ -80,7 +85,7 @@ export async function checkBackupHealth({ configuration, env, github, inputs, ou
       checkCustodyReceipt(receipt, origin, configuration.environments[environment], now);
       const hours = (now - Date.parse(receipt.startedAt)) / 3600000;
       observations.push({ environment, status: hours > configuration.recovery.alertAfterHours ? 'stale' : 'current',
-        runId: origin.run.id, backup_age_hours: Number(hours.toFixed(2)) });
+        ...identity, custody: 'verified', backup_age_hours: Number(hours.toFixed(2)) });
     } catch {
       // Fail the watchdog even if only one environment is unreadable. Never echo a provider error.
       observations.push({ environment, status: 'unverified' });
@@ -88,14 +93,18 @@ export async function checkBackupHealth({ configuration, env, github, inputs, ou
   }
   const failed = observations.some(row => !['current', 'disabled'].includes(row.status));
   const status = failed ? 'failed' : observations.every(row => row.status === 'disabled') ? 'disabled' : 'current';
-  const result = { status, observations };
+  const result = { status, observations, restore: 'not-assessed' };
   await writeJson(path.join(output, 'backup-health.json'), result);
   for (const row of observations) {
-    const message = row.environment + ' backup ' + row.status +
-      (row.runId ? ' (run ' + row.runId + ', backup_age_hours ' + row.backup_age_hours + ')' : '');
+    let message = row.environment + ' backup ' + row.status;
+    if (row.runId) {
+      const detail = row.conclusion ?? ('custody verified, backup_age_hours ' + row.backup_age_hours);
+      message += ` (run ${row.runId}, attempt ${row.runAttempt}, ${detail})`;
+    }
     if (!['current', 'disabled'].includes(row.status)) console.error('::error::' + message);
     if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, '- ' + message + '\n');
   }
-  demand(!failed, 'BACKUP_HEALTH', 'An enabled environment lacks a recent verified backup receipt.');
+  if (env.GITHUB_STEP_SUMMARY) await appendFile(env.GITHUB_STEP_SUMMARY, 'Independent restore verification was not assessed.\n');
+  demand(!failed, 'BACKUP_HEALTH', 'An enabled environment failed its latest backup or custody verification.');
   return result;
 }
