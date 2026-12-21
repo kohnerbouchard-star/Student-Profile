@@ -56,3 +56,14 @@ export function marketButton({ label, icon, quiet = false, action, disabled = fa
   button.addEventListener("click", onClick);
   return button;
 }
+
+const LISTING_STATUS_LABELS = Object.freeze({
+  active: "Active",
+  inactive: "Inactive",
+  recent: "Recent",
+  unknown: "Status unavailable",
+});
+
+export function listingStatusLabel(status) {
+  return LISTING_STATUS_LABELS[status];
+}

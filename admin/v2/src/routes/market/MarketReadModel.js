@@ -101,13 +101,14 @@ function safeError(error) {
   return isAdminErrorEnvelope(error) ? error : normalizeAdminError(error);
 }
 
-function panelStatus(result, key) {
+function panelStatus(result, key, hasExpectedData = true) {
   const candidate = panel(result, key);
+  const ready = candidate?.status === "fulfilled" && hasExpectedData;
   return Object.freeze({
-    status: candidate?.status === "fulfilled" ? "ready" : "failed",
+    status: ready ? "ready" : "failed",
     error: candidate?.status === "rejected"
       ? safeError(candidate.reason)
-      : candidate?.status === "fulfilled"
+      : ready
       ? null
       : createAdminErrorEnvelope({ code: "INVALID_RESPONSE", retryable: true }),
   });
@@ -148,6 +149,7 @@ function normalizeInstrument(row) {
   const symbol = safeTicker(row.ticker || row.symbol);
   if (!symbol) return null;
   const rawType = safeText(row.assetType || row.type, 40).toLowerCase();
+  const listingCurrency = String(row.listingCurrencyCode ?? "").trim().toUpperCase();
   return Object.freeze({
     rowKey: symbol,
     symbol,
@@ -155,6 +157,7 @@ function normalizeInstrument(row) {
     type: rawType === "stock" ? "stock" : "unknown",
     sector: safeText(row.sector, 160),
     countryCode: safeText(row.countryCode, 80).toUpperCase(),
+    ...(/^[A-Z][A-Z0-9_]{1,15}$/u.test(listingCurrency) ? { listingCurrencyCode: listingCurrency } : {}),
     description: safeText(row.description, 2_000),
     currentPrice: safeNonNegative(row.currentPrice ?? row.price),
     previousClose: safeNonNegative(row.previousClose),
@@ -253,13 +256,13 @@ function normalizeMarketBatch(result) {
     summary: {
       listedCount: instruments.length,
       sectorCount: sectors.length,
-      recentTradeCount: trades.length,
-      markedActiveEventCount: events.filter((event) => event.active).length,
+      recentTradeCount: tradeRows === null ? null : trades.length,
+      markedActiveEventCount: eventRows === null ? null : events.filter((event) => event.active).length,
     },
     panels: {
       assets: panelStatus(result, "assets"),
-      events: panelStatus(result, "events"),
-      trades: panelStatus(result, "trades"),
+      events: panelStatus(result, "events", eventRows !== null),
+      trades: panelStatus(result, "trades", tradeRows !== null),
     },
     isEmpty: instruments.length === 0,
   });

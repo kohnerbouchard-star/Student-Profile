@@ -17,6 +17,7 @@ const MARKET_ASSET_SELECT = [
   "company_name",
   "sector_key",
   "country_code",
+  "listing_currency_code",
   "description",
   "current_price",
   "previous_close",
@@ -147,6 +148,8 @@ function toAssetDto(row: any) {
   const currentPrice = number(row.current_price);
   const previousClose = number(row.previous_close, currentPrice);
   const change = currentPrice - previousClose;
+  const listingCurrency = String(row.listing_currency_code ?? "").trim()
+    .toUpperCase();
   const fundamentals = record(row.fundamentals);
   return {
     id: row.id,
@@ -159,6 +162,9 @@ function toAssetDto(row: any) {
     assetType: "stock",
     sector: row.sector_key,
     countryCode: row.country_code,
+    listingCurrencyCode: /^[A-Z][A-Z0-9_]{1,15}$/u.test(listingCurrency)
+      ? listingCurrency
+      : null,
     description: row.description,
     price: currentPrice,
     currentPrice,

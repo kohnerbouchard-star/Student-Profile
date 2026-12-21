@@ -39,14 +39,14 @@ function observationTime(point, index) {
   const candidate = point?.time ?? point?.timestamp ?? point?.createdAt;
   const milliseconds = Date.parse(String(candidate || ""));
   return Number.isFinite(milliseconds)
-    ? Object.freeze({ dateTime: new Date(milliseconds).toISOString(), label: new Intl.DateTimeFormat("en-US", {
+    ? Object.freeze({ milliseconds, dateTime: new Date(milliseconds).toISOString(), label: new Intl.DateTimeFormat("en-US", {
       month: "short",
       day: "numeric",
       hour: "2-digit",
       minute: "2-digit",
       timeZoneName: "short",
     }).format(new Date(milliseconds)) })
-    : Object.freeze({ dateTime: "", label: `Observation ${index + 1}` });
+    : Object.freeze({ milliseconds: null, dateTime: "", label: `Observation ${index + 1}` });
 }
 
 function normalizeHistory(history) {
@@ -58,6 +58,7 @@ function normalizeHistory(history) {
     return Object.freeze({
       close,
       volume: finiteNumber(point?.volume),
+      milliseconds: time.milliseconds,
       dateTime: time.dateTime,
       timeLabel: time.label,
     });
@@ -73,12 +74,12 @@ function svgElement(tagName, attributes = {}, text = null) {
   return element;
 }
 
-function chartPoint(index, value, count, low, span) {
+function chartPoint(position, value, low, span) {
   const left = 54;
   const right = 700;
   const top = 20;
   const bottom = 216;
-  const x = count <= 1 ? (left + right) / 2 : left + (index / (count - 1)) * (right - left);
+  const x = left + position * (right - left);
   const y = bottom - ((value - low) / span) * (bottom - top);
   return Object.freeze({ x, y });
 }
@@ -105,6 +106,14 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     return empty;
   }
 
+  const hasRecordedTimes = points.every(({ milliseconds }) => milliseconds !== null);
+  if (hasRecordedTimes) points.sort((left, right) => left.milliseconds - right.milliseconds);
+  const elapsed = hasRecordedTimes ? points.at(-1).milliseconds - points[0].milliseconds : 0;
+  const singlePosition = points.length === 1 || (hasRecordedTimes && elapsed === 0);
+  const positionFor = (point, index) => {
+    if (hasRecordedTimes) return elapsed > 0 ? (point.milliseconds - points[0].milliseconds) / elapsed : 0.5;
+    return points.length > 1 ? index / (points.length - 1) : 0.5;
+  };
   const identity = safeText(instrument.symbol || instrument.ticker || instrument.name, "selected instrument");
   const currencyIdentity = currencyCode(currency || instrument.currencyCode);
   const values = points.map((point) => point.close);
@@ -116,9 +125,8 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   const span = rawSpan > 0 ? rawSpan : Math.max(Math.abs(high) * 0.02, 1);
   const plotLow = rawSpan > 0 ? low : low - span / 2;
   const coordinates = points.map((point, index) => chartPoint(
-    index,
+    positionFor(point, index),
     point.close,
-    points.length,
     plotLow,
     span,
   ));
@@ -133,11 +141,12 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
     + "Low " + formatAmount(low, currencyIdentity) + ". High "
     + formatAmount(high, currencyIdentity) + ". Latest "
     + formatAmount(latest, currencyIdentity) + ". Latest tick volume "
-    + (latestVolume === null ? "unavailable" : formatNumber(latestVolume)) + ".";
+    + (latestVolume === null ? "unavailable" : formatNumber(latestVolume)) + ". "
+    + (hasRecordedTimes ? "Horizontal spacing follows recorded time." : "Observation order is shown because some recorded times are unavailable.");
 
   const svg = svgElement("svg", {
     class: "admin-market-chart__plot",
-    viewBox: "0 0 720 250",
+    viewBox: "0 0 720 226",
     preserveAspectRatio: "xMidYMid meet",
     role: "img",
     "aria-labelledby": `${titleId} ${descriptionId}`,
@@ -171,21 +180,20 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
       r: 4,
       "aria-hidden": "true",
     }),
-    svgElement("text", {
-      class: "admin-market-chart__axis-label",
-      x: 54,
-      y: 242,
-      "text-anchor": "start",
-      "aria-hidden": "true",
-    }, points[0].timeLabel),
-    svgElement("text", {
-      class: "admin-market-chart__axis-label",
-      x: 700,
-      y: 242,
-      "text-anchor": "end",
-      "aria-hidden": "true",
-    }, points.at(-1).timeLabel),
   );
+
+  const axisLabel = (point, observation) => createElement(hasRecordedTimes ? "time" : "span", {
+    className: "admin-market-chart__axis-label",
+    text: hasRecordedTimes ? point.timeLabel : `Record ${observation}`,
+    attrs: hasRecordedTimes ? { datetime: point.dateTime } : {},
+  });
+  const axis = createElement("div", {
+    className: "admin-market-chart__axis",
+    children: [
+      axisLabel(points[0], 1),
+      singlePosition ? null : axisLabel(points.at(-1), points.length),
+    ],
+  });
 
   const summary = createElement("dl", {
     className: "admin-market-chart__summary",
@@ -226,6 +234,6 @@ export function MarketChart({ history = [], instrument = {}, currency = "" } = {
   return createElement("figure", {
     className: "admin-market-chart",
     attrs: { "aria-labelledby": titleId },
-    children: [title, svg, summary, observations],
+    children: [title, svg, axis, summary, observations],
   });
 }

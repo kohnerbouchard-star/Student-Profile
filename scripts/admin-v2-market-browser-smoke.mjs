@@ -646,7 +646,8 @@ try {
       const type = await labelledControl(runtime.page, [/Asset type/i, /^Type$/i], "Asset type filter");
       await type.selectOption("stock");
       assert.equal(await rows.count(), 3, "Asset-type filter dropped valid stock instruments");
-      const status = await labelledControl(runtime.page, [/Listing marker/i, /Status/i], "Listing marker filter");
+      const status = await labelledControl(runtime.page, [/^Listing status$/i], "Listing status filter");
+      assert.deepEqual(await status.locator("option").allTextContents(), ["All statuses", "Active", "Inactive", "Recent", "Status unavailable"]);
       await status.selectOption("active");
       assert.equal(await rows.count(), 3, "Active listing filter dropped active instruments");
       await status.selectOption("inactive");
@@ -694,6 +695,35 @@ try {
       }
     });
   }
+
+  await runCheck("partial-activity-summary-distinguishes-unavailable-from-zero", async () => {
+    const viewport = { width: 390, height: 844 };
+    const runtime = await createRuntime(browser, fixture, "ready", viewport, {
+      async configureContext(context) {
+        await context.route((url) => url.pathname.endsWith(MARKET_TRADES_PATH), (route) =>
+          route.fulfill({ status: 503, json: { error: { code: "UPSTREAM_UNAVAILABLE" } } }));
+        await context.route((url) => url.pathname.endsWith(MARKET_EVENTS_PATH), (route) =>
+          route.fulfill({ json: { data: { events: [] } } }));
+      },
+    });
+    try {
+      const { page } = runtime;
+      await waitForReady(page);
+      await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+      assert.equal(await page.locator('[data-market-summary="trades"] output').innerText(), "Not available");
+      assert.equal(await page.locator('[data-market-summary="events"] output').innerText(), "0");
+      await page.getByRole("heading", { name: "Recent trade activity is unavailable" }).waitFor();
+      await page.getByRole("heading", { name: "No Market event records" }).waitFor();
+      assert.equal(await instrumentRows(page).count(), 3);
+      await assertNoHorizontalOverflow(page, "Partial Market activity with enlarged text");
+      await page.getByRole("region", { name: "Market summary", exact: true }).screenshot({
+        path: path.join(EVIDENCE_DIRECTORY, "market-partial-activity-summary-390x844.png"),
+      });
+      return { viewport: "390x844", textScale: 200, trades: "Not available", activeEvents: 0 };
+    } finally {
+      await runtime.close();
+    }
+  });
 
   await runCheck("initial-loading", async () => {
     const runtime = await createRuntime(browser, fixture, "market-loading");
@@ -999,7 +1029,9 @@ try {
       assert.equal(reads().length, initialReads, "Automatic chart refresh restarted another Market panel");
       assert.ok(await summary.evaluate((node) => node.parentElement.open && document.activeElement === node));
       await page.clock.fastForward(61_000);
-      await dialog.getByText(/Showing the last loaded prices/).waitFor();
+      await dialog.getByText("Showing the last loaded prices. Waiting before checking for new prices.", { exact: true }).waitFor();
+      await dialog.getByText("Last reported price", { exact: true }).waitFor();
+      await summary.filter({ hasText: /^Recorded prices \(3\)$/ }).waitFor();
       assert.equal(charts.length, 3);
       await closeAndAssertFocus(page, opener, dialog, "Market chart cooldown");
       const next = await openInstrumentDetail(page, "HANUL");
@@ -1023,6 +1055,35 @@ try {
       await runtime.close();
     }
   });
+
+  for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 720 }]) {
+    await runCheck(`instrument-directory-retirement-${viewport.width}`, async () => {
+      const runtime = await createRuntime(browser, fixture, "ready", viewport);
+      try {
+        const { page } = runtime;
+        await waitForReady(page);
+        const { dialog } = await openInstrumentDetail(page, "NRCX");
+        await dialog.getByRole("img", { name: /Recorded price history/i }).first().waitFor();
+        await page.route((url) => url.pathname.endsWith(MARKET_ASSETS_PATH), async (route) => {
+          const response = await route.fetch();
+          const body = await response.json();
+          await route.fulfill({ response, json: { ...body, data: { ...body.data, assets: [], marketplaceSecurities: [] } } });
+        });
+        // Start the directory read behind the open modal to exercise the mounted race.
+        await page.locator('[data-market-action="refresh"]').evaluate((button) => button.click());
+        await waitForMarketState(page, "empty");
+        await dialog.waitFor({ state: "hidden" });
+        const heading = page.getByRole("heading", { name: "Market Monitor", exact: true });
+        await waitUntil(() => heading.evaluate((element) => element === document.activeElement),
+          "Market Monitor heading focus after directory retirement");
+        assert.equal(await instrumentRows(page).count(), 0);
+        await assertNoHorizontalOverflow(page, "Market after directory retirement");
+        return { viewport, drawerDismissed: true, headingFocused: true };
+      } finally {
+        await runtime.close();
+      }
+    });
+  }
 
   await runCheck("instrument-access-withdrawn", async () => {
     const runtime = await createRuntime(browser, fixture, "ready", { width: 390, height: 844 });
@@ -1056,6 +1117,16 @@ try {
     const runtime = await createRuntime(browser, fixture, "ready");
     try {
       await waitForReady(runtime.page);
+      await runtime.page.route(`**${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart*`, async (route) => {
+        const response = await route.fetch();
+        const payload = await response.json();
+        const minutes = [0, 1, 2, 10, 11, 12];
+        const readings = payload.data.chart.map((point, index) => {
+          const timestamp = new Date(Date.UTC(2026, 7, 7, 2, minutes[index])).toISOString();
+          return { ...point, timestamp, time: timestamp };
+        });
+        await route.fulfill({ response, json: { ...payload, data: { ...payload.data, chart: readings, candles: readings } } });
+      });
       const { opener, dialog } = await openInstrumentDetail(runtime.page, "NRCX");
       await waitUntil(
         () => marketRequests(fixture, runtime.runId).filter(({ pathname }) => (
@@ -1073,6 +1144,14 @@ try {
       const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
       await chart.waitFor({ state: "visible" });
       assert.match(await chart.getAttribute("aria-labelledby") || "", /admin-market-chart/i);
+      const horizontal = (await chart.locator(".admin-market-chart__line").getAttribute("points"))
+        .split(" ").map((point) => Number(point.split(",")[0]));
+      assert.equal(horizontal.length, 6);
+      assert.ok(horizontal[3] - horizontal[2] > 7 * (horizontal[2] - horizontal[1]));
+      assert.match(await chart.locator("desc").textContent(), /Horizontal spacing follows recorded time/);
+      const price = dialog.locator(".admin-market-detail__metric").filter({ hasText: "Last reported price" });
+      assert.match(await price.innerText(), /185\.25\s+NRC/);
+      assert.match(await chart.locator("desc").textContent(), /currency unavailable/);
       assert.match(await dialog.innerText(), /Latest tick volume/i);
       assert.match(await dialog.innerText(), /2,250,000/);
       await assertNoPrivateIdsOrRawDetails(runtime.page, "Market detail with history");
@@ -1083,6 +1162,45 @@ try {
       await closeAndAssertFocus(runtime.page, opener, dialog, "Market detail");
       await assertCleanRuntime(runtime, "Market detail with history");
       return { scenario: "detail-history", detailReads: 3, focusRestored: true };
+    } finally {
+      await runtime.close();
+    }
+  });
+
+  await runCheck("instrument-history-with-missing-timestamp", async () => {
+    const viewport = { width: 390, height: 844 };
+    const runtime = await createRuntime(browser, fixture, "ready", viewport);
+    try {
+      await waitForReady(runtime.page);
+      await runtime.page.evaluate(() => document.documentElement.style.setProperty("font-size", "200%", "important"));
+      await runtime.page.route(`**${MARKET_ASSETS_PATH}/${ADMIN_V2_FIXTURE_MARKET_ASSET_ID}/chart*`, async (route) => {
+        const response = await route.fetch();
+        const payload = await response.json();
+        const readings = payload.data.chart.map((point, index) => index === 1
+          ? { ...point, timestamp: null, time: null }
+          : point);
+        await route.fulfill({ response, json: { ...payload, data: { ...payload.data, chart: readings, candles: readings } } });
+      });
+      const { opener, dialog } = await openInstrumentDetail(runtime.page, "NRCX");
+      const chart = dialog.getByRole("img", { name: /Recorded price history/i }).first();
+      await chart.waitFor({ state: "visible" });
+      assert.match(await chart.locator("desc").textContent(), /Observation order is shown because some recorded times are unavailable/);
+      const axis = dialog.locator(".admin-market-chart__axis");
+      const labels = axis.locator(".admin-market-chart__axis-label");
+      assert.deepEqual(await labels.allTextContents(), ["Record 1", "Record 6"]);
+      const fontSizes = await labels.evaluateAll((nodes) => nodes.map((node) => Number.parseFloat(getComputedStyle(node).fontSize)));
+      assert.ok(fontSizes.every((size) => size >= 20), "Axis labels must scale as HTML text");
+      await axis.scrollIntoViewIfNeeded();
+      await capture(runtime.page, "instrument-history-readable-axis-200", viewport);
+      await dialog.getByText("Recorded prices (6)", { exact: true }).press("Enter");
+      const observations = dialog.locator(".admin-market-chart__observations");
+      assert.equal(await observations.locator("li").count(), 6);
+      assert.match(await observations.locator("li").nth(4).innerText(), /Observation 2/);
+      await assertNoHorizontalOverflow(runtime.page, "Market detail with a missing recorded time");
+      await capture(runtime.page, "instrument-history-missing-timestamp", viewport);
+      await closeAndAssertFocus(runtime.page, opener, dialog, "Market detail with a missing recorded time");
+      await assertCleanRuntime(runtime, "Market detail with a missing recorded time");
+      return { scenario: "detail-history-missing-timestamp", observations: 6 };
     } finally {
       await runtime.close();
     }
