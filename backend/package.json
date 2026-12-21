@@ -47,6 +47,6 @@
     "test:staff-bootstrap": "SUPABASE_URL=http://localhost:54321 SUPABASE_ANON_KEY=bootstrap-test-anon SUPABASE_SERVICE_ROLE_KEY=bootstrap-test-service deno test --allow-env=SUPABASE_URL,SUPABASE_ANON_KEY,SUPABASE_SERVICE_ROLE_KEY,ECONOVARIA_TRUSTED_CLIENT_IP_HEADER --allow-read=supabase/functions/classroom-api/index.ts,supabase/functions/classroom-api/dispatchPlayerWorldRoutes.ts,supabase/functions/classroom-api/dispatchPlayerEconomyRoutes.ts,supabase/functions/_shared/dispatchPlayerEconomyRoutes.ts,supabase/functions/classroom-api/dispatchStaffRoutes.ts,supabase/functions/classroom-api/classroomClients.ts,supabase/functions/staff-api/index.ts,supabase/functions/web-session-api/index.ts,supabase/functions/web-session-api/sessionActions.ts,supabase/functions/web-session-api/sessionUpstream.ts --config supabase/functions/admin-api/deno.json --lock=supabase/functions/deno.lock --frozen src/shared/staffRequestApplicationContextFactory.test.ts src/domains/auth/application/staffGameSessionBootstrap.test.ts src/domains/auth/infrastructure/supabaseStaffGameSessionBootstrapRepository.test.ts src/domains/auth/api/staffBootstrapHttpHandler.test.ts src/domains/auth/api/staffBootstrapHttpHandlerFailures.test.ts src/domains/auth/api/staffBootstrapRootComposition.test.ts"
   },
   "devDependencies": {
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
