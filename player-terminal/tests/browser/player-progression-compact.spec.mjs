@@ -112,6 +112,19 @@ async function mountProgression(page, baseURL, { allowUnlock = true, points = 3 
   return { writes, unlockRequest };
 }
 
+async function expectFocusAfterRefresh(page, heading) {
+  // A background publication can follow the command's own refresh.
+  const state = await page.evaluate(async () => {
+    const result = await globalThis.Econovaria.playerTerminal.refreshResources(["progression"]);
+    return result.resourceStatus.progression.state;
+  });
+  expect(state).toBe("ready");
+  await expect(heading).toBeFocused();
+  // A shell redraw can also replace the record without a store update.
+  await page.evaluate(() => globalThis.Econovaria.playerTerminal.requestRender());
+  await expect(heading).toBeFocused();
+}
+
 test("Progression explains available and unavailable skills and unlocks Workshop Basics once", async ({ page, baseURL }, testInfo) => {
   const mobile = testInfo.project.name.includes("mobile");
   const fixture = await mountProgression(page, baseURL);
@@ -165,12 +178,15 @@ test("Progression explains available and unavailable skills and unlocks Workshop
   await expect(skill.getByRole("link", { name: "Open Crafting" })).toHaveAttribute("href", "#crafting");
   await expect(panel.getByText("2 points available")).toBeVisible();
   await expect(heading).toBeFocused();
+  await expectFocusAfterRefresh(page, heading);
   expect(fixture.writes).toHaveLength(1);
   const [{ path, body, headers }] = fixture.writes;
   expect(path).toBe(UNLOCK);
   expect(body).toEqual({ idempotencyKey: expect.any(String) });
   expect(headers["x-econovaria-csrf-token"]).toBe(CSRF);
   expect(headers["idempotency-key"]).toBe(body.idempotencyKey);
+  await skillsTab.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Achievements" })).toBeFocused();
 });
 
 test("A rejected reward stays claimable until the updated read records the claim", async ({ page, baseURL }, testInfo) => {
@@ -191,9 +207,19 @@ test("A rejected reward stays claimable until the updated read records the claim
   await expect(claim).toBeEnabled();
   await expect(claim).toBeFocused();
   await expect(card.getByText("Reward ready", { exact: true })).toBeVisible();
-  await claim.press("Enter");
-  await expect(card.getByText("Reward claimed", { exact: true })).toBeVisible();
-  await expect(claim).toHaveCount(0);
+  // Force the next read to publish before the shell's queued focus frame.
+  await page.clock.install({ time: new Date(Date.parse(TIME) - 60_000) });
+  await page.clock.pauseAt(new Date(TIME));
+  try {
+    await claim.press("Enter");
+    await expect(card.getByText("Reward claimed", { exact: true })).toBeVisible();
+    await expect(claim).toHaveCount(0);
+    await expect(heading).toBeFocused();
+    await expectFocusAfterRefresh(page, heading);
+  } finally {
+    await page.clock.resume();
+  }
+  await page.evaluate(() => new Promise(requestAnimationFrame));
   await expect(heading).toBeFocused();
   expect(fixture.writes.map(({ path }) => path)).toEqual([CLAIM, CLAIM]);
   await page.evaluate(() => { document.documentElement.style.fontSize = ""; });

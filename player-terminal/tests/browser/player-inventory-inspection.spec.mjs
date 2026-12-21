@@ -12,6 +12,8 @@ const requestedAt = "2026-12-10T02:15:00.000Z";
 const compactViewport = (testInfo) => testInfo.project.name.includes("mobile")
   ? { width: 320, height: 568 } : { width: 1024, height: 540 };
 
+const inspectorClose = (dialog) => dialog.getByRole("button", { name: "Close", exact: true }).first();
+
 async function installInventory(page, baseURL, { holdings } = {}) {
   const writes = [];
   let inventoryReads = 0;
@@ -104,7 +106,7 @@ test("installed Inventory inspects the exact holding from a scrolled filter and 
   if (mobile) await opener.tap();
   else await opener.press("Enter");
   const dialog = page.getByRole("dialog", { name, exact: true });
-  const close = dialog.getByRole("button", { name: "Close", exact: true }).first();
+  const close = inspectorClose(dialog);
   await expect(dialog).toBeVisible();
   await expect(close).toBeFocused();
   const { beforeTap, atActivation } = await observation.jsonValue();
@@ -195,6 +197,8 @@ test("installed Inventory keeps confirmed zero distinct from missing facts and r
   await expect(dialog.getByRole("status")).toHaveText("This item no longer appears in your current Inventory.");
   await expect(dialog.getByText(name, { exact: true })).toHaveCount(0);
   await expect(dialog.getByText("Reserved", { exact: true })).toHaveCount(0);
+  // Refresh replaces the inspector before the next frame restores keyboard focus.
+  await expect(inspectorClose(dialog)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Inventory", exact: true })).toBeFocused();
@@ -234,8 +238,11 @@ test("Inventory name search combines with category and keeps visible holdings us
   await all.press("Enter");
   await expect(count).toHaveText("1 item type shown");
   await opener.press("Enter");
-  await expect(page.getByRole("dialog", { name, exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog", { name, exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(inspectorClose(dialog)).toBeFocused();
   await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await expect(opener).toBeFocused();
   await expect(search).toHaveValue("WORKSHOPPASS");
 

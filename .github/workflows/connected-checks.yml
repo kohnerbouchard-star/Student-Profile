@@ -1482,7 +1482,10 @@ jobs:
       run: |
         python3 - <<'PY'
         import json, os
-        expected = set(json.loads(os.environ['EXPECTED']))
+        plan = json.loads(os.environ['EXPECTED'])
+        if not isinstance(plan, list) or not all(isinstance(name, str) and name for name in plan) or len(plan) != len(set(plan)):
+            raise SystemExit('Invalid or duplicate validation IDs')
+        expected = set(plan)
         results = json.loads(os.environ['RESULTS'])
         if not expected or not expected <= results.keys():
             raise SystemExit('Invalid or incomplete validation plan')
