@@ -12,6 +12,7 @@
     "docs/operations/contracts/player-cross-cutting/pr-1172.json",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/history.test.mjs",
     "scripts/release-pipeline/staging-admission-overlay.test.mjs",
     "scripts/release-pipeline/staging-admission/README.md",
     "scripts/release-pipeline/staging-admission/admission.mjs",
@@ -29,6 +30,7 @@
     "scripts/release-pipeline/staging-admission/rehearsal.mjs",
     "scripts/release-pipeline/staging-admission/rehearse.sh",
     "scripts/release-pipeline/staging-controller.mjs",
+    "scripts/release-pipeline/staging-controller.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],
@@ -36,6 +38,7 @@
     "docs/operations/contracts/player-cross-cutting/pr-1172.json",
     "docs/roadmaps/econovaria-beta-completion-roadmap-v1.md",
     "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/release-pipeline/history.test.mjs",
     "scripts/release-pipeline/staging-admission-overlay.test.mjs",
     "scripts/release-pipeline/staging-admission/README.md",
     "scripts/release-pipeline/staging-admission/admission.mjs",
@@ -53,6 +56,7 @@
     "scripts/release-pipeline/staging-admission/rehearsal.mjs",
     "scripts/release-pipeline/staging-admission/rehearse.sh",
     "scripts/release-pipeline/staging-controller.mjs",
+    "scripts/release-pipeline/staging-controller.test.mjs",
     "scripts/roster-connected/sources.json",
     "scripts/verify-player-cross-cutting-authority.mjs"
   ],

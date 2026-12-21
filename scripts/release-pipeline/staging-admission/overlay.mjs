@@ -1,7 +1,7 @@
 // Generate files in a fresh directory for a separately reviewed staging build.
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import configuration from '../../../config/release/environments.json' with { type: 'json' };
+import { deploymentPlan } from '../../edge-function-inventory/deployment-plan.mjs';
 
 const runtime = 'scripts/release-pipeline/staging-admission';
 const shared = 'backend/supabase/functions/_shared/staging-admission';
@@ -20,8 +20,16 @@ serveStagingEdge(caller,
 }
 
 export async function buildStagingOverlay(root, output) {
-  await mkdir(output); // Refuse to overwrite a prior artifact.
   const source = file => readFile(path.join(root, file), 'utf8');
+  const configuration = JSON.parse(await source('config/release/environments.json'));
+  const manifest = JSON.parse(await source('backend/supabase/edge-function-manifest.json'));
+  const ids = configuration.environments.staging.maintenance.externalCallers;
+  const planned = deploymentPlan(manifest).map(({ slug }) => 'edge-' + slug);
+  const required = [...planned, 'web-player-writes', 'web-staff-writes', 'business-worker', 'standard-fx-worker'];
+  if (ids.length !== required.length || !required.every(id => ids.includes(id))) {
+    throw Error('Staging admission inventory differs from deployment and producer inventory');
+  }
+  await mkdir(output); // Refuse to overwrite a prior artifact.
   async function put(file, bytes) {
     const target = path.join(output, file);
     await mkdir(path.dirname(target), { recursive: true });
@@ -30,8 +38,7 @@ export async function buildStagingOverlay(root, output) {
   for (const file of ['edge.mjs', 'admission.mjs']) {
     await put(path.join(shared, file), await source(path.join(runtime, file)));
   }
-  const ids = configuration.environments.staging.maintenance.externalCallers;
-  for (const id of ids.filter(name => name.startsWith('edge-'))) {
+  for (const id of planned) {
     const dir = 'backend/supabase/functions/' + id.slice(5);
     await put(dir + '/business-entry.ts', await source(dir + '/index.ts'));
     await put(dir + '/index.ts', edgeEntry(id, 'business-entry.ts'));

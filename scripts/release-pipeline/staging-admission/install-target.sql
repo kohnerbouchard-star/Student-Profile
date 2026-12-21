@@ -1,5 +1,6 @@
 -- Included inside the install transaction. HOST is psql's connected host.
--- Reject other hosted projects even when the supplied release identity is valid.
+-- The operator separately verifies the TLS peer and project. This guard checks
+-- the declared staging host and encrypted transport, or the disposable socket.
 SELECT pg_catalog.set_config('staging_admission.install_host', :'HOST', true);
 DO $target$
 DECLARE host text := current_setting('staging_admission.install_host');

@@ -560,6 +560,7 @@ async function preparationRun(t) {
     enabled: false, handle: async () => assert.fail('caller admitted'), probeRoutes: ['GET /api/no'],
     isEnrolled: async () => false }]));
   const controller = openStagingController({ preparation: true, file: path.join(output, 'control.sqlite'),
+    verifyPreparationAdmission: () => [...bindings.values()].every(entry => entry.enabled === false),
     initialize: true, key, bindings, identity: { ...identity, runId: '100', runAttempt: '1' } });
   t.after(() => controller.close());
   const ingress = createIngress({ preparation: true, target, manifest: candidate,

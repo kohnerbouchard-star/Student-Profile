@@ -34,7 +34,13 @@ function fixture(t, overrides = {}) {
   const now = () => time;
   const bindings = new Map(callerIds.map(id => [id, { enabled: true,
     probeRoutes: ['POST /api/fixture'], isEnrolled: async () => true, handle: async () => new Response(null) }]));
-  const options = { file, key, identity, bindings, now, drainTimeoutMs: 50,
+  // Unit fixtures supply the observations for their disabled routes. The
+  // disposable integration test uses the independent PostgreSQL inspector.
+  const verifyPreparationAdmission = overrides.preparation ? () => {
+    for (const entry of overrides.bindings.values()) assert.equal(entry.enabled, false);
+    return true;
+  } : undefined;
+  const options = { file, key, identity, bindings, now, drainTimeoutMs: 50, verifyPreparationAdmission,
     wait: async ms => { time += ms; }, ...overrides };
   let controller = openStagingController({ ...options, initialize: true });
   t.after(() => controller.close());
@@ -109,6 +115,17 @@ test('database preparation locks only a disabled inventory and cannot bind, prob
     body: 'approved', headers: f.headers() }))).status, 403);
   assert.equal((await client.check()).protocol, preparationProtocol);
   for (const id of callerIds) assert.equal((await f.dispatch(id)).status, 403);
+});
+
+test('preparation requires an independent verifier at initialization and restart', async t => {
+  const settings = { preparation: true, bindings: disabledBindings() };
+  assert.throws(() => fixture(t, { ...settings, verifyPreparationAdmission: undefined }), { code: 'CONTROLLER_STATE' });
+  for (const observation of [false, undefined]) {
+    const unverified = fixture(t, { ...settings, verifyPreparationAdmission: async () => observation });
+    await assert.rejects(preparationClient(unverified).preflightPreparation(), { code: 'INGRESS_PROVIDER' });
+  }
+  const f = fixture(t, settings);
+  assert.throws(() => openStagingController({ ...f.options, verifyPreparationAdmission: undefined }), { code: 'CONTROLLER_STATE' });
 });
 
 test('database preparation rejects mixed protocols, existing deployments, enabled callers and production', async t => {

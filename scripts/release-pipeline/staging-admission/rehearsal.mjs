@@ -149,6 +149,11 @@ async function rehearse() {
   try {
     await checkMigrationLedger();
     await verifyClosed(observer, binding);
+    await assert.rejects(verifyClosed(owner, binding), /configuration or drain is unverified/);
+    // Check ACL metadata only. Never exercise the additional grant.
+    await owner`grant references (closed) on staging_admission.fence to "admit_web-player-writes"`;
+    await assert.rejects(verifyClosed(observer, binding), /configuration or drain is unverified/);
+    await owner`revoke references (closed) on staging_admission.fence from "admit_web-player-writes"`;
     await owner`alter role authenticator in database postgres reset pgrst.db_pre_request`;
     await assert.rejects(signed.client.preflightPreparation(), { code: 'INGRESS_PROVIDER' });
     await owner`alter role authenticator in database postgres set pgrst.db_pre_request = 'staging_admission.rest_check'`;

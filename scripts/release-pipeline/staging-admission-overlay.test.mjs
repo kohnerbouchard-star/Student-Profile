@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -51,4 +51,20 @@ test('offline staging overlay guards all configured dispatch surfaces and preser
   const producer = await read(out, 'scripts/run-economy-worker-tick.mjs');
   assert.match(producer, /return worker\(options\.job, \(\) => dispatchWorker\(options\)\)/);
   assert.match(producer, /await runEconomyWorkerTick\(\{ job, target \}\)/);
+});
+
+test('rejects a configured inventory that omits a deployed Edge function before creating output', async t => {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const temp = await mkdtemp(path.join(tmpdir(), 'staging-overlay-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const changed = structuredClone(configuration);
+  const ids = changed.environments.staging.maintenance.externalCallers;
+  ids[ids.indexOf('edge-banking-fx-orchestrator')] = 'edge-unregistered';
+  await mkdir(path.join(temp, 'config/release'), { recursive: true });
+  await writeFile(path.join(temp, 'config/release/environments.json'), JSON.stringify(changed));
+  const manifest = 'backend/supabase/edge-function-manifest.json';
+  await cp(path.join(root, manifest), path.join(temp, manifest));
+  const output = path.join(temp, 'files');
+  await assert.rejects(buildStagingOverlay(temp, output), /inventory differs/);
+  await assert.rejects(access(output), { code: 'ENOENT' });
 });

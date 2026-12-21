@@ -5,6 +5,12 @@ cd "$(dirname "$0")"
 unset PGHOST PGDATABASE PGUSER PGPORT PGSERVICE PGSERVICEFILE PGPASSWORD PGOPTIONS PGSSLMODE
 fixture=$(mktemp -d /tmp/stage-admit.XXXXXXXX)
 export PGHOST="$fixture" PGPORT=5432 PGDATABASE=postgres PGUSER=postgres
+# libpq resolves connection parameters from the environment independently of
+# PGHOST. Give every psql call only the fixture's explicit socket and identity.
+fixture_psql() {
+  env -i PATH="$PATH" LC_ALL=C PGPASSFILE=/dev/null psql -X --no-password \
+    --host="$fixture" --port=5432 --username=postgres --dbname=postgres "$@"
+}
 pgr_pid=''
 cleanup() {
   if test -n "$pgr_pid"; then kill "$pgr_pid" 2>/dev/null || true; wait "$pgr_pid" 2>/dev/null || true; fi
@@ -16,7 +22,7 @@ initargs=()
 if test -n "${PG_SHARE:-}"; then initargs+=(-L "$PG_SHARE"); fi
 initdb -D "$fixture/data" -U postgres -A trust --no-locale ${initargs[@]+"${initargs[@]}"} > "$fixture/init.log"
 pg_ctl -D "$fixture/data" -o "-k $fixture -p 5432 -c listen_addresses='' -c unix_socket_permissions=0700" -l "$fixture/postgres.log" -w start >/dev/null
-psql -X -v ON_ERROR_STOP=1 <<'SQL'
+fixture_psql -v ON_ERROR_STOP=1 <<'SQL'
 CREATE ROLE authenticator LOGIN NOINHERIT;
 CREATE ROLE anon;
 CREATE ROLE authenticated;
@@ -31,10 +37,10 @@ CREATE FUNCTION public.busy() RETURNS integer LANGUAGE plpgsql AS $$
 BEGIN PERFORM pg_advisory_xact_lock(283606,1); RETURN 7; END $$;
 SQL
 export FIXTURE_BINDING=$(node --input-type=module -e "import {binding} from './fixture-identity.mjs'; console.log(binding)")
-psql -X -v project_ref=hyagywlfurjjscsfxhkr -v binding="$FIXTURE_BINDING" -f bootstrap.sql >/dev/null
-psql -X -f postgrest.sql >/dev/null
+fixture_psql -v project_ref=hyagywlfurjjscsfxhkr -v binding="$FIXTURE_BINDING" -f bootstrap.sql >/dev/null
+fixture_psql -f postgrest.sql >/dev/null
 callers=$(node --input-type=module -e "import {callers} from './fixture-identity.mjs'; console.log(JSON.stringify(callers))")
-psql -X -v ON_ERROR_STOP=1 -v callers="$callers" <<'SQL'
+fixture_psql -v ON_ERROR_STOP=1 -v callers="$callers" <<'SQL'
 SELECT format('CREATE ROLE %I LOGIN IN ROLE staging_admission_app', 'admit_' || id)
 FROM jsonb_array_elements_text(:'callers'::jsonb) ids(id)
 \gexec
