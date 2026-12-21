@@ -455,3 +455,22 @@ test("Reconnecting does not reopen a Market quote that expired offline", async (
   await expect(confirm).toBeDisabled();
   expect(await page.evaluate(() => marketRefreshProbe.actions)).toEqual(["create_buy_quote"]);
 });
+
+test("Market time labels fit a phone at 200% text", async ({ page }, testInfo) => {
+  test.skip(!testInfo.project.name.endsWith("desktop"), "The phone-width matrix runs once");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountReviewFixture(page, { styled: true, textScale: 200 });
+  const axis = page.locator("[data-player-market-chart-time-axis]");
+  const labels = axis.locator("time");
+  await expect(labels).toHaveCount(2);
+  const metrics = await axis.evaluate((root) => ({
+    overflow: Math.max(...[root, ...root.children].map((node) => node.scrollWidth - node.clientWidth)),
+    documentOverflow: document.documentElement.scrollWidth - innerWidth,
+    sizes: [...root.children].map((node) => Number.parseFloat(getComputedStyle(node).fontSize)),
+  }));
+  expect(metrics.overflow).toBeLessThanOrEqual(1);
+  expect(metrics.documentOverflow).toBeLessThanOrEqual(1);
+  expect(metrics.sizes.every((size) => size >= 20)).toBe(true);
+  const evidence = process.env.MARKET_REFLOW_EVIDENCE_DIR;
+  if (evidence) await axis.screenshot({ path: path.join(evidence, "market-time-axis-390-200.png") });
+});

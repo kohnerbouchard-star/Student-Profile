@@ -38,12 +38,18 @@ test("the Market chart leaves unrecorded time blank when switching ranges", asyn
     }
   };
 
+  const times = page.locator("[data-player-market-chart-time-axis] time");
+  await expect(times.first()).toHaveAttribute("datetime", "2026-07-18T00:00:00.000Z");
+  await expect(times.last()).toHaveAttribute("datetime", "2026-07-18T00:30:00.000Z");
   await expectSegments(2);
   await expect(coverage).toHaveText(/30 recorded observations.*1 gap in loaded history/);
   await page.getByRole("button", { name: "Last 24 observations" }).click();
+  await expect(times.first()).toHaveAttribute("datetime", "2026-07-18T00:07:00.000Z");
+  await expect(times.last()).toHaveAttribute("datetime", "2026-07-18T00:30:00.000Z");
   await expectSegments(1);
   await expect(coverage).toHaveText(/^24 recorded observations[^]* UTC$/);
   await page.getByRole("button", { name: "All observations" }).click();
+  await expect(times.first()).toHaveAttribute("datetime", "2026-07-18T00:00:00.000Z");
   await expectSegments(2);
   await expect(coverage).toHaveText(/1 gap in loaded history/);
 });

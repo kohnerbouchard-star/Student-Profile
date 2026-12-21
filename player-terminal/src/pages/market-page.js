@@ -3,6 +3,7 @@ import { reportedMarketStatus } from "../features/market/reported-market-status.
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
+import { renderMarketTimeAxis } from "../features/market/market-history-view.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
 import { renderPreviousListingPeriod } from "../features/market/market-previous-listing-period.js";
@@ -53,7 +54,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
         <path data-player-market-chart-isolated-dots d="${chart.isolatedDots}" fill="currentColor"/>
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
         ${renderMarketChartGuide()}
-      </svg>` : renderEmptyState({ ...empty, iconName: "chart" })}
+      </svg>${renderMarketTimeAxis(chart.records)}` : renderEmptyState({ ...empty, iconName: "chart" })}
       ${renderMarketChartInspection(Boolean(chart))}
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
