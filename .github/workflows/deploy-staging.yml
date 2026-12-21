@@ -7,6 +7,10 @@ name: Deploy Staging
     branches: [main]
   workflow_dispatch:
     inputs:
+      prepare_database:
+        description: Prepare only the eight reviewed clean staging migrations under a closed traffic hold
+        type: boolean
+        default: false
       first_enrollment:
         description: Temporary clean staging signup and resend only, without publication
         type: boolean
@@ -43,8 +47,17 @@ jobs:
       env:
         RELEASE_CONTINUE_FROM_RUN: ${{ inputs.continue_from_run }}
         RELEASE_CONTINUE_FROM_ATTEMPT: ${{ inputs.continue_from_attempt }}
+        PREPARE_DATABASE: ${{ inputs.prepare_database }}
+        FIRST_ENROLLMENT: ${{ inputs.first_enrollment }}
       run: |
         test "$GITHUB_REF" = 'refs/heads/main'
+        if [ "$PREPARE_DATABASE" = true ]; then
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$FIRST_ENROLLMENT" = false
+          test -z "$RELEASE_CONTINUE_FROM_RUN$RELEASE_CONTINUE_FROM_ATTEMPT"
+          echo 'Database preparation only. Keep callers closed and all seven jobs disabled. No runtime deployment or publication.' >> "$GITHUB_STEP_SUMMARY"
+        fi
         [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
         if [ -n "$RELEASE_CONTINUE_FROM_RUN" ] || [ -n "$RELEASE_CONTINUE_FROM_ATTEMPT" ]; then
           [[ "$RELEASE_CONTINUE_FROM_RUN" =~ ^[1-9][0-9]*$ ]]
@@ -169,6 +182,7 @@ jobs:
         RELEASE_OPERATION: staging
         RELEASE_CI_BINDING: ${{ needs.candidate.outputs.ci_binding }}
         RELEASE_FIRST_ENROLLMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.first_enrollment && 'true' || 'false' }}
+        RELEASE_PREPARE_DATABASE: ${{ github.event_name == 'workflow_dispatch' && inputs.prepare_database && 'true' || 'false' }}
         RELEASE_INGRESS_ORIGIN: ${{ vars.RELEASE_INGRESS_ORIGIN }}
         RELEASE_INGRESS_HMAC: ${{ secrets.RELEASE_INGRESS_HMAC }}
         RELEASE_ENVIRONMENT: staging

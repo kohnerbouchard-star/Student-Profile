@@ -93,15 +93,15 @@ test("canonical production owner replaces historical production-admin-staff-secu
 test("metadata operator is locked and denies accidental production mutation", () => {
   assert.equal(
     packageJson.devDependencies["@supabase/supabase-js"],
-    "2.119.2",
+    "2.120.0",
   );
   assert.equal(
     packageLock.packages[""].devDependencies["@supabase/supabase-js"],
-    "2.119.2",
+    "2.120.0",
   );
   assert.equal(
     packageLock.packages["node_modules/@supabase/supabase-js"].version,
-    "2.119.2",
+    "2.120.0",
   );
   assert.match(metadataScript, /process\.argv\.includes\("--apply"\)/u);
   assert.match(
