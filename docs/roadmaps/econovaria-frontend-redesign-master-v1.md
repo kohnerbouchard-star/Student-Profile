@@ -2215,3 +2215,13 @@ Additional planning inputs: [Frontend blueprint, current saved version](https://
 [W1]: https://www.w3.org/WAI/WCAG22/Understanding/reflow.html
 [W2]: https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/
 [W3]: https://playwright.dev/docs/test-snapshots
+
+**FRD-104/201/300 connected follow-up.** Exact paired source `b8292eb59` passed local installed Player Market on WebKit tablet after 484 migration files replayed. Tick 43 at ELD 8.2500 refreshed without replacing the quote under review. Stale confirmation settled nothing. One fresh two-share trade debited ELD 16.50 from Checking, leaving ELD 983.50, with matching Portfolio readback. The isolated database shut down cleanly. Next verify the paired Admin action against the same source. Hosted acceptance remains open.
+
+On the same paired source, an isolated WebKit 768 × 1024 fixture with 484 replayed migrations verified the Admin Overview action and its Player result. Staff opened the scoped loan notice by keyboard and approved 200.00 ECO. Alerts moved from two to one while the other notice stayed visible. Player loaded the approved facility and repaid 20 ECO, with one posting and 180 ECO outstanding. The older fixture was aligned with current headings, metric placement and receipt copy. App source was unchanged. Hosted acceptance remains open.
+
+Connected FRD-300 now also passes both journeys on phone and laptop Chromium at the same source. The Overview profiles used touch emulation and keyboard notice activation. Each run replayed 484 migrations and shut down cleanly. Ordinary hosted sign-in and protected staging remain open.
+
+**FRD-204/313 owner reconciliation.** The current-main Market Monitor review branch already includes authoritative instrument retirement at `cd03350f0` on `58de5e2d9`. Exact clean owner passed 91 source checks, 46 Chromium fixture checks and Roster equivalence. Retirement restores heading focus and keeps detail through transient directory failures. No duplicate patch needed. Next review this owner for inclusion in the paired candidate and qualify the installed hosted source.
+
+**FRD-204/313 integration.** Runtime `d4f0fff7f` integrates the 15 owner paths from `cd03350f0` into paired source `b8292eb59` on main `58de5e2d9`. Roster metadata is refreshed separately for the combined runtime. Prior connected Market and Overview receipts apply to their recorded source. Qualify this combined candidate before publication and staging.
