@@ -24,6 +24,8 @@ export function validateReceipt(receipt, { manifest, environment, configuration,
     receipt.projectRef === configuration.environments[environment].supabase.projectRef &&
     String(receipt.runId) === String(runId) && Number(receipt.runAttempt) === Number(runAttempt), 'RECEIPT_IDENTITY', 'Release receipt targets another candidate, environment, or workflow run attempt.');
   if (requireComplete) {
+    demand(receipt.operation !== 'prepare-database' && !receipt.preparationPreflight,
+      'RECEIPT_INCOMPLETE', 'Database preparation cannot certify a runtime release.');
     demand(receipt.status === 'completed' && receipt.published === true && PHASES.every(phase =>
       ['verified', 'not_required'].includes(receipt.steps?.[phase]?.status)),
     'RECEIPT_INCOMPLETE', 'The candidate has not completed every required release phase.');
@@ -43,6 +45,8 @@ export function receiptSummary(receipt) {
     `Environment: **${receipt.environment}**  `,
     `Source: \`${receipt.sourceCommit}\`  `,
     `Release: \`${receipt.releaseId}\``, '',
+    ...(receipt.operation === 'prepare-database' || receipt.preparationPreflight
+      ? ['Database preparation only. Traffic stays closed. No runtime acceptance, publication or promotion.', ''] : []),
     '| Phase | Result |', '| --- | --- |',
     ...PHASES.map(phase => `| ${phase} | ${receipt.steps?.[phase]?.status ?? 'pending'} |`), '',
     ...(receipt.schedulerRegistration ? [
