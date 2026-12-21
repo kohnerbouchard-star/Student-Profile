@@ -27,13 +27,16 @@ function renderMarketHistory(asset, canRefresh, selection) {
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
   const confirmedEmpty = asset.historyRequest === "empty";
-  const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
+  const feedback = asset.historyRequest === "failed"
+    ? lastLoaded ? "Couldn’t refresh price history. Showing the last loaded prices." : "We couldn’t load price history."
     : asset.historyRequest === "rate-limited" ? "Price history is temporarily busy. Try again later."
       : loading ? "Loading price history…"
         : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
-  const empty = confirmedEmpty
-    ? { title: "No prices recorded", detail: "This asset has no recorded prices yet." }
-    : { title: "History unavailable", detail: "Price history hasn’t loaded for this asset.", unavailable: true };
+  const empty = loading
+    ? { title: "Fetching recorded prices", detail: "You can keep using the rest of Market." }
+    : confirmedEmpty
+      ? { title: "No prices recorded", detail: "This asset has no recorded prices yet." }
+      : { title: "History unavailable", detail: "Price history hasn’t loaded for this asset.", unavailable: true };
   return `<div class="player-terminal-chart-toolbar">
       <h4>Price history</h4>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
