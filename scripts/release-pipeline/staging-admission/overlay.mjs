@@ -5,17 +5,40 @@ import { deploymentPlan } from '../../edge-function-inventory/deployment-plan.mj
 
 const runtime = 'scripts/release-pipeline/staging-admission';
 const shared = 'backend/supabase/functions/_shared/staging-admission';
-const webHelpers = new Set(['_canonical-bff-path.js', '_bounded-response-reader.js', '_admin-bff-proxy.js', '_player-bff-proxy.js']);
+// Generate imports exclusively from reviewed source constants. Directory
+// enumeration can reject a drifted tree, but never supplies JavaScript text.
+const webEntries = {
+  'web-player-writes': [
+    '_runtime-health.js', 'player-proxy.js', 'player-session-proxy.js',
+    'player-session/[...path].js', 'player/[...path].js'
+  ],
+  'web-staff-writes': [
+    'admin-logout.js', 'admin-proxy.js', 'admin-session/[...path].js', 'admin-session/mfa/enroll.js',
+    'admin-session/mfa/verify.js', 'admin/[...path].js', 'admin/session/bootstrap.js', 'password-reset.js'
+  ]
+};
+const webHelpers = ['_canonical-bff-path.js', '_bounded-response-reader.js', '_admin-bff-proxy.js', '_player-bff-proxy.js'];
+
+async function verifyWebFiles(root) {
+  const api = path.join(root, 'api');
+  const expected = new Set([...Object.values(webEntries).flat(), ...webHelpers]);
+  for (const entry of await readdir(api, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue;
+    const file = path.relative(api, path.join(entry.parentPath, entry.name)).split(path.sep).join('/');
+    if (!entry.isFile() || !expected.delete(file)) throw Error('Unreviewed web entry point');
+  }
+  if (expected.size) throw Error('Missing reviewed web source');
+}
 
 function edgeEntry(id, businessFile) {
   return `import postgres from 'npm:postgres@3.4.7';
 import { stagingConnection } from '../_shared/staging-admission/admission.mjs';
 import { serveStagingEdge } from '../_shared/staging-admission/edge.mjs';
-const caller = ${JSON.stringify(id)};
+const caller = "${id}";
 let connection: ReturnType<typeof stagingConnection>;
 serveStagingEdge(caller,
   () => connection ??= stagingConnection(postgres, (key: string) => Deno.env.get(key), caller),
-  () => import(${JSON.stringify('./' + businessFile)}));
+  () => import("./${businessFile}"));
 `;
 }
 
@@ -29,6 +52,7 @@ export async function buildStagingOverlay(root, output) {
   if (ids.length !== required.length || !required.every(id => ids.includes(id))) {
     throw Error('Staging admission inventory differs from deployment and producer inventory');
   }
+  await verifyWebFiles(root);
   await mkdir(output); // Refuse to overwrite a prior artifact.
   async function put(file, bytes) {
     const target = path.join(output, file);
@@ -51,23 +75,21 @@ export async function buildStagingOverlay(root, output) {
     }
   }
 
-  const api = path.join(root, 'api');
-  for (const entry of await readdir(api, { recursive: true, withFileTypes: true })) {
-    if (entry.isDirectory()) continue;
-    if (!entry.isFile() || !entry.name.endsWith('.js')) throw Error('Unreviewed web entry point');
-    const file = path.relative(api, path.join(entry.parentPath, entry.name));
+  for (const file of webHelpers) {
     await put('staging-business-api/' + file, await source('api/' + file));
-    if (webHelpers.has(file)) continue;
-    const player = file.startsWith('player') || file === '_runtime-health.js';
-    const caller = player ? 'web-player-writes' : 'web-staff-writes';
-    const from = path.dirname('api/' + file);
-    const modulePath = path.relative(from, runtime + '/node-entry.mjs');
-    const businessPath = path.relative(from, 'staging-business-api/' + file);
-    await put('api/' + file, `module.exports = async (req, res) => {
-  const { web } = await import(${JSON.stringify(modulePath)});
-  return web(${JSON.stringify(caller)}, () => require(${JSON.stringify(businessPath)}), req, res);
+  }
+  for (const [caller, files] of Object.entries(webEntries)) {
+    for (const file of files) {
+      const from = path.posix.dirname('api/' + file);
+      const modulePath = path.posix.relative(from, runtime + '/node-entry.mjs');
+      const businessPath = path.posix.relative(from, 'staging-business-api/' + file);
+      await put('staging-business-api/' + file, await source('api/' + file));
+      await put('api/' + file, `module.exports = async (req, res) => {
+  const { web } = await import("${modulePath}");
+  return web("${caller}", () => require("${businessPath}"), req, res);
 };
 `);
+    }
   }
 
   const producer = 'scripts/run-economy-worker-tick.mjs';

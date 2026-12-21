@@ -53,7 +53,7 @@ test('offline staging overlay guards all configured dispatch surfaces and preser
   assert.match(producer, /await runEconomyWorkerTick\(\{ job, target \}\)/);
 });
 
-test('rejects a configured inventory that omits a deployed Edge function before creating output', async t => {
+test('rejects Edge and web inventory drift before creating output', async t => {
   const root = path.resolve(import.meta.dirname, '../..');
   const temp = await mkdtemp(path.join(tmpdir(), 'staging-overlay-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
@@ -66,5 +66,15 @@ test('rejects a configured inventory that omits a deployed Edge function before 
   await cp(path.join(root, manifest), path.join(temp, manifest));
   const output = path.join(temp, 'files');
   await assert.rejects(buildStagingOverlay(temp, output), /inventory differs/);
+  await assert.rejects(access(output), { code: 'ENOENT' });
+
+  await writeFile(path.join(temp, 'config/release/environments.json'), JSON.stringify(configuration));
+  await cp(path.join(root, 'api'), path.join(temp, 'api'), { recursive: true });
+  const extra = path.join(temp, 'api/new-route.js');
+  await writeFile(extra, 'module.exports = () => {};');
+  await assert.rejects(buildStagingOverlay(temp, output), /Unreviewed web entry point/);
+  await rm(extra);
+  await rm(path.join(temp, 'api/player-proxy.js'));
+  await assert.rejects(buildStagingOverlay(temp, output), /Missing reviewed web source/);
   await assert.rejects(access(output), { code: 'ENOENT' });
 });
