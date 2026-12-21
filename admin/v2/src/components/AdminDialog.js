@@ -51,6 +51,7 @@ export function AdminDialog({
   closeOnBackdrop = true,
   initialFocus,
   returnFocus = true,
+  explicitTabOrder = false,
   protectUnsavedChanges = true,
   discardTitle = "Discard unsaved changes?",
   discardMessage = "You have changes that have not been saved.",
@@ -177,6 +178,16 @@ export function AdminDialog({
     const first = focusable[0];
     const last = focusable.at(-1);
     const active = panel.ownerDocument.activeElement;
+    const index = focusable.indexOf(active);
+    const next = explicitTabOrder && index >= 0
+      ? focusable[index + (event.shiftKey ? -1 : 1)]
+      : null;
+    if (next) {
+      event.preventDefault();
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+      return;
+    }
     if (event.shiftKey && (active === first || !panel.contains(active))) {
       event.preventDefault();
       last.focus({ preventScroll: true });

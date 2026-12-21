@@ -244,21 +244,10 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   });
   gameDrawer = AdminDrawer({
     className: "admin-game-picker",
+    explicitTabOrder: true,
     title: "Select game",
     description: "Choose a game to manage.",
     content: gameDrawerContent({ session, selectedGameId, onSelect: selectGame }),
-  });
-
-  gameDrawer.panel.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || event.defaultPrevented) return;
-    const controls = getFocusableElements(gameDrawer.panel);
-    const index = controls.indexOf(event.target);
-    if (index < 0) return;
-    const next = controls[index + (event.shiftKey ? -1 : 1)];
-    if (!next) return; // The dialog handles wrapping at either end.
-    event.preventDefault();
-    event.stopPropagation();
-    next.focus();
   });
 
   mount.replaceChildren(shell.element);

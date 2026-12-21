@@ -61,6 +61,7 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
     dialog = AdminDialog({
       title: label, role: "alertdialog", size: "small", className: "admin-overview-review",
       protectUnsavedChanges: false, closeOnBackdrop: false,
+      explicitTabOrder: true,
       content: [createElement("div", { attrs: { id: descriptionId }, children: [
         createElement("p", { text: `Game: ${gameName}` }),
         createElement("p", { text: message }),
