@@ -13,6 +13,22 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1163 locks staging database preparation to its reviewed files", async () => {
+  const manifestPath = authorityPathForPullRequest(1163);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1163, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 16);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  const rules = JSON.parse(await readFile("config/ci/main-checks.json", "utf8"));
+  for (const { context } of rules.rules[0].parameters.required_status_checks) {
+    assert.ok(manifest.criticalJobChecks.includes(context));
+    assert.ok(manifest.requiredChecks.includes(context));
+  }
+  assert.ok(manifest.criticalJobChecks.includes("Paired-source disposable roster integration (not hosted capacity)"));
+  for (const path of [".github/workflows/promote-production.yml", "config/release/environments.json"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+});
+
 test("PR 1162 locks temporary staging enrollment to its reviewed files", async () => {
   const manifestPath = authorityPathForPullRequest(1162);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
@@ -581,6 +597,58 @@ test("PR 1168 binds World, Arrival, Inventory and Progression focus readiness to
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1168, baseRef: "main", manifestPath };
   assert.equal(verifyAuthority(input).changedPathCount, 14);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1166 binds backup health evidence to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1166);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1166, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 8);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1100 binds root dependency refresh to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1100);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1100, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 7);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1170 binds loan hit targets to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1170);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1170, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 6);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1169 binds backend typescript to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1169);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1169, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 7);
   assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
   for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
     assert.ok(manifest.criticalJobChecks.includes(gate));
