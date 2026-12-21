@@ -9,7 +9,7 @@ async function render(page, holdings, state = 'ready') {
   await page.evaluate(async ({ holdings, state }) => {
     const { renderPortfolioPositions } = await import('/src/features/market/portfolio-positions-view.js');
     document.querySelector('#portfolio').innerHTML = renderPortfolioPositions({
-      portfolio: { holdings }, resourceStatus: { portfolio: { state } },
+      portfolio: { holdings }, capabilities: { routes: { market: true } }, resourceStatus: { portfolio: { state } },
     });
   }, { holdings, state });
 }
@@ -49,7 +49,7 @@ const accounts = [
   cashAccount('b', 'ELD', '0', '0', '0'),
 ];
 
-async function mountInstalledPortfolio(page, baseURL, profile, { className, holdings }) {
+async function mountInstalledPortfolio(page, baseURL, profile, { className, holdings, market = true }) {
   const viewport = profile.includes('mobile') ? { width: 320, height: 568 } : { width: 1024, height: 540 };
   await page.setViewportSize(viewport);
   const gameSession = { name: className, status: 'active' };
@@ -85,10 +85,11 @@ async function mountInstalledPortfolio(page, baseURL, profile, { className, hold
     } });
     if (path === '/players/me/capabilities') return route.fulfill({ json: {
       ok: true, schemaVersion: 1, manifestVersion: 'portfolio-precision-fixture', service: 'classroom-api', servingService: 'player-api',
-      capabilities: { routes: { dashboard: true, portfolio: true, banking: true }, actions: {} },
+      capabilities: { routes: { dashboard: true, portfolio: true, banking: true, market }, actions: {} },
       endpoints: [
         ['bootstrap', '/players/me'], ['dashboard', dashboardPath], ['portfolio', portfolioPath],
         ['banking', bankingPath], ['bankingFx', bankingFxPath],
+        ...(market ? [['market', '/players/me/stocks/assets']] : []),
       ].map(([key, pathTemplate]) => ({ key, operations: [{ method: 'GET', pathTemplate }] })),
     } });
     if (path === dashboardPath) return route.fulfill({ json: { gameSession, me: { ...player, cash: { totalBalance: 500000 } }, public: {} } });
@@ -208,4 +209,28 @@ test('installed Portfolio keeps a cold unavailable read distinct from a confirme
   await expect(portfolio.getByText('No active positions', { exact: true })).toBeVisible();
   await expect(portfolio.getByText('0 holdings', { exact: true })).toBeVisible();
   expect(fixture.requests.filter(({ path }) => path === portfolioPath).length).toBeGreaterThanOrEqual(2);
+});
+
+test('installed Portfolio keeps valuations readable when Market is unavailable', async ({ page, baseURL }, testInfo) => {
+  const fixture = await mountInstalledPortfolio(page, baseURL, testInfo.project.name, {
+    className: 'Portfolio without Market',
+    market: false,
+    holdings: [{
+      ticker: 'HELD', companyName: 'Long Classroom Holding', currencyCode: 'NRC',
+      quantity: 2, marketValue: 20.25, averageCost: 10, costBasis: 20, unrealizedPnl: 0.25,
+    }],
+  });
+  const view = page.locator('[data-page="portfolio"]');
+  const holding = view.locator('.player-terminal-holding-record').filter({ hasText: 'HELD' });
+  await expect(holding).toBeVisible();
+  await expect(holding).toContainText('NRC 20.25');
+  await expect(holding).not.toHaveAttribute('data-player-market-link');
+  await expect(view.getByRole('button', { name: 'Open market' })).toHaveCount(0);
+  await expect(view.getByText('Market details', { exact: true })).toHaveCount(0);
+  await expect(view.getByRole('button', { name: 'Refresh portfolio' })).toBeEnabled();
+  await expect(page).toHaveURL(/#portfolio$/);
+  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+  expect(await holding.evaluate((row) => row.scrollWidth <= row.clientWidth + 1 &&
+    document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  expect(fixture.requests.every(({ method }) => method === 'GET')).toBe(true);
 });

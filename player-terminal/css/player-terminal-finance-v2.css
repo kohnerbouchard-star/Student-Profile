@@ -13,7 +13,7 @@
 }
 
 .player-terminal-portfolio-positions .player-terminal-portfolio-metrics :is(strong, em),
-.player-terminal-portfolio-positions .player-terminal-holdings-table > button > span {
+.player-terminal-portfolio-positions .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > span {
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -23,7 +23,7 @@
   overflow: visible;
 }
 
-.player-terminal-portfolio-positions .player-terminal-holdings-table > :is(.player-terminal-holdings-head, button) {
+.player-terminal-portfolio-positions .player-terminal-holdings-table > :is(.player-terminal-holdings-head, button, .player-terminal-holding-record) {
   grid-template-columns: minmax(0, 1.4fr) minmax(0, .7fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, .6fr);
   min-inline-size: 0;
 }
@@ -46,12 +46,12 @@
 }
 
 @media (max-width: 860px) {
-  .player-terminal-portfolio-positions .player-terminal-holdings-table > button > .player-terminal-holding-asset {
+  .player-terminal-portfolio-positions .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > .player-terminal-holding-asset {
     --player-holding-mobile-columns: minmax(0, 1fr);
     text-align: start;
   }
 
-  .player-terminal-portfolio-positions .player-terminal-holdings-table > button > .player-terminal-holding-asset::before {
+  .player-terminal-portfolio-positions .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > .player-terminal-holding-asset::before {
     content: none;
   }
 
@@ -60,7 +60,7 @@
     justify-self: start;
   }
 
-  .player-terminal-portfolio-positions .player-terminal-holdings-table > button > [data-label] > small {
+  .player-terminal-portfolio-positions .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > [data-label] > small {
     grid-column: 2;
   }
 }

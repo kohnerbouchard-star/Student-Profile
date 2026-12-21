@@ -657,7 +657,7 @@
 
 .player-terminal-holdings-table > header span,
 .player-terminal-holding-asset small,
-.player-terminal-holdings-table > button small {
+.player-terminal-holdings-table > :is(button, .player-terminal-holding-record) small {
   font-size: 9px;
   line-height: 1.35;
 }

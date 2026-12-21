@@ -37,9 +37,10 @@ export function renderPortfolioPositions(data) {
   const holdingLabel = rows.length === 1 ? "holding" : "holdings";
   const holdingCount = unavailable && !rows.length ? "Holdings unavailable" : `${rows.length} ${stale ? "last loaded " : ""}${holdingLabel}`;
   const banking = isRouteEnabled(data.capabilities, "banking");
+  const market = isRouteEnabled(data.capabilities, "market");
   return `<section class="player-terminal-page player-terminal-portfolio-page player-terminal-portfolio-positions" data-page="portfolio">
     <header class="player-terminal-page-heading"><div><h2>Portfolio</h2><p>See what your investments are worth and how they’ve changed in value.</p></div>
-      <div class="player-terminal-heading-actions">${renderStatusPill(status, unavailable ? "amber" : "purple")}<button class="player-terminal-primary-button" type="button" data-route="market">${icon("market")} Open market</button></div></header>
+      <div class="player-terminal-heading-actions">${renderStatusPill(status, unavailable ? "amber" : "purple")}${market ? `<button class="player-terminal-primary-button" type="button" data-route="market">${icon("market")} Open market</button>` : ""}</div></header>
     ${stale ? `<p class="player-terminal-form-error" role="status">Positions could not be refreshed.${rows.length ? " These are the last loaded amounts." : ""}</p>` : ""}
     ${metrics ? `<div class="player-terminal-portfolio-metrics">${metrics}</div>` : ""}
     <section class="player-terminal-panel player-terminal-holdings-panel"><header class="player-terminal-panel-header"><div><span>Your holdings</span><strong>${escapeHtml(holdingCount)}</strong></div><button class="player-terminal-icon-button" type="button" data-player-action="refresh-data" aria-label="Refresh portfolio">${icon("refresh")}</button></header>
@@ -48,7 +49,11 @@ export function renderPortfolioPositions(data) {
         ${rows.length ? rows.map(h => {
           const code = h.currencyCode || "UNKNOWN";
           const pct = code === "UNKNOWN" ? null : returnPercent(h);
-          return `<button type="button" data-player-market-link="${escapeHtml(h.ticker)}" aria-label="Open ${escapeHtml(h.ticker)} market details"><span class="player-terminal-holding-asset"><b>${escapeHtml(h.ticker)}</b><small>${escapeHtml(h.companyName || h.ticker)}</small><small class="player-terminal-holding-action">Market details</small></span><span data-label="Shares">${escapeHtml(formatFxDecimal(bankingBalanceDecimal(h.quantity)))}<small>Average cost ${escapeHtml(amount(h.averageCost, code))}</small></span><span data-label="Value">${escapeHtml(amount(h.marketValue, code))}</span><span data-label="Gain / loss" class="${toneFromChange(h.unrealizedPnl)}">${escapeHtml(amount(h.unrealizedPnl, code))}<small>${escapeHtml(!Number.isFinite(pct) ? "Return unavailable" : formatPercent(pct))}</small></span><span data-label="Currency">${escapeHtml(code === "UNKNOWN" ? "Unavailable" : code)}</span></button>`;
+          const tag = market ? "button" : "article";
+          const attributes = market
+            ? `type="button" data-player-market-link="${escapeHtml(h.ticker)}" aria-label="Open ${escapeHtml(h.ticker)} market details"`
+            : 'class="player-terminal-holding-record"';
+          return `<${tag} ${attributes}><span class="player-terminal-holding-asset"><b>${escapeHtml(h.ticker)}</b><small>${escapeHtml(h.companyName || h.ticker)}</small>${market ? `<small class="player-terminal-holding-action">Market details</small>` : ""}</span><span data-label="Shares">${escapeHtml(formatFxDecimal(bankingBalanceDecimal(h.quantity)))}<small>Average cost ${escapeHtml(amount(h.averageCost, code))}</small></span><span data-label="Value">${escapeHtml(amount(h.marketValue, code))}</span><span data-label="Gain / loss" class="${toneFromChange(h.unrealizedPnl)}">${escapeHtml(amount(h.unrealizedPnl, code))}<small>${escapeHtml(!Number.isFinite(pct) ? "Return unavailable" : formatPercent(pct))}</small></span><span data-label="Currency">${escapeHtml(code === "UNKNOWN" ? "Unavailable" : code)}</span></${tag}>`;
         }).join("") : renderEmptyState({ title: unavailable ? "Positions unavailable" : "No active positions", detail: unavailable ? "Refresh to confirm your current holdings." : "Issued or purchased shares will appear here with their cost basis.", iconName: "market" })}
       </div>
     </section>
