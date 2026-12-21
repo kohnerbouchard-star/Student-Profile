@@ -811,6 +811,7 @@ try {
       if (!await refresh.count()) throw new Error("Market refresh action was not rendered.");
       await refresh.click();
       await waitForMarketState(runtime.page, "refreshing");
+      assert.equal(await runtime.page.locator(".admin-market-route__refresh-state").innerText(), "Refreshing Market data…");
       assert.match(await runtime.page.locator("body").innerText(), /NRCX/, "Refreshing hid resolved Market data");
       await waitForMarketState(runtime.page, "stale");
       await runtime.page.locator(".admin-stale-state").waitFor({ state: "visible" });
