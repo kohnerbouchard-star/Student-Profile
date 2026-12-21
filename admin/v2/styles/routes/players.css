@@ -511,6 +511,14 @@
     min-block-size: 44px;
   }
 
+  .admin-players-drawer .admin-dialog__footer {
+    padding-block: 8px;
+  }
+
+  .admin-players-drawer .admin-players-route__detail-actions .admin-button {
+    padding-block: 6px;
+  }
+
   .admin-players-drawer .admin-players-route__detail-actions,
   .admin-players-dialog .admin-players-form__actions {
     gap: 8px;
