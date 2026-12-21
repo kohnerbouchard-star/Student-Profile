@@ -120,6 +120,6 @@
   "devDependencies": {
     "@supabase/supabase-js": "2.120.0",
     "playwright": "1.66.0",
-    "supabase": "2.109.1"
+    "supabase": "3.7.0"
   }
 }
