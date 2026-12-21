@@ -40,6 +40,8 @@ RP-00, RP-03, RP-04, RP-07 and RP-09 remain IN_PROGRESS. This is the running che
 
 ### Hosted staging traffic hold — topology decision on 58de5e2d9
 
+Provider capability check. Supabase documents a project Data API disable switch and a PostgREST pre-request hook ([Data API controls](https://supabase.com/docs/guides/api/securing-your-api)). Neither covers Edge. The [Edge authorization gate](https://supabase.com/docs/guides/functions/auth-headers) checks credentials; a valid credential can pass during maintenance. Source config enables verify_jwt for admin-api and disables it for player-api. No documented customer-controlled pre-invocation hold covering valid callers on the managed Edge origin was established. [Custom domains](https://supabase.com/docs/guides/platform/custom-domains) coexist with the managed origin. [Network restrictions](https://supabase.com/docs/guides/platform/network-restrictions) cover Postgres and its pooler. Full hosted enforcement remains unqualified; no runtime change or live apply.
+
 The staging provider lists all 22 configured Edge slugs as ACTIVE. The table identifies the configured callers and their entry paths. The two worker IDs represent producers and require independent drain evidence in addition to their Edge destinations. None of the 26 has verified hosted release-bound hold evidence. Edge paths below use the managed staging origin hyagywlfurjjscsfxhkr.supabase.co.
 
 | Caller | Entry path |
