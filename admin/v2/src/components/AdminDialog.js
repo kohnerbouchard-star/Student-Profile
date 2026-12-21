@@ -289,6 +289,7 @@ export function AdminDialog({
 
     if (returnFocus && previousFocus?.isConnected && !previousFocus.closest("[inert]")) {
       previousFocus.focus({ preventScroll: true });
+      if (explicitTabOrder) previousFocus.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
     }
     previousFocus = null;
     root.dispatchEvent(new CustomEvent("admin-dialog-close", { bubbles: true, detail: { reason } }));

@@ -105,12 +105,13 @@ async function perform(r, label, { phrase, trigger = label, description, keyboar
 }
 
 async function assertFocusedAndVisible(control) {
-  assert.equal(await control.evaluate((node) => {
-    const box = node.getBoundingClientRect();
+  const node = await control.elementHandle();
+  await control.page().waitForFunction((target) => {
+    const box = target.getBoundingClientRect();
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-    return document.activeElement === node && node.contains(hit) &&
+    return document.activeElement === target && target.contains(hit) &&
       box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight;
-  }), true, "Keyboard focus must remain visible and unobscured");
+  }, node, { timeout: 2000 });
 }
 
 async function interruptedClassSelection(viewport) {
