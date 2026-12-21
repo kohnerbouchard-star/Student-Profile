@@ -48,7 +48,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -272,7 +272,7 @@ jobs:
           /tmp/admin-browser-server-diagnostics.log
     - name: Upload sanitized browser evidence
       if: always() && steps.evidence_sanitize.outcome == 'success'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-browser-e2e-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -329,7 +329,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -574,7 +574,7 @@ jobs:
         fi
     - name: Upload only sanitized connected evidence and logs
       if: always() && steps.evidence_privacy.outcome == 'success'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-connected-player-store-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -626,7 +626,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -745,7 +745,7 @@ jobs:
           | tee /tmp/business-player-store-fx-final-connected.log
     - name: Upload connected browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-player-store-fx-final-connected-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/business-player-store-fx-final-browser-evidence/
@@ -789,7 +789,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -971,7 +971,7 @@ jobs:
         docker ps -a > /tmp/c2-marketplace-connected-sanitized/docker-ps.log 2>&1 || true
     - name: Upload connected Marketplace evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-marketplace-connected-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1080,7 +1080,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1375,7 +1375,7 @@ jobs:
         exit 0
     - name: Upload sanitized Player evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: player-multiplayer-load-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1424,7 +1424,7 @@ jobs:
         persist-credentials: false
     - name: Verify current runtime before installing tools
       run: node scripts/roster-connected/runtime-equivalence.mjs
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1452,7 +1452,7 @@ jobs:
       run: node scripts/roster-connected/run.mjs --cleanup
     - name: Upload allowlisted aggregate evidence only
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: roster-paired-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
