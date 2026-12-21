@@ -1643,8 +1643,8 @@ try {
         await waitForSessionGateRelease(runtime.page);
         await assertNotificationSurface(runtime.page, {
           label: "Open notifications, not configured",
-          panelText: "Notifications aren’t available here",
-          drawerText: "Notifications aren’t available here",
+          panelText: "Notifications aren’t set up",
+          drawerText: "Notifications aren’t set up",
           count: null,
         });
         await assertNoRuntimeErrors(runtime, "unconfigured Administrator notifications");
