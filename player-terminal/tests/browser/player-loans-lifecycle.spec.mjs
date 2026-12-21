@@ -174,20 +174,32 @@ test("loan offer terms and repayment controls fit at enlarged text", async ({ pa
   await expect(offers.nth(1)).toBeFocused();
   await offers.first().press("Enter");
   await expect(offers.first()).toHaveAttribute("aria-pressed", "true");
+  await expect(offers.first()).toBeFocused();
   const review = page.locator(".player-terminal-loan-review");
   await expect(review).toContainText("1.25%");
   await expect(review).toContainText("NRC 123,456,789.12");
   const application = page.locator(".player-terminal-loan-application");
-  await application.locator("summary").press("Enter");
-  const apply = application.getByRole("button", { name: "Submit application" });
   const repayment = page.locator("[data-endpoint=loanRepay]");
-  await repayment.locator("..").locator("summary").press("Enter");
+  for (const disclosure of [application.locator("details"), repayment.locator("..")]) {
+    const summary = disclosure.locator("summary");
+    // A keyboard focus scroll still in flight can displace the first button after resize.
+    await summary.scrollIntoViewIfNeeded();
+    await summary.press("Enter");
+    await expect(disclosure).toHaveAttribute("open", "");
+    await expect(summary).toBeFocused();
+    await expect(summary).toBeInViewport({ ratio: 1 });
+  }
+  const apply = application.getByRole("button", { name: "Submit application" });
   const pay = repayment.getByRole("button", { name: "Make payment", exact: true });
 
   for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     for (const size of [100, 200]) {
       await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, size);
+      // The root font and offer layout can transition even with reduced motion.
+      await expect.poll(() => page.locator("html, .player-terminal-loan-offer").evaluateAll((nodes) =>
+        nodes.some((node) => node.getAnimations().some((animation) => animation instanceof CSSTransition))
+      )).toBe(false);
       const overflow = await page.locator(".player-terminal-loans-page").evaluate((root) => {
         const elements = [document.documentElement, ...root.querySelectorAll(".player-terminal-loans-layout > section, .player-terminal-loan-offer, .player-terminal-loan-review, form")];
         return elements.filter((node) => node.scrollWidth > node.clientWidth + 1)
@@ -196,10 +208,11 @@ test("loan offer terms and repayment controls fit at enlarged text", async ({ pa
       expect(overflow, `Loans at ${width}px and ${size}% text`).toEqual([]);
       for (const action of [apply, pay]) {
         await action.evaluate((button) => button.scrollIntoView({ block: "center", behavior: "instant" }));
+        await expect(action).toBeInViewport({ ratio: 1 });
         expect(await action.evaluate((button) => {
           const rect = button.getBoundingClientRect();
           return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
-        })).toBe(true);
+        }), `Loans ${action === apply ? "application" : "repayment"} at ${width}px and ${size}% text`).toBe(true);
       }
     }
   }
