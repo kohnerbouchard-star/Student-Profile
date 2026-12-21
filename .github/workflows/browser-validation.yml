@@ -89,8 +89,12 @@ jobs:
         scope = results.pop('scope')
         if scope['result'] != 'success':
             raise SystemExit('Validation scope unavailable')
+        if set(results) != set(('browser', 'connected')):
+            raise SystemExit('Missing or unexpected validation group')
         for name, job in results.items():
             planned = json.loads(scope['outputs'][name])
+            if not isinstance(planned, list):
+                raise SystemExit('Invalid group plan')
             expected = 'success' if planned else 'skipped'
             if job['result'] != expected:
                 raise SystemExit(f"{name} was {job['result']}, expected {expected}")

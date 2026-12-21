@@ -211,6 +211,8 @@
       },
       set(value) {
         currentModelValue = normalizeAuthenticatedModel(value);
+        // v606 commits the model synchronously before replacing the left menu.
+        window.EconovariaAdminGameSessionControls?.scheduleMenuMount?.();
       }
     });
     feature.currentModel = currentModelValue;

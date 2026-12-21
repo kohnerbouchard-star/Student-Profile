@@ -145,7 +145,7 @@ The current oversight DTO does not expose a standalone Admin recipe catalog, rec
 | `admin/v2/src/routes/crafting/CraftingRoute.js` | Supervisory UI using only supported read/action data. |
 | `admin/v2/src/routes/crafting/CraftingSkeleton.js` | Loading state. |
 | `admin/v2/styles/routes/crafting.css` | Route-local responsive behavior. |
-| `.github/workflows/admin-v2-crafting.yml` | Focused V2 verification. |
+| [Admin V2 Crafting suite](../../config/ci/suites/admin-v2-crafting.yml) | Browser validation selects `admin-v2-crafting__crafting-v2` for the focused contracts, desktop, mobile and supply checks. See [CI maintenance](../operations/ci-validation.md#maintaining-suites). |
 
 No application-source change is required while the two dependency gates remain open.
 

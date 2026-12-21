@@ -1,12 +1,25 @@
 # Required GitHub repository settings
 
-These controls must be applied to `kohnerbouchard-star/Student-Profile` after
-the new workflows have run successfully at least once. GitHub cannot require a
-status check before that check has reported to the repository.
+These are review targets for `kohnerbouchard-star/Student-Profile`. Verify the
+effective rules in GitHub before changing anything.
 
 ## Main branch ruleset
 
-Target `main` and configure:
+The [main-only request](../../config/ci/main-checks.json) adds four required
+checks from GitHub Actions app `15368`. Run `python3 -B scripts/ci/check_rollout.py`
+with read access. Each check must succeed exactly once for current `main`
+and every open PR head targeting it. Resolve failures or missing producers
+before requesting activation.
+
+Follow the [rollout procedure](ci-validation.md#rollout-and-recovery).
+After a successful preflight and explicit owner approval, an administrator
+can add the rule and verify its effective contexts. Preserve existing reviews,
+CodeQL, provider checks and the `release/candidate` ruleset.
+
+## Separate repository policy recommendations
+
+These settings require their own review. The four-check request does not
+configure them.
 
 - require a pull request before merging;
 - require one approval and CODEOWNERS review for matched critical paths;
@@ -17,21 +30,6 @@ Target `main` and configure:
 - restrict direct pushes to the production/release owner;
 - allow emergency bypass only for the documented incident role, with audit;
 - prefer squash merge for bounded feature branches.
-
-Required checks after their first successful run:
-
-- `Admin API Check / admin-api-check`
-- `Admin Shell Smoke / admin-shell-smoke`
-- `Backend Typecheck / backend-typecheck`
-- `Admin Bundle Contract Audit / audit`
-- `Database Replay / replay`
-- `Repository Quality / quality`
-- `Release Artifact Build / Release platform contract tests`
-- `Release Promote Exact Artifacts / Promotion contract tests`
-
-Do not require browser or database checks until their first clean run proves the
-workflow names and runner prerequisites. A permanently missing required check
-can lock every pull request.
 
 ## Repository merge settings
 
@@ -47,15 +45,8 @@ can lock every pull request.
 
 ## Protected release environments
 
-Create GitHub environments named exactly `development`, `staging`, and
-`production`.
-
-`development`:
-
-- restrict use to repository development workflows;
-- use development-only Supabase and frontend identities;
-- use synthetic data only;
-- keep all secrets environment scoped.
+The release pipeline uses protected `staging` and `production` environments.
+Keep development credentials and synthetic fixtures separate.
 
 `staging`:
 
@@ -65,7 +56,7 @@ Create GitHub environments named exactly `development`, `staging`, and
 - use synthetic data only;
 - retain deployment history;
 - configure a rollback owner;
-- authorize only an immutable artifact ID produced by `Release Artifact Build`.
+- verify the successful Release Pipeline CI attempt and native artifact for the exact current main commit before approving Deploy Staging.
 
 `production`:
 
@@ -74,17 +65,12 @@ Create GitHub environments named exactly `development`, `staging`, and
 - use production-only Supabase and frontend identities;
 - retain deployment history and maintenance-window evidence;
 - require a rollback owner through the observation window;
-- authorize only the exact artifact ID and artifact-set digest already verified
-  by connected staging Player and Admin smoke.
+- require the successful protected staging run, exact candidate identity and
+  connected Player and Admin acceptance before approving promotion.
 
-Use separate values in every environment for these secret names:
-
-- `FRONTEND_DEPLOY_TOKEN`;
-- `SUPABASE_ACCESS_TOKEN`;
-- `SUPABASE_ANON_KEY`;
-- `SUPABASE_PROJECT_REF`;
-- `SUPABASE_SERVICE_ROLE_KEY`;
-- `SUPABASE_URL`.
+Use the [release environment setup](release-pipeline.md#environment-setup)
+for the required protected inputs. Scope each credential to its intended
+environment and keep validation jobs free of hosted credentials.
 
 Do not put secret values in repository variables, manifests, pull requests,
 workflow output, logs, or evidence. These GitHub environments are release

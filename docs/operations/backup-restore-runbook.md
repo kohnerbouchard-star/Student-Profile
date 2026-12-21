@@ -36,6 +36,19 @@ The complete-schema replay exposed the additional cron-history permission. [The 
 
 The existing [backup workflow](../../.github/workflows/database-backup.yml) defines staging at 01:17 UTC (10:17 Korea time), production at 02:43 UTC (11:43 Korea time), and a freshness check at minute 31 of each hour. Scheduled capture requires the matching `BACKUP_STAGING_ENABLED` or `BACKUP_PRODUCTION_ENABLED` flag; manual dispatch is separate. Live flag values and unattended operation were not established by the review. All capture jobs use protected environments; the staging runbook also requires human bucket-policy review for each capture. A cron expression therefore does not prove that a daily staging backup runs without an operator. Resolve and verify the approval/schedule arrangement before claiming unattended protection; this document does not change environment protections.
 
+The hourly **Database Backup** summary reports each target separately. It checks the most recently updated completed capture from runs created in the last 72 hours. A rerun can finish later than a higher run ID. A failed capture raises an alert even if an older receipt remains fresh.
+
+| State | Interpretation and operator action |
+| --- | --- |
+| `disabled` | Scheduled monitoring is off for this target. A green watchdog provides no custody evidence. |
+| `missing` | No completed capture was found in the search window. Inspect pending approvals and schedule delivery. |
+| `failed` | Inspect the reported run, attempt and conclusion. Correct the cause before another capture. |
+| `unverified` | The history, attempt or receipt could not be authenticated. Reconcile the evidence and access. |
+| `stale` | The authenticated receipt is over 30 hours old measured from capture start. Investigate overdue capture. |
+| `current` | The watchdog verified the custody receipt within the alert window. Check the separate 24-hour migration limit and independent restore evidence before relying on it. |
+
+Missing, failed, unverified and stale results fail the hourly check. The health report never certifies a restore. Release qualification selects successful captures separately and still requires the applicable recovery evidence.
+
 Optional staging backup remains independent of ordinary staging releases. Keep the object uploader scoped to the target bucket. Configuration inspection is a separate permission: [Cloudflare's object-level tokens do not support its configuration REST API](https://developers.cloudflare.com/r2/api/tokens/). Production retains the existing automated policy-read check until a reviewed implementation replaces it. Staging's broader policy-token requirement was removed in #1152; do not reinstate it as an unresolved prerequisite. Preserve existing locks and archives while the operational policy is corrected.
 
 ## Phase 1 — Select authority

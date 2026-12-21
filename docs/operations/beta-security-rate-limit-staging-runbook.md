@@ -6,8 +6,10 @@
 **Production authorization:** none
 
 This runbook verifies the security tranche without changing production Auth
-settings, credentials, routing, or secrets. Keep the pull request draft until all
-required evidence is attached and reviewed.
+settings, credentials, routing, or secrets. The original draft-PR deployment
+procedure is retired. Keep the PR in draft until the exact head passes
+source review and all applicable isolated checks. Repeat qualification on
+the merged commit before accepting hosted staging evidence.
 
 ## Preconditions
 
@@ -56,7 +58,7 @@ application requires one address, not a comma-separated forwarding chain.
 
 Before enabling normal staging traffic:
 
-1. Deploy the pull-request commit to the isolated staging function.
+1. Use [Deploy Staging](release-pipeline.md#one-release-owner) for the exact qualified, merged `main` commit. Verify the isolated staging function and source before testing.
 2. Configure one candidate trusted header.
 3. Send requests that rotate browser-supplied values for every common forwarding
    alias: `cf-connecting-ip`, `x-real-ip`, `x-forwarded-for`, `true-client-ip`,
@@ -227,7 +229,8 @@ counts, timings, release SHA, and typed outcome codes.
 
 ## Required repository and staging evidence
 
-The pull request remains draft until all of the following pass on the same head:
+Keep staging qualification open until all of the following pass for the same
+merged commit and the evidence has been reviewed.
 
 - Backend typecheck, including Edge functions;
 - complete Backend smoke;

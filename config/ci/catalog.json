@@ -494,6 +494,9 @@
           "main"
         ],
         "paths": [
+          "admin/dist/admin-overview-boot.js",
+          "admin/game-session-mount-lifecycle.js",
+          "scripts/admin-quality-smoke-fixture.mjs",
           ".github/workflows/admin-game-session-controls.yml",
           "admin/index.html",
           "admin/admin-bootstrap.js",
@@ -5409,6 +5412,10 @@
           "feat/business-ipo-issuance-v2"
         ],
         "paths": [
+          "admin/dist/admin-overview-boot.js",
+          "admin/game-session-mount-lifecycle.js",
+          "admin/game-session-controls.js",
+          "scripts/player-multiplayer-browser-acceptance-core.mjs",
           "docs/operations/contracts/player-cross-cutting/pr-1054.json",
           "docs/operations/contracts/player-cross-cutting/pr-933.json",
           "docs/operations/contracts/player-cross-cutting/pr-981.json",
@@ -6332,6 +6339,25 @@
       ],
       "database": [
         "story-replay-safety__durable-database"
+      ]
+    }
+  },
+  "task9-disposable-mixed-qualification": {
+    "events": {
+      "pull_request": {
+        "branches": [
+          "main"
+        ],
+        "paths": [
+          "config/ci/suites/task9-disposable-mixed-qualification.yml",
+          "scripts/task9-native-mixed-load.py",
+          "scripts/ci/task9_reset.py"
+        ]
+      }
+    },
+    "jobs": {
+      "database": [
+        "task9-disposable-mixed-qualification__qualify"
       ]
     }
   },

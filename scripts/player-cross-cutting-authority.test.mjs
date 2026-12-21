@@ -550,6 +550,58 @@ test("PR 1164 locks workflow consolidation and retains the Player boundary", asy
   }
 });
 
+test("PR 1165 binds browser acceptance to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1165);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1165, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 17);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1167 limits validation and runbook changes to the reviewed files", async () => {
+  const manifestPath = authorityPathForPullRequest(1167);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1167, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 33);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1168 binds World, Arrival, Inventory and Progression focus readiness to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1168);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1168, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 14);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
+test("PR 1166 binds backup health evidence to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1166);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1166, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 8);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});
+
 test("PR 1100 binds root dependency refresh to validation only", async () => {
   const manifestPath = authorityPathForPullRequest(1100);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
