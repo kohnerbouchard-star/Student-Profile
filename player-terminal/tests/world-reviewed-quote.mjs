@@ -22,7 +22,7 @@ class Element extends EventTarget {
 const residencyRow = (revision = 3, pendingCountryId = null) => ({
   currentCountryId: "eldoran", currencyCode: "ELD", eligibleCountryIds: ["valerion", "meridian"], pendingCountryId, revision
 });
-async function fixture(t, { residency = false } = {}) {
+async function fixture(t, { residency = false, countryRead = null } = {}) {
   const runtime = await model();
   if (residency) runtime.residency = residencyRow();
   const keys = ["HTMLElement","FormData","addEventListener","removeEventListener","setInterval","clearInterval","setTimeout"];
@@ -32,6 +32,11 @@ async function fixture(t, { residency = false } = {}) {
   const mount = new Element(), calls = [], holds = [], readHolds = [], sessionRefreshHolds = [];
   const capabilities = {routes:{world:true},actions:{travelQuote:true,travelExecute:true,residencyRequest:true}};
   let state = {status:"ready",route:"world",data:{worldRuntime:runtime,capabilities,session:{playerId:"fixture-player",gameSessionId:"fixture-one"},resourceStatus:{worldRuntime:{state:"ready"}}}}, subscriber;
+  if (countryRead) {
+    state.data = { ...state.data, worldRuntime: null, countries: [{ id: "eldoran", name: "Eldoran" }],
+      resourceStatus: { countries: { state: "ready" }, worldRuntime: { state: "unavailable" } } };
+    readHolds.push(countryRead);
+  }
   const config = { authenticated:true,csrfToken:"A".repeat(43),gameSessionId:"fixture-one",requestTimeoutMs:5000,writeCooldownMs:0,capabilities,allowedImageHosts:[],apiCall:async context=>{
     calls.push(context);
     if (context.method === "GET") return readHolds.length ? await readHolds.shift() : runtime;
@@ -53,6 +58,10 @@ async function fixture(t, { residency = false } = {}) {
     flow,mount,config,runtime,calls,holds,readHolds,sessionRefreshHolds,submit,until,capabilities,
     currentRouteHtml:()=>renderPlayerRoute({route:"world",data:state.data,ui:{},config}),
     setRoute(route){state={...state,route};subscriber?.(state);},
+    setCountryDialog(open) {
+      state = { ...state, modal: open ? { type: "country", country: state.data.countries[0] } : null };
+      subscriber(state);
+    },
     setModel(worldRuntime, resourceState="ready"){state={...state,data:{...state.data,worldRuntime,resourceStatus:{worldRuntime:{state:resourceState}}}};subscriber?.(state);},
     changePlayer(){state={...state,data:{...state.data,session:{...state.data.session,playerId:"fixture-another"}}};subscriber?.(state);},
     changeSession(){config.csrfToken="B".repeat(43);config.gameSessionId="fixture-two";subscriber?.(state);},
@@ -62,6 +71,34 @@ async function fixture(t, { residency = false } = {}) {
     },
   };
 }
+
+test("country dialogs preserve the fallback until Refresh or a session change requests new data", async t => {
+  const first = Promise.withResolvers();
+  const f = await fixture(t, { countryRead: first.promise });
+  await f.until(() => f.calls.length === 1);
+  assert.equal(f.flow.getState().state, "loading");
+  assert.match(f.currentRouteHtml(), /Travel isn’t available/);
+  f.setCountryDialog(true);
+  first.reject(Object.assign(new Error("Unavailable"), { status: 404 }));
+  await f.until(() => f.flow.getState().state === "ready");
+  assert.equal(f.flow.getState().model.runtimeAvailable, false);
+  f.setCountryDialog(false);
+  await tick();
+  assert.equal(f.calls.length, 1);
+  assert.doesNotMatch(f.currentRouteHtml(), /data-world-form=/);
+
+  const previous = Promise.withResolvers();
+  f.readHolds.push(previous.promise);
+  const refresh = f.flow.refresh();
+  await f.until(() => f.calls.length === 2);
+  f.changeSession();
+  await f.until(() => f.calls.length === 3 && f.flow.getState().model?.runtimeAvailable);
+  const current = f.flow.getState().model;
+  previous.resolve({ ...f.runtime, world: { ...f.runtime.world, revision: 125 } });
+  await refresh;
+  assert.equal(f.flow.getState().model, current);
+  assert.ok(f.calls.every(call => call.method === "GET" && call.endpointKey === "worldRuntime"));
+});
 
 test("actual World installer creates, reviews and executes only the owned quote with unchanged payload", async t=>{
  const f=await fixture(t);f.submit("travelQuote",{toLocationId:"loc_finish"});await f.until(()=>f.flow.getState().quote);
