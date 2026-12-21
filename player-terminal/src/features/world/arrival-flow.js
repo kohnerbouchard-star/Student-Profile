@@ -130,8 +130,11 @@ export function createWorldArrivalFlow({ mount, api, terminal, active, getScope,
       const bounds = target.getBoundingClientRect();
       const navigation = mount.querySelector(".player-terminal-mobile-nav")?.getBoundingClientRect();
       const visibleBottom = navigation?.height ? navigation.top : globalThis.innerHeight;
-      if (bounds.top < 0 || bounds.bottom > visibleBottom) {
-        target.scrollIntoView({ block: "center", inline: "nearest" });
+      // Cancel any smooth scroll toward the removed submit button. The new
+      // heading can still be in view before that scroll reaches its destination.
+      const replacingForm = ownsFocus.matches(FORM) && target.matches(TITLE);
+      if (replacingForm || bounds.top < 0 || bounds.bottom > visibleBottom) {
+        target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       }
     },
   };

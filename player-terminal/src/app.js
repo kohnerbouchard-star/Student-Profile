@@ -1,4 +1,4 @@
-import { selectorForElement } from "./core/dom.js";
+import { clickFocusSelector, selectorForElement, shellFocusSelector } from "./core/dom.js";
 import { createInventoryInspectionView, readInventoryInspection } from "./features/inventory/inventory-inspection.js";
 import { createMessageSearch } from "./features/messages/message-search-flow.js";
 import { createMessageFriendControls } from "./features/messages/message-friend-controls.js";
@@ -115,7 +115,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   const { handleInput, handleSubmit } = createPlayerTerminalForms({ store, mount, showToast, executeEndpoint, updateUi });
 
   function focusElement(element) {
-    pendingFocusSelector = selectorForElement(element);
+    pendingFocusSelector = clickFocusSelector(element);
   }
 
   function prepareRouteFocus() {
@@ -231,10 +231,7 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     const menuFocus = menuRoute ? `[data-route="${CSS.escape(menuRoute)}"]`
       : menuControl?.dataset.playerLocalAction === "copy-game-code" ? '[data-player-local-action="copy-game-code"]'
       : '[aria-label="Close menu"]';
-    const shellFocus = !modal && !state.ui.mobileMenuOpen && !state.ui.notificationsOpen
-      ? ["#player-main-content", '.player-terminal-mobile-nav [data-player-local-action="toggle-mobile-menu"]']
-        .find((selector) => previousFocus?.matches?.(selector) && mount.contains(previousFocus))
-      : null;
+    const shellFocus = shellFocusSelector(mount, previousFocus, previous, state);
     const requestedRoute = readRouteRequest();
     const routeNotice = requestedRoute === null
       ? "That link doesn’t match a section. Choose a section from the menu."
