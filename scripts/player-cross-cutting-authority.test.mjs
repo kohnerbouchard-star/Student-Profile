@@ -13,6 +13,22 @@ const AUTHORIZED_BASE = "feat/canonical-fx-authority-v1";
 const AUTHORITY_ID = `econovaria.banking-fx-clearing-pr-${AUTHORIZED_PR}.v1`;
 const AUTHORITY_PATH = authorityPathForPullRequest(AUTHORIZED_PR);
 
+test("PR 1163 locks staging database preparation to its reviewed files", async () => {
+  const manifestPath = authorityPathForPullRequest(1163);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1163, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).allowedPathCount, 16);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  const rules = JSON.parse(await readFile("config/ci/main-checks.json", "utf8"));
+  for (const { context } of rules.rules[0].parameters.required_status_checks) {
+    assert.ok(manifest.criticalJobChecks.includes(context));
+    assert.ok(manifest.requiredChecks.includes(context));
+  }
+  assert.ok(manifest.criticalJobChecks.includes("Paired-source disposable roster integration (not hosted capacity)"));
+  for (const path of [".github/workflows/promote-production.yml", "config/release/environments.json"])
+    assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, path] }), /does not allow/u);
+});
+
 test("PR 1162 locks temporary staging enrollment to its reviewed files", async () => {
   const manifestPath = authorityPathForPullRequest(1162);
   const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
