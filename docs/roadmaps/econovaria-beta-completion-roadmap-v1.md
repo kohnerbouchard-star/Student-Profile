@@ -38,6 +38,43 @@ RP-00, RP-03, RP-04, RP-07 and RP-09 remain IN_PROGRESS. This is the running che
 - Comparable #1146 heads assigned the same 145 job names across the four PR workflows and skipped 24 each. Runner usage was 279.53 minutes on 315f2502c and 268.45 minutes on 74950a1c1. Median wait fell from 520 to 359 seconds. The changed base, Roster result and queues prevent attributing that difference to the duplicate-step removal. All baseline samples remain preserved.
 - Final source and operator dispositions are recorded on [#1163](https://github.com/kohnerbouchard-star/Student-Profile/pull/1163#issuecomment-7907932979) and [#1146](https://github.com/kohnerbouchard-star/Student-Profile/pull/1146#issuecomment-7908166366). Phase estimates are cleanup 95%, browser/integration repair 100%, PR reconciliation 90%, protected staging 35%, governance/recovery 60% and runner analysis 100%. Resume on qualified main 58de5e2d9 when the CI policy owner supplies a reviewed maintenance route, the staging operator supplies the independently verified ingress and fixture handoff, or the storage custodian supplies authorized capture and isolated restore evidence. Main protection also needs an all-open-PR preflight and owner/administrator approval. No production operation was performed.
 
+### Hosted staging traffic hold — topology decision on 58de5e2d9
+
+The staging provider lists all 22 configured Edge slugs as ACTIVE. The table identifies the configured callers and their entry paths. The two worker IDs represent producers and require independent drain evidence in addition to their Edge destinations. None of the 26 has verified hosted release-bound hold evidence. Edge paths below use the managed staging origin hyagywlfurjjscsfxhkr.supabase.co.
+
+| Caller | Entry path |
+| --- | --- |
+| `web-player-writes` | `Vercel /api/player/* and /api/player-session/*` |
+| `web-staff-writes` | `Vercel /api/admin/* and admin session routes` |
+| `business-worker` | `Worker producer → /functions/v1/business-operations-worker` |
+| `standard-fx-worker` | `Worker producer → /functions/v1/fx-orchestrator` |
+| `edge-admin-api` | `/functions/v1/admin-api` |
+| `edge-admin-email-verification` | `/functions/v1/admin-email-verification` |
+| `edge-admin-password-recovery` | `/functions/v1/admin-password-recovery` |
+| `edge-banking-fx-orchestrator` | `/functions/v1/banking-fx-orchestrator` |
+| `edge-bootstrap-api` | `/functions/v1/bootstrap-api` |
+| `edge-business-operations-worker` | `/functions/v1/business-operations-worker` |
+| `edge-campaign-orchestrator` | `/functions/v1/campaign-orchestrator` |
+| `edge-classroom-api` | `/functions/v1/classroom-api` |
+| `edge-fx-orchestrator` | `/functions/v1/fx-orchestrator` |
+| `edge-game-data-purger` | `/functions/v1/game-data-purger` |
+| `edge-password-reset-api` | `/functions/v1/password-reset-api` |
+| `edge-player-api` | `/functions/v1/player-api` |
+| `edge-player-web-session-api` | `/functions/v1/player-web-session-api` |
+| `edge-staff-mfa-api` | `/functions/v1/staff-mfa-api` |
+| `edge-stock-market-orchestrator` | `/functions/v1/stock-market-orchestrator` |
+| `edge-stock-market-player-read` | `/functions/v1/stock-market-player-read` |
+| `edge-stock-market-read` | `/functions/v1/stock-market-read` |
+| `edge-stock-market-runner` | `/functions/v1/stock-market-runner` |
+| `edge-stock-market-seed-copy` | `/functions/v1/stock-market-seed-copy` |
+| `edge-stock-market-trading` | `/functions/v1/stock-market-trading` |
+| `edge-stock-tick-archiver` | `/functions/v1/stock-tick-archiver` |
+| `edge-web-session-api` | `/functions/v1/web-session-api` |
+
+The web protection applies at Vercel and admits authorized users. The managed Edge origin has no verified pre-handler hold, including direct calls to player-api and admin-api. Direct managed Data API traffic (/rest/v1/, including /rest/v1/rpc/) also needs a separate inventory of reachable write permissions. Database network restrictions cover database connections, and adding a custom hostname leaves the managed origin to account for. Neither an HTTP denial from ordinary authentication nor a zero counter at an optional proxy proves drain.
+
+The smallest candidate is a staging-only admission check before application dispatch at each web and Edge entry point, backed by the existing signed release protocol and one durable, atomic admission and in-flight registry. Producer launches and direct managed services must be independently fenced too. A wrapper inside an Edge function can prevent business-handler execution but cannot certify rejection before the Edge runtime executes. If pre-runtime denial is required, the provider must supply a verified origin-side control. Preserve normal authorization and the migration runner’s separately authenticated database path. Establish the applicable origin control and Data API coverage before implementing a hosted controller. No independent restart, zero-active, schedule, ledger or migration-runner qualification has been performed under a live hold.
+
 ## Actions consolidation · 20 December 2026
 
 [Draft PR #1164](https://github.com/kohnerbouchard-star/Student-Profile/pull/1164) extends RP-00, RP-03 and RP-04 from e65a37ab. [Workflow consolidation](../operations/ci-validation.md) is IN_PROGRESS pending hosted validation. The release inventory records the prior workflow identities. The compiler maps feature checks to four reusable workers. Staging verifies completed source evidence before approval. Focused Player CSS and browser assertions address the failures observed on the baseline. No migrations, routes or RPCs change. RP-07 and RP-09 remain open. Verify both fixture journeys and real ingress separately. Coordinate staging preparation in #1163 and refresh the Roster pins if the base advances.
