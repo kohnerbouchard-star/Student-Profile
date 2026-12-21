@@ -282,6 +282,7 @@ for (const width of [360, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await mountReviewFixture(page, { styled: true });
     await expect(page.locator('.player-terminal-market-summary')).toContainText('987,654,321,098.77');
+    await expect(page.getByText("1 instrument", { exact: true })).toHaveCount(1);
     await expect(page.locator('.player-terminal-balance-chip strong')).toHaveText(/^[A-Z]{3} -?[\d,]+\.\d{2}$/u);
     await expect(page.locator('[data-player-market-estimated-total]')).toHaveText(/12,345,678\.12/);
     const evidence = process.env.MARKET_REFLOW_EVIDENCE_DIR;
