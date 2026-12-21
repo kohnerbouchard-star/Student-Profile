@@ -281,6 +281,20 @@ for (const width of [360, 390, 768, 1440]) {
     test.setTimeout(60_000);
     await page.setViewportSize({ width, height: 844 });
     await mountReviewFixture(page, { styled: true });
+    const watch = page.locator('[data-player-market-watchlist]');
+    for (const textSize of [100, 200]) {
+      await page.evaluate(size => { document.documentElement.style.fontSize = `${size}%`; }, textSize);
+      await expect(watch).toBeVisible();
+      const metrics = await watch.evaluate(button => {
+        const { left, right, height } = button.getBoundingClientRect();
+        return { left, right, height, fontSize: parseFloat(getComputedStyle(button).fontSize) };
+      });
+      expect(metrics.left).toBeGreaterThanOrEqual(0);
+      expect(metrics.right).toBeLessThanOrEqual(width + 1);
+      expect(Math.round(metrics.height * 100) / 100).toBeGreaterThanOrEqual(44);
+      expect(metrics.fontSize).toBeGreaterThanOrEqual(13 * textSize / 100);
+    }
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await expect(page.locator('.player-terminal-market-summary')).toContainText('987,654,321,098.77');
     await expect(page.getByText("1 instrument", { exact: true })).toHaveCount(1);
     await expect(page.locator('.player-terminal-balance-chip strong')).toHaveText(/^[A-Z]{3} -?[\d,]+\.\d{2}$/u);

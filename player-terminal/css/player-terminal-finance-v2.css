@@ -826,7 +826,12 @@
   font-variant-numeric: tabular-nums;
 }
 [data-page="market"] .player-terminal-selected-price .player-terminal-market-change { font-size: .8rem; }
-[data-page="market"] .player-terminal-watchlist-button { margin-inline-start: auto; }
+[data-page="market"] .player-terminal-watchlist-button {
+  margin-inline-start: auto;
+  padding-inline: .65rem;
+  border-radius: .5rem;
+  font: 650 .875rem/1.2 var(--player-control-font);
+}
 [data-page="market"] .player-terminal-chart-toolbar {
   flex-wrap: wrap;
   justify-content: space-between;

@@ -137,6 +137,12 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       assert.equal(await sort.evaluate((element) => element === document.activeElement), true);
 
       const retry = page.locator(".admin-stale-state").getByRole("button", { name: "Retry", exact: true });
+      const retryLineCount = await retry.evaluate((button) => {
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        return new Set([...label.getClientRects()].map((rect) => rect.top)).size;
+      });
+      assert.equal(retryLineCount, 1, "Retry label must fit on one line");
       await holdRefresh(page, () => activate(retry), search, "ready");
       await region.getByText("3,456 ECO", { exact: true }).waitFor();
       await search.fill("No matching fixture player");
