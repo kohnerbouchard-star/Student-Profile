@@ -331,6 +331,37 @@ async function detailDrawerReflow(browser, fixture) {
         }), true, `${label} remains visible at ${viewport.width} CSS px`);
       }
       await shot(page, `detail-reflow-${viewport.width}-200`);
+      const rosterLabel = player(1).rosterLabel;
+      for (const action of ["Edit admin metadata", "Update credentials"]) {
+        const trigger = drawer.getByRole("button", { name: action, exact: true });
+        await trigger.press("Enter");
+        const editor = page.locator('.admin-players-dialog[data-open="true"]');
+        const target = editor.getByRole("region", { name: "Editing player", exact: true });
+        assert.equal(await target.getByText(name, { exact: true }).count(), 1);
+        assert.equal(await target.getByText(ADMIN_V2_FIXTURE_LONG_GAME_NAME, { exact: true }).count(), 1);
+        assert.equal(await target.getByText(`Roster label: ${rosterLabel}`, { exact: true }).count(), 1);
+        assert.equal(await target.evaluate((node) => node.scrollWidth <= node.clientWidth + 1), true);
+        await safeDom(page);
+        const cancel = editor.getByRole("button", { name: "Cancel", exact: true });
+        await editor.locator(".admin-dialog__panel").evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+        assert.ok(await editor.locator(".admin-dialog__body").evaluate((node) => node.clientHeight >= 180));
+        const save = editor.getByRole("button", { name: action === "Update credentials" ? action : "Save profile", exact: true });
+        for (const button of [cancel, save]) {
+          assert.equal(await button.evaluate((node) => {
+            const box = node.getBoundingClientRect();
+            return box.left >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight
+              && node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+          }), true);
+        }
+        if (viewport.width === 320 && action === "Update credentials") {
+          await target.scrollIntoViewIfNeeded();
+          await shot(page, "credential-target-phone-200");
+        }
+        await cancel.press("Enter");
+        await editor.waitFor({ state: "hidden" });
+        assert.equal(await trigger.evaluate((node) => document.activeElement === node), true);
+      }
+      assert.equal(run.calls.filter(({ method }) => method !== "GET").length, 0);
       await page.keyboard.press("Escape");
       await drawer.waitFor({ state: "hidden" });
       assert.equal(await opener.evaluate((node) => document.activeElement === node), true);

@@ -201,6 +201,26 @@
   gap: var(--admin-space-5);
 }
 
+.admin-players-form__target {
+  display: grid;
+  gap: var(--admin-space-1);
+  margin-block-end: var(--admin-space-3);
+  padding: var(--admin-space-2) var(--admin-space-3);
+  border-inline-start: 2px solid var(--admin-color-cyan);
+  background: var(--admin-color-surface-2);
+  overflow-wrap: anywhere;
+}
+
+.admin-players-form__target span {
+  color: var(--admin-color-text-muted);
+  font-size: var(--admin-text-sm);
+}
+
+.admin-players-form__guidance {
+  margin-block: 0 var(--admin-space-3);
+  color: var(--admin-color-text-muted);
+}
+
 .admin-players-form__grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -470,16 +490,20 @@
 }
 
 @media (max-height: 600px) {
-  .admin-players-drawer :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
+  .admin-players-dialog .admin-dialog__panel {
+    max-block-size: calc(100dvh - 24px);
+  }
+
+  :is(.admin-players-drawer, .admin-players-dialog) :is(.admin-dialog__header, .admin-dialog__body, .admin-dialog__footer) {
     padding: 12px;
   }
 
-  .admin-players-drawer .admin-dialog__header {
+  :is(.admin-players-drawer, .admin-players-dialog) .admin-dialog__header {
     align-items: center;
     gap: 8px;
   }
 
-  .admin-players-drawer .admin-dialog__close {
+  :is(.admin-players-drawer, .admin-players-dialog) .admin-dialog__close {
     flex: 0 0 44px;
     inline-size: 44px;
     block-size: 44px;
@@ -487,7 +511,8 @@
     min-block-size: 44px;
   }
 
-  .admin-players-drawer .admin-players-route__detail-actions {
+  .admin-players-drawer .admin-players-route__detail-actions,
+  .admin-players-dialog .admin-players-form__actions {
     gap: 8px;
   }
 }
