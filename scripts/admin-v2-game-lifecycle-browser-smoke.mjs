@@ -50,6 +50,7 @@ async function runtime({ initial = "active", mode = "ready", permissions, operat
     if (!(suffix === "lifecycle" || suffix?.startsWith("lifecycle/") || suffix === "sessions/revoke")) return route.fallback();
     if (req.method() === "GET") {
       reads.push(suffix);
+      if (mode === "ambiguous" && rejected) await gate;
       return json(route, 200, { data: { lifecycle: mode === "malformed" ? { ...model(), version: 0 } : model() } });
     }
     const action = suffix === "sessions/revoke" ? "revoke_sessions" : suffix.split("/").at(-1);
@@ -606,6 +607,16 @@ try {
       assert.match(await r.panel.innerText(), /We couldn’t confirm the change/);
       await assertFocusedAndVisible(r.panel.getByRole("alert"));
       await r.page.screenshot({ path: path.join(OUT, "class-change-unconfirmed.png") });
+      assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
+      const refresh = r.panel.getByRole("button", { name: "Refresh status", exact: true });
+      await refresh.press("Enter");
+      const checking = r.panel.getByText("Checking game status…", { exact: true });
+      await checking.waitFor();
+      await assertFocusedAndVisible(checking);
+      r.release();
+      await r.panel.getByRole("button", { name: "Retry same request", exact: true }).waitFor();
+      await assertFocusedAndVisible(refresh);
+      assert.equal(r.writes.length, 1);
       assert.equal(await r.panel.getByRole("button", { name: "End game", exact: true }).count(), 0);
       await perform(r, "Sign out Players", { trigger: "Retry same request", phrase: "REVOKE" });
       assert.deepEqual(r.writes[0].body, r.writes[1].body);

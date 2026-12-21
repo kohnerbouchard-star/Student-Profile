@@ -97,13 +97,24 @@ test("pending transition blocks all repeats, refreshes and alternative actions",
 
 test("ambiguous failure retains exact identity through repeat review until acknowledged", async () => {
   const calls = [];
-  const c = create({ transitionGameLifecycle: async (input) => {
+  let reads = 0;
+  const c = create({ readGameLifecycle: async () => {
+    if (++reads === 3) throw createAdminErrorEnvelope({ code: "NETWORK_ERROR", retryable: true });
+    return model({ version: reads === 1 ? 3 : 4 });
+  }, transitionGameLifecycle: async (input) => {
     calls.push(input);
     if (calls.length === 1) throw createAdminErrorEnvelope({ code: "REQUEST_TIMEOUT", retryable: true });
     return { outcome: "replayed", lifecycle: model({ version: 4 }) };
   } });
   await c.load(); const intent = c.prepare("revoke_sessions"); assert.equal(await c.apply(intent), false);
   assert.equal(c.getState().status, "uncertain"); assert.equal(c.prepare("end"), null);
+  assert.equal(await c.load(), true);
+  assert.equal(c.getState().lifecycle.version, 4);
+  assert.equal(c.getState().intent, intent);
+  assert.equal(c.prepare("end"), null);
+  assert.equal(await c.load(), false);
+  assert.equal(c.getState().status, "uncertain");
+  assert.equal(c.getState().intent, intent);
   c.cancelReview(); assert.equal(c.prepare("revoke_sessions"), intent);
   assert.equal(await c.apply(intent), true);
   assert.equal(calls[0].idempotencyKey, calls[1].idempotencyKey);
