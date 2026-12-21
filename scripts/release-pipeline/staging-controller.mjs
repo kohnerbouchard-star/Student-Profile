@@ -18,7 +18,7 @@ const isRecent = (value, time) => typeof value === 'string' && Date.parse(value)
   time - Date.parse(value) <= 30000 && iso(Date.parse(value)) === value;
 
 export function openStagingController({ file, initialize = false, identity, key, bindings, predecessor, preparation = false,
-  now = Date.now, wait = sleep, drainTimeoutMs = target.maintenance.drainTimeoutMs }) {
+  verifyPreparationAdmission, now = Date.now, wait = sleep, drainTimeoutMs = target.maintenance.drainTimeoutMs }) {
   requireState(identity.environment === 'staging' && identity.projectRef === target.supabase.projectRef &&
     COMMIT.test(identity.sourceCommit) && /^release-[a-f0-9]{12}-[a-f0-9]{16}$/u.test(identity.releaseId) &&
     identity.releaseId.startsWith('release-' + identity.sourceCommit.slice(0, 12) + '-') &&
@@ -189,6 +189,10 @@ export function openStagingController({ file, initialize = false, identity, key,
       authenticate('request', payload, mac);
       atomic(() => consume(payload));
       const deadline = now() + drainTimeoutMs;
+      if (verifyPreparationAdmission) {
+        requireState(preparation);
+        await verifyPreparationAdmission();
+      }
       let observation = atomic(() => start(payload));
       // Blocking new traffic and waiting for admitted work are separate
       // transactions. A timeout or process loss leaves the fence closed.
