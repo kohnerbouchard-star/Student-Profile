@@ -20,6 +20,10 @@
   gap: var(--admin-space-5);
 }
 
+.admin-overview-route .admin-stale-state__banner > .admin-button {
+  flex-shrink: 0;
+}
+
 .admin-overview-route__refresh-state {
   display: inline-flex;
   max-inline-size: 100%;

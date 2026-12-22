@@ -20,10 +20,10 @@ export function summary(model) {
     className: "admin-market-route__summary",
     attrs: { "aria-label": "Market summary" },
     children: [
-      summaryMetric("instruments", "Listed instruments", values.listedCount, "Authoritative directory"),
-      summaryMetric("sectors", "Sectors", values.sectorCount, "Listed sector labels"),
-      summaryMetric("trades", "Recent trade records", values.recentTradeCount, "Aggregate activity feed"),
-      summaryMetric("events", "Active event markers", values.markedActiveEventCount, "Marked active by the API"),
+      summaryMetric("instruments", "Listed instruments", values.listedCount, "Class market directory"),
+      summaryMetric("sectors", "Sectors", values.sectorCount, "Across listed instruments"),
+      summaryMetric("trades", "Recent trade records", values.recentTradeCount, "Trades loaded for this class"),
+      summaryMetric("events", "Active market events", values.markedActiveEventCount, "Among loaded events"),
     ],
   });
 }
@@ -31,7 +31,7 @@ export function summary(model) {
 export function sessionContractNotice() {
   return createElement("aside", {
     className: "admin-market-route__session-note",
-    attrs: { role: "note", "aria-label": "Market session contract" },
+    attrs: { role: "note", "aria-label": "Exchange information" },
     children: [
       AdminIcon({ name: "info", size: 18 }),
       createElement("p", {
@@ -52,7 +52,7 @@ function panelError(panel, title, onRefresh) {
     title,
     message: safeText(
       panel.error?.userMessage,
-      "This authoritative Market feed is temporarily unavailable.",
+      "This part of Market Monitor couldn’t load.",
       360,
     ),
     retryAfterSeconds: Number.isSafeInteger(panel.error?.retryAfterSeconds)
@@ -89,7 +89,7 @@ export function recentTradesPanel(model, onRefresh) {
     })
     : AdminEmptyState({
       title: "No recent trade records",
-      message: "The current aggregate Market activity feed is empty.",
+      message: "No recent trades were recorded in the loaded results.",
       compact: true,
     }));
   return activityPanel("Recent activity", "Aggregate trade records", content);
@@ -137,7 +137,7 @@ export function marketEventsPanel(model, onRefresh) {
     })
     : AdminEmptyState({
       title: "No Market event records",
-      message: "No active or recent event records were returned by the current read-only feed.",
+      message: "No active or recent events were found in the loaded results.",
       compact: true,
     }));
   return activityPanel("Market intelligence", "Event and exposure records", content);

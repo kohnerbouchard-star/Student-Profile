@@ -25,6 +25,7 @@ const required = [
   "assets/images/econovaria-world-map.png",
   "assets/map/country-regions.json",
   "src/main.js", "src/app.js", "src/data/map-regions.js", "src/components/layout.js",
+  "src/recovery/player-recovery-bootstrap.js", "src/recovery/player-recovery-controller.js",
   "src/components/world-country-map.js", "src/features/world/country-map-viewport.js",
   "src/api/endpoints.js", "src/api/session-handoff.js",
   "src/pages/dashboard-page.js", "src/pages/news-page.js", "src/pages/market-page.js", "src/pages/portfolio-page.js",
@@ -113,8 +114,22 @@ for (const marker of ["renderCountryOverlay", "renderDashboardCountryMapLayers",
 const appSource = (await Promise.all([
   "src/app.js", "src/core/player-terminal-actions.js", "src/core/player-terminal-forms.js"
 ].map((file) => readFile(path.join(root, file), "utf8")))).join("\n");
-for (const marker of ["ROUTE_TITLES", "focusAfterRender", "closeTopOverlay", "showFormError", "updateMarketOrderEstimate", "updateMarketplaceEstimate", "globalThis.addEventListener(\"offline\"", "keyboardCountry", "data-player-country"]) {
+for (const marker of ["ROUTE_TITLES", "focusAfterRender", "closeTopOverlay", "showFormError", "updateMarketOrderEstimate", "updateMarketplaceEstimate", "keyboardCountry", "data-player-country"]) {
   if (!appSource.includes(marker)) throw new Error(`Required application behavior is missing: ${marker}`);
+}
+if (!indexSource.includes('<script type="module" src="./src/recovery/player-recovery-bootstrap.js"></script>')) {
+  throw new Error("Player entry must load the recovery bootstrap.");
+}
+const recoveryBootstrap = await readFile(path.join(root, "src/recovery/player-recovery-bootstrap.js"), "utf8");
+for (const marker of ["installPlayerRecoveryController({ mount, terminal, config, runtime })", "controller.destroy()"]) {
+  if (!recoveryBootstrap.includes(marker)) throw new Error(`Required recovery bootstrap behavior is missing: ${marker}`);
+}
+const recoveryController = await readFile(path.join(root, "src/recovery/player-recovery-controller.js"), "utf8");
+for (const [event, handler] of [["offline", "handleOffline"], ["online", "handleOnline"]]) {
+  for (const operation of ["addEventListener", "removeEventListener"]) {
+    const marker = `runtime.${operation}?.("${event}", ${handler})`;
+    if (!recoveryController.includes(marker)) throw new Error(`Required recovery listener behavior is missing: ${marker}`);
+  }
 }
 const routerSource = await readFile(path.join(root, "src/core/router.js"), "utf8");
 for (const route of ["dashboard", "news", "market", "portfolio", "business", "contracts", "store", "marketplace", "inventory", "crafting", "banking", "loans", "messages", "progression", "profile"]) {

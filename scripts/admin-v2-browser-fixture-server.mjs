@@ -369,6 +369,7 @@ function fixtureMarketAssets({ empty = false, many = false } = {}) {
       assetType: "stock",
       sector: "Renewable infrastructure, cooperative logistics, and intercontinental classroom systems",
       countryCode: "KR",
+      listingCurrencyCode: "NRC",
       description: "A long-horizon infrastructure issuer used to exercise responsive supervisory layouts.",
       price: 185.25,
       currentPrice: 185.25,

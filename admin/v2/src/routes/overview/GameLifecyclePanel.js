@@ -61,6 +61,7 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
     dialog = AdminDialog({
       title: label, role: "alertdialog", size: "small", className: "admin-overview-review",
       protectUnsavedChanges: false, closeOnBackdrop: false,
+      explicitTabOrder: true,
       content: [createElement("div", { attrs: { id: descriptionId }, children: [
         createElement("p", { text: `Game: ${gameName}` }),
         createElement("p", { text: message }),
@@ -77,6 +78,14 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
   function update() {
     const state = controller.getState();
     const busy = ["loading", "saving"].includes(state.status);
+    const previousFocus = root.ownerDocument.activeElement;
+    const restoreRefreshFocus = root.contains(previousFocus)
+      && previousFocus.matches("[data-lifecycle-refresh], [data-lifecycle-refresh-progress]");
+    const refresh = button("Refresh status", () => { closeReview(); void controller.load(); }, { disabled: busy });
+    refresh.dataset.lifecycleRefresh = "";
+    const progress = state.status === "loading"
+      ? createElement("p", { attrs: { role: "status", tabindex: -1 }, dataset: { lifecycleRefreshProgress: "" }, text: "Checking game status…" })
+      : null;
     root.setAttribute("aria-busy", String(busy));
     root.dataset.lifecycleState = state.status;
     const content = [
@@ -85,11 +94,12 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
           createElement("span", { className: "admin-overview__panel-kicker", text: "Teacher controls" }),
           createElement("h2", { text: "Game status" }),
         ] }),
-        button("Refresh status", () => { closeReview(); void controller.load(); }, { disabled: busy }),
+        refresh,
       ] }),
       createElement("p", { text: "See whether this class is open, paused, or ended." }),
     ];
-    if (busy) content.push(createElement("p", { attrs: { role: "status" }, text: state.status === "saving" ? "Applying change…" : "Checking game status…" }));
+    if (progress) content.push(progress);
+    if (state.status === "saving") content.push(createElement("p", { attrs: { role: "status" }, text: "Applying change…" }));
     if (state.lifecycle) {
       const model = state.lifecycle;
       const canPlay = model.state === "active" && model.operationalStatus === "active";
@@ -100,9 +110,14 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       content.push(createElement("p", { text: sessions === null ? "Active sign-in count unavailable"
         : `${sessions} active sign-in ${sessions === 1 ? "session" : "sessions"}` }));
     }
-    if (state.error) content.push(createElement("p", { attrs: { role: "alert" }, text: state.status === "uncertain"
-      ? "We couldn’t confirm the change. Refresh status before starting another action, or retry the same request."
-      : state.error.userMessage }));
+    if (state.status === "uncertain") {
+      content.push(createElement("p", {
+        attrs: { role: "alert" },
+        text: "We couldn’t confirm the change. Retry the same request before starting another action.",
+      }));
+    } else if (state.error) {
+      content.push(createElement("p", { attrs: { role: "alert" }, text: state.error.userMessage }));
+    }
     if (state.notice) content.push(createElement("p", { attrs: { role: "status" }, text: state.notice }));
     const controls = createElement("div", { className: "admin-overview__quick-actions", attrs: { "aria-label": "Game status actions" } });
     if (!hasPermission("game.update")) {
@@ -124,6 +139,7 @@ export function GameLifecyclePanel({ controller, hasPermission = () => false } =
       createElement("p", { text: `Class revision ${state.lifecycle.version}` }),
     ] }));
     root.replaceChildren(...content);
+    if (restoreRefreshFocus && root.isConnected) (progress || refresh).focus({ preventScroll: true });
   }
   function setGameName(name) {
     const next = String(name || "").trim().slice(0, 160);

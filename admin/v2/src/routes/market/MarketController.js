@@ -252,6 +252,9 @@ export function createMarketController({
   function render({ className } = {}) {
     if (destroyed) throw new Error("Market controller has been destroyed.");
     const focusFailure = isMarketAccessFailure(state.error) && currentView?.containsFocus();
+    const oldHeading = currentView?.element.querySelector("h1");
+    const focusHeading = currentView?.hasOpenDetail(selectedRowKey) ||
+      (oldHeading && oldHeading === oldHeading.ownerDocument.activeElement);
     currentView?.destroy?.();
     const view = MarketRoute({
       state,
@@ -267,9 +270,17 @@ export function createMarketController({
     });
     currentView = view;
     historyRefresh.sync();
-    if (focusFailure) {
+    if (focusFailure || focusHeading) {
       queueMicrotask(() => {
-        if (currentView === view) view.focusFailure();
+        if (currentView !== view) return;
+        if (focusFailure) {
+          view.focusFailure();
+        } else {
+          const heading = view.element.querySelector("h1");
+          if (!heading?.isConnected) return;
+          heading.tabIndex = -1;
+          heading.focus({ preventScroll: true });
+        }
       });
     }
     return view;

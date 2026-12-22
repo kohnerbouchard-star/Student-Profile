@@ -46,7 +46,7 @@ function renderFundingPayments(payments) {
 function renderReviewPayments(payments) {
   if (!payments.length) return "";
   return `<section class="player-terminal-market-review-payments" aria-labelledby="marketReviewPaymentTitle">
-    <h4 id="marketReviewPaymentTitle">Payment breakdown</h4>
+    <h4 id="marketReviewPaymentTitle" tabindex="-1" data-player-market-payment-heading>Payment breakdown</h4>
     ${payments.map(({ label, sourceDebit, targetContribution, exchange }) =>
       `<div class="player-terminal-market-review-payment"><strong>${escapeHtml(label)}</strong>
         <dl>
@@ -95,23 +95,28 @@ export function renderMarketOrderDialogView(transaction, {
     : transaction.confirmation === "rejected" ? "Order declined" : "Confirmation required";
   const canConfirm = !transaction.confirmation || transaction.retrySameOrder;
   const closeLabel = unconfirmed ? "Close review" : "Cancel";
+  const connectionStatus = '<p class="player-terminal-market-connection-status" data-player-market-connection-status role="status"></p>';
   const error = transaction.error
     ? `<p class="player-terminal-form-error" role="alert" tabindex="-1" data-player-market-order-outcome>${escapeHtml(transaction.error)}</p>`
     : "";
 
   if (transaction.stage === "buy-quote") {
     const quote = transaction.quote || {};
-    const total = lines.reduce((sum, line) => sum + (Number(line.target_contribution) || 0), 0);
-    const funded = total > 0 ? roundStock(total) : Number(quote.grossValue || 0);
-    const remaining = roundStock(Math.max(Number(quote.grossValue || 0) - funded, 0));
+    const contributions = lines.map((line) => bankingBalanceDecimal(line.target_contribution));
+    const funded = contributions.length && contributions.every((amount) => amount !== null)
+      ? roundStock(contributions.reduce((sum, amount) => sum + Number(amount), 0)) : null;
+    const gross = bankingBalanceDecimal(quote.grossValue);
+    const remaining = funded !== null && gross !== null
+      ? roundStock(Math.max(Number(gross) - funded, 0)) : null;
     const expired = Number.isFinite(Date.parse(quote.expiresAt)) && Date.parse(quote.expiresAt) <= Date.now();
     const guidance = expired ? "This buy quote expired. Close it to get a new quote."
       : "Check the price, payment from each account, and expiration before you buy.";
     return `<div class="player-terminal-modal-backdrop player-terminal-market-review-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog data-player-market-review role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
-        <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
+        <header class="player-terminal-modal-head"><div><small>Buy quote</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3>${connectionStatus}</div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Buy quote details" tabindex="0" data-player-market-order-details>
-          <div class="player-terminal-connector-status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
+          <div class="player-terminal-connector-status" data-player-market-quote-status role="status" aria-label="Buy quote status">${renderStatusPill(expired && !unconfirmed ? "Quote expired" : confirmationStatus, expired || transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>${guidance}</p>`)}</div>
+          ${payments.length ? '<button class="player-terminal-secondary-button" type="button" data-player-market-review-payments>Review payment breakdown</button>' : ""}
           <dl class="player-terminal-connector-meta">
             <div><dt>QUANTITY</dt><dd>${escapeHtml(formatNumber(quote.quantity ?? transaction.quantity))}</dd></div>
             <div><dt>PRICE PER SHARE</dt><dd>${escapeHtml(formatBankingCurrency(quote.quotedPrice, code))}</dd></div>
@@ -134,7 +139,7 @@ export function renderMarketOrderDialogView(transaction, {
     const destinationCurrency = String(destination.currencyCode || code).toUpperCase();
     return `<div class="player-terminal-modal-backdrop player-terminal-market-review-backdrop" data-player-modal-backdrop>
       <section class="player-terminal-modal player-terminal-connector-modal player-terminal-market-order-dialog" data-player-market-order-dialog data-player-market-review role="dialog" aria-modal="true" aria-labelledby="marketOrderModalTitle">
-        <header class="player-terminal-modal-head"><div><small>Sale review</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3></div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
+        <header class="player-terminal-modal-head"><div><small>Sale review</small><h3 id="marketOrderModalTitle">${escapeHtml(orderLabel(transaction))}</h3>${connectionStatus}</div><button class="player-terminal-icon-button" type="button" data-player-market-order-close aria-label="Close">${icon("close")}</button></header>
         <div class="player-terminal-modal-body" role="region" aria-label="Sale review details" tabindex="0" data-player-market-order-details>
           <div class="player-terminal-connector-status">${renderStatusPill(confirmationStatus, transaction.confirmation ? "amber" : "cyan")}${error || (unconfirmed ? "" : `<p>Your sale pays into a ${escapeHtml(code)} checking account. The proceeds stay in that currency. If the price changes, you’ll need to review the sale again.</p>`)}</div>
           <dl class="player-terminal-connector-meta">

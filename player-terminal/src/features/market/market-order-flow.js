@@ -1,5 +1,10 @@
+import {
+  ACCOUNT_KEY, roundStock, listingCurrencyForAsset, assetForForm, setReviewValue,
+  readBuyAllocations, updateBuySummary, updateSellSummary, updateAccountBalances,
+} from "./market-order-form.js";
 import { dispatchInvalidSession } from "../../core/dispatch-invalid-session.js";
 import { clearFormError, firstInvalidPlayerField, showFormError } from "../../components/controls.js";
+import { renderStatusPill } from "../../components/ui.js";
 import { reportedMarketStatus } from "./reported-market-status.js";
 import { renderMarketOrderDialogView } from "./market-order-dialog-view.js";
 import { createMarketReceiptLifecycle } from "./market-receipt-lifecycle.js";
@@ -9,11 +14,11 @@ import { ApiConnectionPendingError } from "../../api/errors.js";
 import { normalizeWritePayload } from "../../api/payload-normalizer.js";
 import { marketPositionForAsset } from "../../api/portfolio-market-holdings.js";
 import { isEndpointEnabled, isRouteEnabled } from "../../api/capabilities.js";
-import { formatMoneyToTwoDecimals } from "../banking/fx-decimal-display.js";
 import { escapeHtml, formatNumber } from "../../core/format.js";
 import { focusableElements, focusFirstInteractive, setButtonProcessing } from "../../core/dom.js";
 
-const ACCOUNT_KEY = /^bac_[0-9a-f]{32}$/;
+export { updateMarketOrderEstimates } from "./market-order-form.js";
+
 const QUOTE_KEY = /^sbq_[0-9a-f]{32}$/;
 const TRADE_REFUSAL_MESSAGES = new Map([
   ["stale_stock_price", "The price changed. Close this review and check the new price."],
@@ -33,10 +38,6 @@ function safeMessage(error, fallback) {
 
 function orderModalElement(mount) {
   return mount.querySelector('[data-player-market-order-dialog]')?.closest(".player-terminal-modal-backdrop") || null;
-}
-
-function roundStock(value) {
-  return Math.round((Number(value) + Number.EPSILON) * 10_000) / 10_000;
 }
 
 function isoLabel(value) {
@@ -68,23 +69,8 @@ function stateCheckingAccounts(terminal) {
   return (Array.isArray(balances) ? balances : []).filter((row) => row?.accountKind === "checking" && ACCOUNT_KEY.test(String(row.accountKey || "")));
 }
 
-function listingCurrencyForAsset(state, asset) {
-  const country = state?.countries?.find((entry) => entry.id === asset?.countryId);
-  return String(asset?.listingCurrencyCode || country?.currencyCode || state?.session?.currencyCode || "ECO").toUpperCase();
-}
-
-function assetForForm(state, form) {
-  const ticker = String(form.elements.namedItem("ticker")?.value || "").trim().toUpperCase();
-  return state?.market?.assets?.find((asset) => String(asset.symbol || "").toUpperCase() === ticker) || null;
-}
-
 function rawFormPayload(form) {
   return Object.fromEntries(new FormData(form).entries());
-}
-
-function setReviewValue(form, name, value) {
-  const input = form.elements.namedItem(name);
-  if (input && "value" in input) input.value = String(value);
 }
 
 async function readAuthoritativeTradeReview(api, config, asset, form) {
@@ -115,69 +101,6 @@ async function readAuthoritativeTradeReview(api, config, asset, form) {
   };
 }
 
-function readBuyAllocations(form) {
-  const allocations = [];
-  for (let index = 1; index <= 3; index += 1) {
-    const sourceAccountKey = String(form.elements.namedItem(`sourceAccountKey${index}`)?.value || "").trim().toLowerCase();
-    const targetAmountValue = form.elements.namedItem(`targetAmount${index}`)?.value;
-    if (!sourceAccountKey && !String(targetAmountValue || "").trim()) continue;
-    allocations.push({ sourceAccountKey, targetAmount: Number(targetAmountValue) });
-  }
-  return allocations;
-}
-
-function updateBuySummary(state, form, config) {
-  const asset = assetForForm(state, form);
-  if (!asset) return;
-  const code = listingCurrencyForAsset(state, asset);
-  const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  const estimate = roundStock(quantity * Number(asset.price || 0));
-  const allocations = readBuyAllocations(form);
-  const funded = roundStock(allocations.reduce((sum, row) => sum + (Number.isFinite(row.targetAmount) ? row.targetAmount : 0), 0));
-  const remaining = roundStock(Math.max(estimate - funded, 0));
-  form.querySelector("[data-player-market-estimated-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
-  form.querySelector("[data-player-market-funded-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(funded, code)));
-  form.querySelector("[data-player-market-remaining-total]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(remaining, code)));
-  const submit = form.querySelector('button[type="submit"]');
-  const fundingValid = allocations.length >= 1 && allocations.length <= 3
-    && allocations.every((row) => ACCOUNT_KEY.test(row.sourceAccountKey) && Number.isFinite(row.targetAmount) && row.targetAmount > 0);
-  if (submit && submit.getAttribute("aria-busy") !== "true") {
-    submit.disabled = !(isEndpointEnabled(state?.capabilities, "marketOrder") && reportedMarketStatus(state, config) === "OPEN"
-      && fundingValid && estimate > 0 && Math.abs(funded - estimate) < 0.00001);
-  }
-}
-
-function updateSellSummary(state, form) {
-  const asset = assetForForm(state, form);
-  if (!asset) return;
-  const code = listingCurrencyForAsset(state, asset);
-  const quantity = Math.max(0, Number(form.elements.namedItem("quantity")?.value) || 0);
-  const estimate = roundStock(quantity * Number(asset.price || 0));
-  form.querySelector("[data-player-market-sell-proceeds]")?.replaceChildren(document.createTextNode(formatMoneyToTwoDecimals(estimate, code)));
-}
-
-function updateAccountBalances(form) {
-  for (const balance of form.querySelectorAll("[data-player-market-account-value]")) {
-    const select = balance.previousElementSibling;
-    const text = select?.value ? `Available: ${select.selectedOptions[0]?.text || ""}` : "";
-    if (balance.textContent !== text) balance.textContent = text;
-    balance.hidden = !text;
-  }
-}
-
-export function updateMarketOrderEstimates(page, state, config) {
-  for (const form of page.querySelectorAll("[data-player-market-order-form]")) {
-    updateAccountBalances(form);
-    const submit = form.querySelector('button[type="submit"]');
-    const asset = assetForForm(state, form);
-    if (submit?.getAttribute("aria-busy") === "true" || !asset) continue;
-    setReviewValue(form, "expectedPrice", asset.price);
-    setReviewValue(form, "expectedTickIndex", state.market.tickIndex || 0);
-    if (form.dataset.playerMarketOrderForm === "buy-quote") updateBuySummary(state, form, config);
-    else updateSellSummary(state, form);
-  }
-}
-
 export function installMarketOrderFlow({ mount, terminal, config }) {
   if (!(mount instanceof HTMLElement)) return { destroy() {} };
   if (!terminal || typeof terminal.getState !== "function") throw new TypeError("The Market order flow requires an active Player terminal.");
@@ -187,6 +110,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   let opener = null;
   let pending = false;
   let destroyed = false;
+  let quoteExpiryTimer;
   const receipts = createMarketReceiptLifecycle({ mount, terminal, onRetire: () => closeModal({ restoreFocus: false }) });
 
   function restoreApplication() {
@@ -195,6 +119,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
   }
 
   function closeModal({ restoreFocus = true } = {}) {
+    clearTimeout(quoteExpiryTimer);
     receipts.clear();
     orderModalElement(mount)?.remove();
     restoreApplication();
@@ -206,7 +131,32 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     transaction = null;
   }
 
+  function watchQuoteExpiry(modal) {
+    if (transaction.stage !== "buy-quote") return;
+    const expiresAt = Date.parse(transaction.quote.expiresAt);
+    const remaining = expiresAt - Date.now();
+    if (remaining <= 0) return;
+    quoteExpiryTimer = setTimeout(() => {
+      if (!modal.isConnected || pending) return;
+      if (Date.now() < expiresAt) {
+        watchQuoteExpiry(modal);
+        return;
+      }
+      const confirm = modal.querySelector("[data-player-market-order-confirm]");
+      if (confirm === document.activeElement) modal.querySelector("[data-player-market-order-close]")?.focus({ preventScroll: true });
+      if (confirm) {
+        confirm.dataset.playerMarketQuoteExpired = "true";
+        confirm.disabled = true;
+      }
+      if (transaction.confirmation) return;
+      const status = modal.querySelector("[data-player-market-quote-status]");
+      if (status) status.innerHTML = renderStatusPill("Quote expired", "amber")
+        + "<p>This buy quote expired. Close it to get a new quote.</p>";
+    }, Math.min(remaining, 2_147_483_647));
+  }
+
   function renderTransaction() {
+    clearTimeout(quoteExpiryTimer);
     if (destroyed || !transaction) return;
     orderModalElement(mount)?.remove();
     const template = document.createElement("template");
@@ -214,6 +164,7 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const modal = template.content.firstElementChild;
     if (!modal) return;
     mount.append(modal);
+    watchQuoteExpiry(modal);
     if (transaction.stage === "receipt") receipts.retain(modal);
     const root = mount.querySelector(".player-terminal-app-root");
     if (root) { root.inert = true; root.setAttribute("aria-hidden", "true"); }
@@ -444,11 +395,16 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     const close = event.target === backdrop || event.target.closest("[data-player-market-order-close]");
     const route = event.target.closest("[data-route]")?.dataset.route;
     const confirm = event.target.closest("[data-player-market-order-confirm]");
-    if (!close && !route && !confirm) return;
+    const reviewPayments = event.target.closest("[data-player-market-review-payments]");
+    if (!close && !route && !confirm && !reviewPayments) return;
     event.preventDefault();
     if (close) closeModal();
     else if (route) { closeModal({ restoreFocus: false }); terminal.navigate?.(route); }
-    else void confirmOrder(confirm);
+    else if (reviewPayments) {
+      const heading = dialog.querySelector("[data-player-market-payment-heading]");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "start", inline: "nearest" });
+    } else void confirmOrder(confirm);
   }
 
   function handleKeyDown(event) {
@@ -480,7 +436,16 @@ export function installMarketOrderFlow({ mount, terminal, config }) {
     }
     const focusables = focusableElements(modal);
     if (!focusables.length) return;
-    const current = focusables.indexOf(document.activeElement);
+    const focused = document.activeElement;
+    const current = focusables.indexOf(focused);
+    if (current < 0 && focused?.matches("[data-player-market-payment-heading]")) {
+      const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+      const ordered = event.shiftKey ? [...focusables].reverse() : focusables;
+      const next = ordered.find(control => focused.compareDocumentPosition(control) & direction) || ordered[0];
+      event.preventDefault();
+      next.focus();
+      return;
+    }
     const next = event.shiftKey
       ? (current <= 0 ? focusables.length - 1 : current - 1)
       : (current + 1) % focusables.length;
