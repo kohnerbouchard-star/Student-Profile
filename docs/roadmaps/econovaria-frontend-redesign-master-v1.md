@@ -984,6 +984,8 @@ Every card inherits the common completion, state, responsiveness, authority and 
 
 **Source anchors to inspect.** player-terminal/src/core/route-renderer.js; player-terminal/src/pages/; player-terminal/src/features/
 
+**FRD-101 Dashboard Contracts states.** Existing Dashboard owner change `5c70dca48` reconciled as local `f07de34e0` on merged `3718c626a`. The Dashboard distinguishes loading, unavailable, disabled and an authoritative empty list using the established Contracts state. Thirty focused source checks and all 12 mounted Chromium desktop and mobile cases passed. Hosted and signed-in acceptance remain open.
+
 ### FRD-102
 
 **Player World**\
