@@ -1,10 +1,10 @@
 import { markCheckpoint } from './checkpoints.mjs';
 import { chromium } from 'playwright';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createFixture, createOwnedGame, login, browserSessionStatus, runSql, sqlLiteral, forgetFixture } from './auth-fixture.mjs';
 import { check, equal, absent, publicReceipt, underDeadline } from './evidence.mjs';
 import { snapshot, assertDelta, assertPersistedPrivacy } from './database.mjs';
-import { verifyStudentAccess } from './student-access.mjs';
+import { verifyStudentAccess, verifyStudentRotation } from './student-access.mjs';
 
 const BASE = 'http://127.0.0.1:4173';
 const endpoint = game => `${BASE}/functions/v1/web-session-api/proxy/games/${encodeURIComponent(game)}/players/imports/csv`;
@@ -300,6 +300,70 @@ export async function runBrowser(report, checkServerLogs, onBrowser = () => {}, 
     // original import/replay/negative/logout snapshots and outside their timing.
     await verifyStudentAccess({game,gameName,cohorts:[{count:30,row:thirty.receipt.students[0]},
       {count:40,row:forty.receipt.students[1]}],pageFor,privateValues,rosterValues,report});
+    // Keep the edit and rotation outside the import timing and snapshots.
+    report.stage = 'rotation-staff-login';
+    const staffPage = await pageFor();
+    const staff = await login(staffPage, teacher);
+    privateValues.push(...staff.secrets);
+    authSecrets.push(...staff.authSecrets);
+    const row = logoutReceipt.students[0];
+    const staffLabel = `Synthetic staff label ${randomUUID().slice(0, 12)}`;
+    const staffNote = `Synthetic staff note ${randomUUID().slice(0, 12)}`;
+    const newCode = randomBytes(16).toString('hex').toUpperCase();
+    check(newCode !== row.accessCode, 'rotation-distinct-code');
+    privateValues.push(newCode);
+    rosterValues.push(staffLabel, staffNote, newCode);
+    const playersUrl = `${BASE}/admin/v2.html?game=${encodeURIComponent(game.gameId)}#players`;
+    const openDrawer = async () => {
+      await staffPage.getByLabel('Search Players').fill(row.displayName);
+      const roster = staffPage.getByRole('region', { name: 'Player roster' });
+      const targetRow = roster.getByRole('row').filter({ has: staffPage.getByText(row.displayName, { exact: true }) });
+      await targetRow.getByRole('button', { name: 'View', exact: true }).click();
+      return staffPage.getByRole('dialog', { name: row.displayName, exact: true });
+    };
+    const playerBase = `${BASE}/functions/v1/web-session-api/proxy/games/${encodeURIComponent(game.gameId)}/players/`;
+    const mutation = async (editor, button, method, suffix) => {
+      const pending = staffPage.waitForResponse(response => response.url().startsWith(playerBase)
+        && response.url().endsWith(suffix) && response.request().method() === method);
+      void pending.catch(() => {});
+      await editor.getByRole('button', { name: button, exact: true }).click();
+      const response = await pending;
+      check(response.ok(), 'rotation-admin-response');
+      await editor.waitFor({ state: 'hidden' });
+      return response.url().slice(0, -suffix.length);
+    };
+    let scopedPlayer;
+    try {
+      await verifyStudentRotation({ game, gameName, row, newCode, staffMetadata: [staffLabel, staffNote],
+        pageFor, privateValues, rosterValues, report,
+        async saveMetadata() {
+          await staffPage.goto(playersUrl);
+          const drawer = await openDrawer();
+          await drawer.getByRole('button', { name: 'Edit admin metadata', exact: true }).click();
+          const editor = staffPage.getByRole('dialog', { name: 'Edit admin metadata', exact: true });
+          await editor.getByRole('region', { name: 'Editing player' }).getByText(row.displayName, { exact: true }).waitFor();
+          await editor.getByLabel('Staff display label').fill(staffLabel);
+          await editor.getByLabel('Staff note').fill(staffNote);
+          scopedPlayer = await mutation(editor, 'Save profile', 'PATCH', '/settings');
+          await staffPage.reload();
+          const freshDrawer = await openDrawer();
+          await freshDrawer.getByText(staffLabel, { exact: true }).waitFor();
+          await freshDrawer.getByText(staffNote, { exact: true }).waitFor();
+        },
+        async rotate() {
+          const drawer = staffPage.getByRole('dialog', { name: row.displayName, exact: true });
+          await drawer.getByRole('button', { name: 'Update credentials', exact: true }).click();
+          const editor = staffPage.getByRole('dialog', { name: 'Update credentials', exact: true });
+          await editor.getByRole('region', { name: 'Editing player' }).getByText(row.displayName, { exact: true }).waitFor();
+          await editor.getByLabel('New Access Code').fill(newCode);
+          const target = await mutation(editor, 'Update credentials', 'POST', '/access-code/reset');
+          equal(target, scopedPlayer, 'rotation-same-staff-target');
+          absent(await staffPage.locator('body').innerText(), [row.accessCode, newCode], 'rotation-admin-render-privacy');
+        },
+      });
+    } finally {
+      await staffPage.context().close();
+    }
     await privacy('after-student-access'); // Student contexts were validated before logout and closed.
     report.counts = {players:final.players,countries:final.countries,activeCredentials:final.credentials,completedReceipts:final.completed,audits:final.audits};
     report.lifecycle = {close:true,navigation:true,lateResponse:true,logout:true};
