@@ -1617,7 +1617,7 @@ try {
         await assertNotificationSurface(runtime.page, {
           label: "Open notifications",
           panelText: "No notifications for this class",
-          drawerText: "No administrator notifications",
+          drawerText: "No notifications",
           count: "0",
         });
       }
@@ -1642,7 +1642,7 @@ try {
         await waitForState(runtime.page, "ready");
         await waitForSessionGateRelease(runtime.page);
         await assertNotificationSurface(runtime.page, {
-          label: "Open notifications, not configured",
+          label: "Open notifications, not set up",
           panelText: "Notifications aren’t set up",
           drawerText: "Notifications aren’t set up",
           count: null,

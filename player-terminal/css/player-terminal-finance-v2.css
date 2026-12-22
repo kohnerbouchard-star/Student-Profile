@@ -874,6 +874,42 @@
   font: 500 .75rem/1.5 var(--player-control-font);
 }
 
+[data-page="market"] .player-terminal-market-news-strip > header {
+  flex-wrap: wrap;
+}
+[data-page="market"] .player-terminal-market-news-strip > div {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+[data-page="market"] .player-terminal-market-news-strip :is(strong, small, header button) {
+  font-size: var(--player-text-meta);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[data-page="market"] .player-terminal-market-news-strip strong {
+  overflow: visible;
+}
+[data-page="market"] .player-terminal-market-news-strip header button {
+  min-block-size: 2.75rem;
+}
+
+[data-page="market"] .player-terminal-market-news-strip > div > button > div {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+[data-page="market"] .player-terminal-market-news-strip {
+  container-type: inline-size;
+}
+@container (width < 10rem) {
+  [data-page="market"] .player-terminal-market-news-strip > div > button {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: min(7px, 3cqi);
+  }
+  [data-page="market"] .player-terminal-market-news-strip > div > button > span {
+    max-inline-size: 100%;
+  }
+}
+
 [data-page="market"] :is(.player-terminal-position-strip, .player-terminal-asset-facts, .player-terminal-order-estimate) small {
   font: 600 .73rem/1.4 var(--player-control-font);
   text-transform: none;

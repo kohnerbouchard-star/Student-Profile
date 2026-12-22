@@ -9,6 +9,7 @@ const DISCLOSURE = "[data-player-market-observations]";
 const PICKER = "#playerMarketObservationPicker";
 const FOCUS_TARGETS = `${PICKER}, #playerMarketObservationSummary`;
 const SELECTION = "[data-player-market-observation-selection]";
+const selectedKeys = new WeakMap();
 const ARCHIVE_PRICES = [["Open", "openDecimal"], ["High", "highDecimal"], ["Low", "lowDecimal"], ["Close", "closeDecimal"]];
 
 function timeLabel(iso) {
@@ -74,7 +75,8 @@ export function renderMarketObservationView(assetId, listingCurrency, records) {
   </details>`;
 }
 
-function selectObservation(panel, key, { outOfRange = false } = {}) {
+function selectObservation(panel, key) {
+  selectedKeys.set(panel, key);
   const picker = panel.querySelector(PICKER);
   const status = panel.querySelector(SELECTION);
   const previouslySelected = panel.querySelector("[data-inspected]");
@@ -84,12 +86,11 @@ function selectObservation(panel, key, { outOfRange = false } = {}) {
   const value = row ? key : "";
   if (picker.value !== value) picker.value = value;
   const times = row && [...row.querySelectorAll("time")].map((time) => time.textContent).join(" to ");
-  const outside = !row && Boolean(key || outOfRange);
+  const outside = !row && Boolean(key);
   const message = row ? `${row.cells[0].querySelector("small").textContent} · ${times} · ${row.querySelector("[data-player-market-observation-price]").textContent}`
     : outside ? "The selected observation is outside the loaded data for this range." : "";
   if (status.textContent !== message) status.textContent = message;
   status.hidden = !message;
-  status.toggleAttribute("data-observation-outside-range", outside);
   showMarketChartSelection(panel.parentElement.querySelector("[data-player-market-chart-history]"), value);
 }
 
@@ -110,12 +111,12 @@ export function updateMarketObservationView(root, records, currency) {
   const panel = root.querySelector(DISCLOSURE);
   if (!panel) return;
   const picker = panel.querySelector(PICKER);
-  const key = picker.value;
+  const key = selectedKeys.get(panel) || "";
   const options = observationOptions(records);
   if (picker.innerHTML !== options) picker.innerHTML = options;
   reconcileRows(panel.querySelector("tbody"), observationRows(records, currency));
   panel.hidden = records.length === 0;
-  selectObservation(panel, key, { outOfRange: panel.querySelector(SELECTION).hasAttribute("data-observation-outside-range") });
+  selectObservation(panel, key);
 }
 
 export function installMarketObservationView({ mount, terminal }) {
@@ -167,9 +168,7 @@ export function installMarketObservationView({ mount, terminal }) {
     rendered.storyOpener = state.modal?.type === "storyCutscene" && previous.panel.contains(focused)
       ? focused.id : previous.storyOpener;
     panel.open = previous.panel.open;
-    selectObservation(panel, previous.panel.querySelector(PICKER).value, {
-      outOfRange: previous.panel.querySelector(SELECTION).hasAttribute("data-observation-outside-range"),
-    });
+    selectObservation(panel, selectedKeys.get(previous.panel) || "");
     if (panel.hidden || state.modal || state.ui?.mobileMenuOpen || state.ui?.notificationsOpen
       || !previous.panel.contains(focused) || document.activeElement !== document.body) return;
     const replacement = document.getElementById(focused.id);

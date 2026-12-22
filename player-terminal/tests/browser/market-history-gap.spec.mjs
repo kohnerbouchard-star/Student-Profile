@@ -10,6 +10,7 @@ test("the Market chart leaves unrecorded time blank when switching ranges", asyn
     const { previewData } = await import("/src/data/preview-data.js");
     const { renderMarketPage } = await import("/src/pages/market-page.js");
     const { installLocalControlsFlow } = await import("/src/features/local-controls/local-controls-flow.js");
+    const { installMarketObservationView } = await import("/src/features/market/market-observation-view.js");
     const start = Date.parse("2026-07-18T00:00:00.000Z");
     const history = Array.from({ length: 30 }, (_, index) => ({
       tickIndex: index + 1,
@@ -22,6 +23,9 @@ test("the Market chart leaves unrecorded time blank when switching ranges", asyn
       ...previewData,
       market: { ...previewData.market, assets: [asset] },
     }, { marketAssetId: asset.id });
+    installMarketObservationView({ mount, terminal: {
+      getState: () => ({ status: "ready", route: "market", data: {} }),
+    } });
     installLocalControlsFlow({
       mount,
       terminal: { getState() { throw new Error("Chart controls must not read app state"); }, showToast() {} },
@@ -43,12 +47,24 @@ test("the Market chart leaves unrecorded time blank when switching ranges", asyn
   await expect(times.last()).toHaveAttribute("datetime", "2026-07-18T00:30:00.000Z");
   await expectSegments(2);
   await expect(coverage).toHaveText(/30 recorded observations.*1 gap in loaded history/);
+  const observations = page.locator("[data-player-market-observations]");
+  await observations.locator("summary").press("Enter");
+  const picker = observations.getByLabel("Inspect an observation");
+  await picker.selectOption({ index: 1 });
+  const selected = await picker.inputValue();
+  const status = observations.locator("[data-player-market-observation-selection]");
+  const originalStatus = await status.textContent();
+
   await page.getByRole("button", { name: "Last 24 observations" }).click();
+  await expect(picker).toHaveValue("");
+  await expect(status).toContainText("outside the loaded data");
   await expect(times.first()).toHaveAttribute("datetime", "2026-07-18T00:07:00.000Z");
   await expect(times.last()).toHaveAttribute("datetime", "2026-07-18T00:30:00.000Z");
   await expectSegments(1);
   await expect(coverage).toHaveText(/^24 recorded observations[^]* UTC$/);
   await page.getByRole("button", { name: "All observations" }).click();
+  await expect(picker).toHaveValue(selected);
+  await expect(status).toHaveText(originalStatus);
   await expect(times.first()).toHaveAttribute("datetime", "2026-07-18T00:00:00.000Z");
   await expectSegments(2);
   await expect(coverage).toHaveText(/1 gap in loaded history/);
