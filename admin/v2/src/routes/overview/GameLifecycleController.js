@@ -18,19 +18,22 @@ export function createGameLifecycleController({ api, gameId, hasPermission = () 
 
   async function load() {
     if (destroyed || state.status === "saving" || !hasPermission("game.read") || !api?.readGameLifecycle) return false;
+    const intent = state.intent;
     reviewedIntent = null;
     const version = ++generation;
     readController?.abort();
     const controller = new AbortController();
     readController = controller;
-    publish({ status: "loading", lifecycle: null, error: null, intent: null, notice: "" });
+    publish({ status: "loading", lifecycle: null, error: null, intent, notice: "" });
     try {
       const lifecycle = await api.readGameLifecycle({ gameId, signal: controller.signal });
       if (destroyed || generation !== version) return false;
-      publish({ status: "ready", lifecycle });
+      publish({ status: intent ? "uncertain" : "ready", lifecycle });
       return true;
     } catch (error) {
-      if (!destroyed && generation === version) publish({ status: "failed", error: safeError(error) });
+      if (!destroyed && generation === version) {
+        publish({ status: intent ? "uncertain" : "failed", error: safeError(error) });
+      }
       return false;
     } finally {
       if (readController === controller) readController = null;

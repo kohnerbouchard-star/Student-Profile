@@ -192,7 +192,7 @@ export function MarketRoute({
       route.append(AdminStaleState({
         message: safeText(
           state.error?.userMessage,
-          "Showing the last authoritative Market data while the service recovers.",
+          "Market data couldn’t be refreshed. Showing the last loaded data.",
           360,
         ),
         retry: { label: "Retry", onClick: onRefresh },
@@ -203,7 +203,7 @@ export function MarketRoute({
         route.append(createElement("div", {
           className: "admin-market-route__refresh-state",
           attrs: { role: "status" },
-          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing authoritative Market data…"],
+          children: [AdminIcon({ name: "refresh", size: 17 }), "Refreshing Market data…"],
         }));
       }
       route.append(directory.element);

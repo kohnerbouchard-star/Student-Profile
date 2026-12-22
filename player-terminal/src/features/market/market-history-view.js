@@ -1,7 +1,21 @@
-import { marketHistoryChart, normalizeMarketObservations } from "./price-history.js";
+import { escapeHtml } from "../../core/format.js";
+import { marketHistoryChart, marketObservationUtcLabel, normalizeMarketObservations } from "./price-history.js";
 import { updateMarketObservationView } from "./market-observation-view.js";
 import { rememberMarketChartProjection } from "./market-chart-inspection.js";
 import { updateMarketRangeComparison } from "./market-range-comparison.js";
+
+function marketTimeLabels(records) {
+  const first = records[0];
+  const last = records.at(-1);
+  const endpoints = first.createdAt === last.createdAt ? [first] : [first, last];
+  return endpoints.map(({ createdAt }) =>
+    `<time datetime="${escapeHtml(createdAt)}">${escapeHtml(marketObservationUtcLabel(createdAt))}</time>`
+  ).join("");
+}
+
+export function renderMarketTimeAxis(records) {
+  return `<div class="player-terminal-chart-time-axis" data-player-market-chart-time-axis>${marketTimeLabels(records)}</div>`;
+}
 
 export function updateMarketChartRange(mount, range) {
   const frame = mount.querySelector("[data-player-market-chart-history]");
@@ -35,6 +49,8 @@ export function updateMarketChartRange(mount, range) {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
+  const axis = frame.querySelector("[data-player-market-chart-time-axis]");
+  if (axis) axis.innerHTML = marketTimeLabels(chart.records);
   const coverage = mount.querySelector("[data-player-market-chart-coverage]");
   if (coverage && coverage.textContent !== chart.coverage) coverage.textContent = chart.coverage;
   updateMarketRangeComparison(mount, chart.records, frame.dataset.playerMarketChartCurrency);

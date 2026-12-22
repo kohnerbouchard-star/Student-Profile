@@ -14,7 +14,7 @@ import {
   AdminDrawer, AdminFreshnessStatus, AdminNavigation, AdminPermissionBoundary, AdminRouteBoundary,
   AdminShell, AdminToast, AdminTopbar,
 } from "./components/index.js";
-import { createElement } from "./components/dom.js";
+import { createElement, getFocusableElements } from "./components/dom.js";
 import { AdminWorkspaceFinder } from "./components/AdminWorkspaceFinder.js";
 
 import { createAdminBffTransport } from "./api/admin-bff-transport.js";
@@ -224,6 +224,16 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   notificationDrawer.body.setAttribute("tabindex", "0");
   notificationDrawer.body.setAttribute("role", "region");
   notificationDrawer.body.setAttribute("aria-label", "Class notifications");
+  notificationDrawer.body.addEventListener("keydown", (event) => {
+    if (event.key !== "Tab" || event.shiftKey || event.target !== notificationDrawer.body) return;
+    const [next] = getFocusableElements(notificationDrawer.body);
+    if (!next) return;
+    // Keep the first notice action reachable when WebKit skips buttons during native tabbing.
+    event.preventDefault();
+    event.stopPropagation();
+    next.focus({ preventScroll: true });
+    next.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  });
   const accountDetails = createElement("div", {
     children: accountDrawerContent(session, initialGame),
   });
@@ -234,6 +244,7 @@ export function mountAdminV2({ mount, session, selectedGameId } = {}) {
   });
   gameDrawer = AdminDrawer({
     className: "admin-game-picker",
+    explicitTabOrder: true,
     title: "Select game",
     description: "Choose a game to manage.",
     content: gameDrawerContent({ session, selectedGameId, onSelect: selectGame }),

@@ -7,6 +7,7 @@ import {
 import { createElement } from "../../components/dom.js";
 import { ADMIN_DATA_STATES } from "../../core/data-state.js";
 import { MarketChart } from "./MarketChart.js";
+import { listingStatusLabel } from "./MarketViewHelpers.js";
 
 const UUID_IN_TEXT_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/i;
 const LISTING_STATES = new Set(["active", "inactive", "recent", "unknown"]);
@@ -111,7 +112,7 @@ function instrumentIdentity(instrument) {
       createElement("span", {
         className: "admin-market-detail__listing-state",
         dataset: { status },
-        text: `${titleCase(status)} listing marker`,
+        text: status === "unknown" ? "Listing status unavailable" : `Listing status: ${listingStatusLabel(status)}`,
       }),
     ],
   });
@@ -123,7 +124,11 @@ function priceMetrics(instrument) {
     className: "admin-market-detail__metrics",
     attrs: { "aria-label": "Instrument price and market metrics" },
     children: [
-      metric("Current price", formatNumber(instrument?.currentPrice), "Currency unavailable"),
+      metric(
+        "Last reported price",
+        formatNumber(instrument?.currentPrice),
+        instrument?.listingCurrencyCode || "Currency unavailable",
+      ),
       metric("Daily movement", dailyMovement.label),
       metric("Previous close", formatNumber(instrument?.previousClose), "Currency unavailable"),
       metric("Open", formatNumber(instrument?.open), "Currency unavailable"),
@@ -144,7 +149,7 @@ function errorState(error, { title, retryLabel, onRetry }) {
     title,
     message: safeText(
       error?.userMessage,
-      "Authoritative Market data is temporarily unavailable.",
+      "Market data is temporarily unavailable.",
       360,
     ),
     retryAfterSeconds: Number.isSafeInteger(error?.retryAfterSeconds)
@@ -202,7 +207,7 @@ export function MarketHistoryPanel({ detailState, instrument, onRetry }) {
         className: "admin-market-detail__contract-note",
         attrs: { role: "status" },
         text: waiting
-          ? "Showing the last loaded prices. The chart will refresh after the service’s retry window."
+          ? "Showing the last loaded prices. Waiting before checking for new prices."
           : "Couldn’t refresh price history. Showing the last loaded prices.",
       }) : null,
       panelFailure(panel, "Price history could not be loaded", waiting ? null : onRetry)

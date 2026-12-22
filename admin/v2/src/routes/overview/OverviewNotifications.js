@@ -6,7 +6,7 @@ import { formatAdminDateTime } from "../../core/date-time.js";
 function unavailable(model, error, onRetry) {
   if (model?.notificationImplementationStatus === "not_configured") {
     return AdminEmptyState({
-      title: "Notifications aren’t available here",
+      title: "Notifications aren’t set up",
       message: "Open the relevant page to check for updates.",
       compact: true,
     });
