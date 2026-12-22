@@ -59,11 +59,15 @@ export function PlayersRoute({
         return result;
       },
     });
+    const playerName = player ? createElement("strong", {
+      text: player.displayName,
+      attrs: { tabindex: "-1" },
+    }) : null;
     const target = player ? createElement("section", {
       className: "admin-players-form__target",
       attrs: { "aria-label": "Editing player" },
       children: [
-        createElement("strong", { text: player.displayName }),
+        playerName,
         player.rosterLabel ? createElement("span", { text: `Roster label: ${player.rosterLabel}` }) : null,
         className ? createElement("span", { text: className }) : null,
       ],
@@ -79,7 +83,7 @@ export function PlayersRoute({
       footer: form.footer,
       size: "large",
       className: "admin-players-dialog",
-      initialFocus: () => form.fields[0]?.control,
+      initialFocus: () => playerName ?? form.fields[0]?.control,
       onClose() {
         queueMicrotask(() => {
           if (activeDialog?.dialog === dialog) destroyDialog();

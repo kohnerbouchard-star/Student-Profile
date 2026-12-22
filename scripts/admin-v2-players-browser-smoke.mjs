@@ -353,10 +353,20 @@ async function detailDrawerReflow(browser, fixture) {
               && node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
           }), true);
         }
-        if (viewport.width === 320 && action === "Update credentials") {
-          await target.scrollIntoViewIfNeeded();
-          await shot(page, "credential-target-phone-200");
-        }
+        const playerName = target.getByText(name, { exact: true });
+        assert.ok(await playerName.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return document.activeElement === node &&
+            node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + 1));
+        }), `Opening ${action} focuses the visible player name at ${viewport.width} CSS px`);
+        if (viewport.width === 320 && action === "Update credentials") await shot(page, "credential-target-phone-200");
+        await page.keyboard.press("Tab");
+        const firstField = editor.getByLabel(action === "Update credentials" ? "New Player ID / RFID card" : "Staff display label");
+        assert.ok(await firstField.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return document.activeElement === node &&
+            node.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+        }), `Tab reaches the visible first field in ${action} at ${viewport.width} CSS px`);
         await cancel.press("Enter");
         await editor.waitFor({ state: "hidden" });
         assert.equal(await trigger.evaluate((node) => document.activeElement === node), true);
