@@ -1050,6 +1050,8 @@ Every card inherits the common completion, state, responsiveness, authority and 
 
 **Source anchors to inspect.** player-terminal/src/core/route-renderer.js; player-terminal/src/pages/; player-terminal/src/features/
 
+**FRD-105 merged-base Portfolio availability.** Local runtime `85485ec94` on `3718c626a` reconciles retained Portfolio owners `cc99ae420` and `cc68cff81`. Holdings stay readable when Market is unavailable. A failed holdings read shows unavailable instead of a measured zero. Five source checks and ten mounted Chromium desktop and mobile cases passed. Exact signed-in Market-to-Portfolio readback and hosted acceptance remain open.
+
 ### FRD-106
 
 **Player Banking**\

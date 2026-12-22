@@ -634,7 +634,7 @@ body { padding: 0; overflow-x: hidden; }
 
   .player-terminal-holdings-head { display: none !important; }
 
-  .player-terminal-holdings-table > button {
+  .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) {
     display: grid !important;
     grid-template-columns: 1fr !important;
     gap: 0 !important;
@@ -643,7 +643,7 @@ body { padding: 0; overflow-x: hidden; }
     padding: 12px !important;
   }
 
-  .player-terminal-holdings-table > button > span {
+  .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > span {
     display: grid !important;
     grid-template-columns: var(--player-holding-mobile-columns, minmax(82px, .75fr) minmax(0, 1fr)) !important;
     align-items: start;
@@ -653,7 +653,7 @@ body { padding: 0; overflow-x: hidden; }
     overflow-wrap: anywhere;
   }
 
-  .player-terminal-holdings-table > button > span::before {
+  .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > span::before {
     content: attr(data-label);
     color: var(--terminal-muted);
     font: 800 9px/1.35 var(--player-terminal-font-ui);
@@ -662,7 +662,7 @@ body { padding: 0; overflow-x: hidden; }
     text-transform: uppercase;
   }
 
-  .player-terminal-holdings-table > button > .player-terminal-holding-asset::before {
+  .player-terminal-holdings-table > :is(button, .player-terminal-holding-record) > .player-terminal-holding-asset::before {
     content: "Asset";
   }
 
