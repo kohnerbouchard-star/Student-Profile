@@ -261,7 +261,7 @@ function beforeMetadataAndRotation(name, source) {
   if (name !== 'browser.mjs' && name !== 'student-access.mjs') return source;
   const file = commit => execFileSync('git', ['-C', root, 'show',
     `${commit}:scripts/roster-connected/${name}`], { encoding: 'utf8' });
-  assert.equal(source, file('34c0672a7d441fbcb32c693ce43feb3c9e2becc4'));
+  assert.equal(source, file('62ae39a44ff5c1cf5aefc0e835da7ec0c27ccc28'));
   return file('ead50378c9da228d6e0662a8af0e529762c6fee9');
 }
 
