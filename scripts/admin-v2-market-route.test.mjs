@@ -18,7 +18,7 @@ test("Market public module links and retains its sole route export", async () =>
 });
 
 test("Market extraction retains all original functions and private-ID/public-symbol guards", () => {
-  // Digests recorded on unchanged main c616ece3 before extraction.
+  // Digests began on main c616ece3. Listing copy functions are pinned to the reviewed FRD-204 wording.
   const expected = JSON.parse(readFileSync("scripts/fixtures/admin-market-function-hashes.json", "utf8"));
   const directory = "admin/v2/src/routes/market";
   const actual = {};
@@ -85,11 +85,12 @@ test("Market panel/column order, Unicode and public row keys stay intact", () =>
   const panels = h.route.options.content.children[0].children;
   assert.deepEqual(panels.map((p) => p.className), ["admin-market-route__summary", "admin-market-route__session-note", "admin-market-route__catalog", "admin-market-route__activity-grid"]);
   assert.equal(panels[1].attrs.role, "note");
-  assert.equal(panels[1].attrs["aria-label"], "Market session contract");
+  assert.equal(panels[1].attrs["aria-label"], "Exchange information");
   assert.equal(panels[2].attrs["aria-labelledby"], "admin-market-instrument-directory");
   const table = h.tables[0];
   assert.equal(table.options.caption, "Listed financial Market instruments");
   assert.deepEqual(table.options.columns.map((c) => c.key), ["name", "type", "sector", "countryCode", "currentPrice", "change", "status", "detail"]);
+  assert.equal(table.options.columns[6].label, "Listing status");
   assert.strictEqual(table.rows[0], h.model.instruments[0]);
   assert.equal(table.options.rowKey({ symbol: "fgrm" }, 1), "FGRM");
   assert.equal(table.options.rowKey({ symbol: "invalid/symbol" }, 4), "market-instrument-5");
@@ -97,6 +98,26 @@ test("Market panel/column order, Unicode and public row keys stay intact", () =>
   assert.equal(table.cells[0][5].textContent, "Up +2.5 (+3.04%)");
   assert.equal(table.cells[1][4].children[0].textContent, "0.00456");
   assert.equal(table.cells[1][5].dataset.tone, "negative");
+});
+
+test("Market counts distinguish failed and malformed reads from successful empty results", () => {
+  const result = modelBatch([modelAsset()], {
+    trades: { status: "rejected", reason: new Error("Synthetic failure") },
+    events: fulfilledPanel({ events: [] }),
+  });
+  const model = marketReadModel.normalizeMarketReadModel(result);
+  assert.equal(model.summary.recentTradeCount, null);
+  assert.equal(model.summary.markedActiveEventCount, 0);
+  assert.equal(model.panels.trades.status, "failed");
+  assert.equal(model.panels.events.status, "ready");
+
+  const malformed = marketReadModel.normalizeMarketReadModel(modelBatch([modelAsset()], {
+    trades: fulfilledPanel({ trades: [] }),
+    events: fulfilledPanel({}),
+  }));
+  assert.equal(malformed.summary.recentTradeCount, 0);
+  assert.equal(malformed.summary.markedActiveEventCount, null);
+  assert.equal(malformed.panels.events.error.code, "INVALID_RESPONSE");
 });
 
 test("Market initial filters normalize and deduplicate options without publishing", () => {

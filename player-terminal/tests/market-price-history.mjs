@@ -91,9 +91,9 @@ test("Market rejects undated, malformed, duplicate and noncanonical history rath
   assert.match(html, /data-player-market-order-form="buy-quote"/);
 });
 
-function renderRecorded(history, listingCurrencyCode = "ECO", historyStatus = "last-loaded") {
+function renderRecorded(history, listingCurrencyCode = "ECO", historyStatus = "last-loaded", historyRequest) {
   const base = previewData.market.assets[0];
-  const asset = { ...base, history, listingCurrencyCode, historyStatus };
+  const asset = { ...base, history, listingCurrencyCode, historyStatus, historyRequest };
   const market = { ...previewData.market, assets: [asset] };
   return renderMarketPage({ ...previewData, market }, { marketAssetId: asset.id });
 }
@@ -270,4 +270,16 @@ test("archive to raw uses the bucket window without hiding a full missing raw mi
   assert.match(chart(archived, 360_000).coverage, /1 gap in loaded history$/);
   assert.match(chart({ ...archived, resolution: "unknown" }, 300_000).coverage, /1 gap/);
   assert.match(chart({ ...archived, createdAt: point(4, 60_000).createdAt }, 300_000).coverage, /1 gap/);
+});
+
+test("Market history separates in-flight, empty and stale results", () => {
+  const pending = renderRecorded([], "ECO", "unavailable", "loading");
+  assert.match(pending, /Fetching recorded prices/);
+  assert.doesNotMatch(pending, /History unavailable|No prices recorded/);
+  const empty = renderRecorded([], "ECO", "unavailable", "empty");
+  assert.match(empty, /No prices recorded/);
+  assert.doesNotMatch(empty, /Fetching recorded prices/);
+  const stale = renderRecorded([point(1, 0)], "ECO", "last-loaded", "failed");
+  assert.match(stale, /Couldn’t refresh price history\. Showing the last loaded prices/);
+  assert.match(stale, /data-player-market-chart-plot/);
 });

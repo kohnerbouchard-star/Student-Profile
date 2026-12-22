@@ -349,6 +349,16 @@ test("Market read-model exposes public symbols and excludes UUID, currency, and 
   assert.equal(serialized.includes("peRatio"), false);
 });
 
+test("Market read-model preserves a validated listing currency without inferring another unit", () => {
+  const known = normalizeMarketReadModel(marketBatch({ assets: [asset({ listingCurrencyCode: " nrc_classroom_27 " })] }));
+  assert.equal(known.instruments[0].listingCurrencyCode, "NRC_CLASSROOM_27");
+  const unknown = normalizeMarketReadModel(marketBatch({
+    assets: [asset({ listingCurrencyCode: ASSET_ID, currencyCode: "ECO" })],
+  }));
+  assert.equal(unknown.instruments[0].listingCurrencyCode, undefined);
+  assert.equal(JSON.stringify(unknown).includes(ASSET_ID), false);
+});
+
 test("Market read-model drops malformed object and array text optionals", () => {
   const model = normalizeMarketReadModel(marketBatch({
     assets: [asset({
@@ -546,6 +556,56 @@ test("Market controller ignores superseded detail responses and tears down both 
   controller.destroy();
   assert.equal(cancelMainCount >= 2, true);
   assert.equal(cancelDetailCount >= 3, true);
+});
+
+test("Market retires selected detail only after an authoritative removal or ticker reassignment", async () => {
+  for (const replacement of [false, true]) {
+    let batch = marketBatch();
+    let detail = marketDetail();
+    let cancellations = 0;
+    const controller = createMarketController({
+      selectedGameId: GAME_ID,
+      hasPermission: () => true,
+      api: {
+        async readMarket() {
+          if (batch instanceof Error) throw batch;
+          return batch;
+        },
+        readMarketDetail: async () => detail,
+        cancelMarketDetailRequest() { cancellations += 1; },
+      },
+    });
+    try {
+      await controller.load();
+      await controller.loadDetail("FGRM");
+      const prior = controller.getDetailState().data;
+      assert.equal(prior.rowKey, "FGRM");
+
+      batch = new Error("Transient fixture outage");
+      await controller.load();
+      assert.equal(controller.getState().status, "stale");
+      assert.equal(controller.getSelectedRowKey(), "FGRM");
+      assert.strictEqual(controller.getDetailState().data, prior);
+
+      const pending = Promise.withResolvers();
+      detail = pending.promise;
+      const inFlight = controller.loadDetail("FGRM");
+      const beforeRetirement = cancellations;
+      batch = marketBatch({ assets: replacement ? [asset({ id: TRADE_ID, assetId: TRADE_ID })] : [] });
+      await controller.load();
+      assert.equal(controller.getState().status, replacement ? "ready" : "empty");
+      assert.equal(cancellations, beforeRetirement + 1);
+      assert.equal(controller.getSelectedRowKey(), "");
+      assert.equal(controller.getDetailState().data, null);
+
+      pending.resolve(marketDetail());
+      await inFlight;
+      assert.equal(controller.getSelectedRowKey(), "");
+      assert.equal(controller.getDetailState().data, null);
+    } finally {
+      controller.destroy();
+    }
+  }
 });
 
 test("Market access loss clears the directory and drawer, including when a sibling read succeeded", async () => {

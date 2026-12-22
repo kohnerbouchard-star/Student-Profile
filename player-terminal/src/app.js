@@ -418,8 +418,6 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
     queueFrame(() => globalThis.scrollTo?.({ top: 0, left: 0, behavior: "auto" }));
   }
 
-  function handleOffline() { showToast("Connection lost. Read-only content remains available.", "red"); }
-  function handleOnline() { showToast("Connection restored. You can retry pending actions.", "green"); }
 
   mount.addEventListener("click", handleClick);
   mount.addEventListener("submit", handleSubmit);
@@ -428,8 +426,6 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
   mount.addEventListener("error", handleStoreItemMediaError, true);
   globalThis.addEventListener("hashchange", handleHashChange);
   globalThis.addEventListener("resize", handleResize);
-  globalThis.addEventListener("offline", handleOffline);
-  globalThis.addEventListener("online", handleOnline);
   const handleSessionReady = (event) => {
     const operation = connectSession(event?.detail), ticket = capture();
     operation.catch((error) => { if (current(ticket) && !obsolete(error)) store.setState({ status: "error", error: normalizeApiError(error) }); });
@@ -482,8 +478,6 @@ export function createPlayerTerminal({ mount, config, freshness = createResource
       mount.removeEventListener("error", handleStoreItemMediaError, true);
       globalThis.removeEventListener("hashchange", handleHashChange);
       globalThis.removeEventListener("resize", handleResize);
-      globalThis.removeEventListener("offline", handleOffline);
-      globalThis.removeEventListener("online", handleOnline);
       globalThis.removeEventListener(config.sessionReadyEvent, handleSessionReady);
       unsubscribe();
       shellRenderListeners.clear();

@@ -3,6 +3,7 @@ import { reportedMarketStatus } from "../features/market/reported-market-status.
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
 import { marketValueLabel } from "../features/market/market-values.js";
 import { marketHistoryEnabled, marketHistoryForInstrument, selectedMarketInstrument } from "../features/market/selected-market-history.js";
+import { renderMarketTimeAxis } from "../features/market/market-history-view.js";
 import { renderMarketObservationView } from "../features/market/market-observation-view.js";
 import { renderMarketChartGuide, renderMarketChartInspection } from "../features/market/market-chart-inspection.js";
 import { renderPreviousListingPeriod } from "../features/market/market-previous-listing-period.js";
@@ -27,13 +28,16 @@ function renderMarketHistory(asset, canRefresh, selection) {
   const lastLoaded = asset.historyStatus === "last-loaded";
   const loading = asset.historyRequest === "loading";
   const confirmedEmpty = asset.historyRequest === "empty";
-  const feedback = asset.historyRequest === "failed" ? "We couldn’t load price history. Try again."
+  const feedback = asset.historyRequest === "failed"
+    ? lastLoaded ? "Couldn’t refresh price history. Showing the last loaded prices." : "We couldn’t load price history."
     : asset.historyRequest === "rate-limited" ? "Price history is temporarily busy. Try again later."
       : loading ? "Loading price history…"
         : confirmedEmpty && lastLoaded ? "No prices came back in the latest check. Showing the last loaded history." : "";
-  const empty = confirmedEmpty
-    ? { title: "No prices recorded", detail: "This asset has no recorded prices yet." }
-    : { title: "History unavailable", detail: "Price history hasn’t loaded for this asset.", unavailable: true };
+  const empty = loading
+    ? { title: "Fetching recorded prices", detail: "You can keep using the rest of Market." }
+    : confirmedEmpty
+      ? { title: "No prices recorded", detail: "This asset has no recorded prices yet." }
+      : { title: "History unavailable", detail: "Price history hasn’t loaded for this asset.", unavailable: true };
   return `<div class="player-terminal-chart-toolbar">
       <h4>Price history</h4>
       ${canFilter ? `<div class="player-terminal-control-group" data-player-market-chart-ranges role="group" aria-label="Price history range">
@@ -50,7 +54,7 @@ function renderMarketHistory(asset, canRefresh, selection) {
         <path data-player-market-chart-isolated-dots d="${chart.isolatedDots}" fill="currentColor"/>
         <circle data-player-market-chart-dot cx="${chart.dot?.x ?? 0}" cy="${chart.dot?.y ?? 0}" r="${chart.dot ? 4 : 0}" fill="currentColor"/>
         ${renderMarketChartGuide()}
-      </svg>` : renderEmptyState({ ...empty, iconName: "chart" })}
+      </svg>${renderMarketTimeAxis(chart.records)}` : renderEmptyState({ ...empty, iconName: "chart" })}
       ${renderMarketChartInspection(Boolean(chart))}
     </div>
     <p id="playerMarketObservationCoverage" data-player-market-chart-context${chart ? "" : " hidden"}><span data-player-market-chart-coverage role="status">${escapeHtml(chart?.coverage || "")}</span> · <span data-player-market-history-status>${lastLoaded ? "Last loaded history" : "Loaded history only"}</span> · ${listingCurrency ? escapeHtml(listingCurrency) : "Listing currency not reported"}</p>
@@ -176,17 +180,17 @@ export function renderMarketPage(data, ui, config) {
 
     <div class="player-terminal-market-layout">
       <section class="player-terminal-panel player-terminal-asset-browser" aria-label="Asset directory">
-        <header class="player-terminal-panel-header"><div><h3>Browse assets</h3><span>${escapeHtml(assets.length)} instruments</span></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
+        <header class="player-terminal-panel-header"><div><h3>Browse assets</h3><span>${escapeHtml(assets.length)} instrument${assets.length === 1 ? "" : "s"}</span></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
         <p class="player-terminal-market-change-meaning">Changes are measured against each asset’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
           <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Company or ticker"></label>
-          <small data-player-market-search-status role="status">${escapeHtml(assets.length)} listed instruments</small>
+          <small data-player-market-search-status role="status">${escapeHtml(assets.length)} listed instrument${assets.length === 1 ? "" : "s"}</small>
         </div>
         <div class="player-terminal-filter-row player-terminal-control-group" role="group" aria-label="Filter by sector">
           ${market.sectors.map((item) => renderPlayerButton({ label: item, variant: "choice", pressed: item === sector, data: { "player-market-sector": item } })).join("")}
         </div>
         <div id="playerMarketAssetList" class="player-terminal-asset-list">${assets.length ? assets.map((asset) => renderAssetRow(asset, selected.id, data.countries, sessionCurrencyCode)).join("") : renderEmptyState({ title: "No assets in this sector", detail: "Select another sector to continue browsing.", iconName: "market" })}<p class="player-terminal-inline-empty" data-player-market-search-empty hidden>No assets match your search.</p></div>
-        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(market.assets.length)} instruments loaded${nextMarketPage(market) ? ". More instruments are available." : "."}</p>
+        <p class="player-terminal-inline-empty player-terminal-market-directory-feedback" data-player-market-directory-status role="status" tabindex="-1">${escapeHtml(market.assets.length)} instrument${market.assets.length === 1 ? "" : "s"} loaded${nextMarketPage(market) ? ". More instruments are available." : "."}</p>
         ${nextMarketPage(market) ? renderPlayerButton({ label: "Load more instruments", controls: "playerMarketAssetList", data: { "player-market-load-more": null } }) : ""}
       </section>
 

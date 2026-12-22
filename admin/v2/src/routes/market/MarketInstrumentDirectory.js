@@ -1,6 +1,6 @@
 import { AdminDataTable, AdminEmptyState, AdminField, AdminIcon } from "../../components/index.js";
 import { createElement } from "../../components/dom.js";
-import { displayNumber, filterKey, finiteNumber, marketButton, publicRowKey, safeText, titleCase } from "./MarketViewHelpers.js";
+import { listingStatusLabel, displayNumber, filterKey, finiteNumber, marketButton, publicRowKey, safeText, titleCase } from "./MarketViewHelpers.js";
 
 function priceCell(value) {
   return createElement("span", {
@@ -45,7 +45,7 @@ function listingCell(value) {
   return createElement("span", {
     className: "admin-market-route__listing-state",
     dataset: { status: state },
-    text: `${titleCase(state)} marker`,
+    text: listingStatusLabel(state),
   });
 }
 
@@ -89,11 +89,8 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
     { value: "unknown", label: "Type unavailable" },
   ];
   const statusOptions = [
-    { value: "all", label: "All listing markers" },
-    { value: "active", label: "Active marker" },
-    { value: "inactive", label: "Inactive marker" },
-    { value: "recent", label: "Recent marker" },
-    { value: "unknown", label: "Marker unavailable" },
+    { value: "all", label: "All statuses" },
+    ...["active", "inactive", "recent", "unknown"].map((value) => ({ value, label: listingStatusLabel(value) })),
   ];
 
   const search = AdminField({
@@ -121,7 +118,7 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
   });
   const status = AdminField({
     name: "market-status",
-    label: "Listing marker",
+    label: "Listing status",
     type: "select",
     value: normalizedFilter(filters?.status, statusOptions),
     options: statusOptions,
@@ -156,7 +153,7 @@ export function instrumentDirectory({ model, filters, onFiltersChange, onOpenDet
       { key: "countryCode", label: "Country", render: (value) => safeText(value, "Not available", 80) },
       { key: "currentPrice", label: "Current price", align: "end", render: priceCell },
       { key: "change", label: "Daily movement", align: "end", render: (_value, instrument) => movementCell(instrument) },
-      { key: "status", label: "Listing marker", render: listingCell },
+      { key: "status", label: "Listing status", render: listingCell },
       {
         key: "detail",
         label: "Detail",

@@ -826,12 +826,18 @@
   font-variant-numeric: tabular-nums;
 }
 [data-page="market"] .player-terminal-selected-price .player-terminal-market-change { font-size: .8rem; }
-[data-page="market"] .player-terminal-watchlist-button { margin-inline-start: auto; }
+[data-page="market"] .player-terminal-watchlist-button {
+  margin-inline-start: auto;
+  padding-inline: .65rem;
+  border-radius: .5rem;
+  font: 650 .875rem/1.2 var(--player-control-font);
+}
 [data-page="market"] .player-terminal-chart-toolbar {
   flex-wrap: wrap;
   justify-content: space-between;
 }
 [data-page="market"] .player-terminal-chart-frame {
+  --market-chart-block-size: clamp(11rem, 21vw, 17rem);
   min-height: 0;
   color: var(--market-accent);
   background: var(--market-inset);
@@ -839,7 +845,23 @@
   border-radius: .65rem;
 }
 [data-page="market"] .player-terminal-chart-frame > svg,
-[data-page="market"] .player-terminal-chart-frame.player-terminal-skeleton-chart { height: clamp(11rem, 21vw, 17rem); }
+[data-page="market"] .player-terminal-chart-frame.player-terminal-skeleton-chart {
+  height: var(--market-chart-block-size);
+}
+[data-page="market"] .player-terminal-chart-time-axis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .5rem;
+  padding: .4rem 2.5%;
+  color: var(--player-color-text-muted);
+  font: 500 .75rem/1.5 var(--player-control-font);
+  overflow-wrap: anywhere;
+}
+[data-page="market"] .player-terminal-chart-time-axis time + time { text-align: end; }
+[data-page="market"] .player-terminal-chart-time-axis time:only-child {
+  grid-column: 1 / -1;
+  text-align: center;
+}
 [data-page="market"] .player-terminal-chart-line {
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
@@ -1056,6 +1078,14 @@
 
 .player-terminal-modal[data-player-market-review] > .player-terminal-modal-head { align-items: start; }
 [data-player-market-review] .player-terminal-modal-head > div { min-inline-size: 0; }
+.player-terminal-market-connection-status {
+  margin: 0;
+  color: var(--player-color-text);
+  font-size: var(--player-text-label);
+  line-height: 1.4;
+}
+.player-terminal-market-connection-status:not(:empty) { margin-block-start: .35rem; }
+
 .player-terminal-modal[data-player-market-review] .player-terminal-modal-head h3 {
   font-size: clamp(1rem, 4vw, 1.45rem);
   line-height: 1.15;

@@ -137,6 +137,12 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
       assert.equal(await sort.evaluate((element) => element === document.activeElement), true);
 
       const retry = page.locator(".admin-stale-state").getByRole("button", { name: "Retry", exact: true });
+      const retryLineCount = await retry.evaluate((button) => {
+        const label = document.createRange();
+        label.selectNodeContents(button);
+        return new Set([...label.getClientRects()].map((rect) => rect.top)).size;
+      });
+      assert.equal(retryLineCount, 1, "Retry label must fit on one line");
       await holdRefresh(page, () => activate(retry), search, "ready");
       await region.getByText("3,456 ECO", { exact: true }).waitFor();
       await search.fill("No matching fixture player");
@@ -206,13 +212,14 @@ export async function verifyOverviewLeaderboard({ browser, fixture, evidenceDire
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-  const { chromium } = await import("playwright");
+  const { chromium, webkit } = await import("playwright");
   const evidenceDirectory = process.env.ADMIN_V2_EVIDENCE_DIR;
   if (evidenceDirectory) await mkdir(evidenceDirectory, { recursive: true });
   const fixture = await startAdminV2FixtureServer();
   let browser;
   try {
-    browser = await chromium.launch();
+    const webkitExecutable = process.env.ADMIN_V2_WEBKIT_EXECUTABLE_PATH;
+    browser = webkitExecutable ? await webkit.launch({ executablePath: webkitExecutable }) : await chromium.launch();
     const checks = await verifyOverviewLeaderboard({ browser, fixture, evidenceDirectory });
     if (evidenceDirectory) await writeFile(path.join(evidenceDirectory, "leaderboard-results.json"), JSON.stringify(checks, null, 2) + "\n");
     console.log(JSON.stringify(checks));

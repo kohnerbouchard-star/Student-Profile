@@ -55,7 +55,7 @@ function applyMarketSearch(mount, query) {
   if (elements.status) {
     elements.status.textContent = String(query || "").trim()
       ? `${visibleCount} matching instrument${visibleCount === 1 ? "" : "s"}`
-      : `${elements.rows.length} listed instruments`;
+      : `${elements.rows.length} listed instrument${elements.rows.length === 1 ? "" : "s"}`;
   }
   return visibleCount;
 }
