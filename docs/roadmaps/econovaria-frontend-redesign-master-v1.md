@@ -1294,6 +1294,8 @@ Every card inherits the common completion, state, responsiveness, authority and 
 
 **Source anchors to inspect.** admin/v2/src/core/navigation-registry.js; admin/v2/src/routes/; admin/v2/src/app-controllers.js
 
+**FRD-202 drawer reflow on merged main.** Local `788be7508` on `3718c626a` reconciles the retained drawer and edit-form layout into the existing Players route, stylesheet and browser fixture. All seven mounted Chromium Groups passed, including enlarged-text drawer and edit context. The existing drawer now keeps the selected player readable and actions reachable on short screens. Public record links remain with FRD-219 and DEP-15. FRD-202 remains IN_PROGRESS pending hosted acceptance.
+
 ### FRD-203
 
 **Admin Attendance**\
