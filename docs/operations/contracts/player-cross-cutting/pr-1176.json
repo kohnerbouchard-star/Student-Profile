@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "authorityId": "econovaria.dashboard-contracts-states-pr-1176.v1",
+  "purpose": "authorize-cross-cutting-player-verification",
+  "pullRequestNumber": 1176,
+  "baseRef": "main",
+  "scopeLock": "exact-path-allowlist",
+  "productionDeploymentAllowed": false,
+  "productionMutationAllowed": false,
+  "secretValuesAllowed": false,
+  "allowedPaths": [
+    "docs/operations/contracts/player-cross-cutting/pr-1176.json",
+    "docs/roadmaps/econovaria-frontend-redesign-master-v1.md",
+    "player-terminal/src/pages/dashboard-page.js",
+    "player-terminal/tests/browser/player-dashboard-next-actions.spec.mjs",
+    "player-terminal/tests/dashboard-optional-panels.mjs",
+    "player-terminal/tests/dashboard-readiness.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredFiles": [
+    "docs/operations/contracts/player-cross-cutting/pr-1176.json",
+    "docs/roadmaps/econovaria-frontend-redesign-master-v1.md",
+    "player-terminal/src/pages/dashboard-page.js",
+    "player-terminal/tests/browser/player-dashboard-next-actions.spec.mjs",
+    "player-terminal/tests/dashboard-optional-panels.mjs",
+    "player-terminal/tests/dashboard-readiness.mjs",
+    "scripts/player-cross-cutting-authority.test.mjs",
+    "scripts/roster-connected/sources.json",
+    "scripts/verify-player-cross-cutting-authority.mjs"
+  ],
+  "requiredChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate",
+    "browser / Player Terminal and Chromium",
+    "source / Certify Banking FX clearing source",
+    "source / business-financial-market-source",
+    "source / business-primary-ipo-source"
+  ],
+  "criticalJobChecks": [
+    "player-terminal-verify",
+    "player-edge-trusted-ip-entrypoint-contract",
+    "player-production-secret-provision-contract",
+    "player-api-read-resilience",
+    "Release pipeline source gate",
+    "Browser validation gate",
+    "Domain validation gate",
+    "Security validation gate",
+    "browser / Player Terminal and Chromium",
+    "source / Certify Banking FX clearing source",
+    "source / business-financial-market-source",
+    "source / business-primary-ipo-source"
+  ]
+}

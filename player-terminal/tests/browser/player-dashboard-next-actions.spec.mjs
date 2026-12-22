@@ -12,7 +12,7 @@ const CONTRACT = "Classroom production report and market review · 교실 생산
 const END = "최종 점검 · Closing review complete.";
 const LONG = `Review the material supply schedule and compare the classroom planning records. 한국어 안내와 시장 전망을 함께 확인하세요. WorkshopMaterialPlanningReferenceWorkshopMaterialPlanningReference ${END}`;
 
-async function mountDashboard(page, baseURL, { newsAvailable = true, route = "dashboard" } = {}) {
+async function mountDashboard(page, baseURL, { newsAvailable = true, route = "dashboard", contractMode = "active" } = {}) {
   const requests = [];
   await page.route("**/*", (route) => new URL(route.request().url()).origin === baseURL ? route.continue() : route.abort());
   await page.context().addCookies([{
@@ -43,7 +43,7 @@ async function mountDashboard(page, baseURL, { newsAvailable = true, route = "da
     });
     if (path === "/players/me/capabilities") return json({
       ok: true, schemaVersion: 1, manifestVersion: "dashboard-actions-fixture", service: "classroom-api", servingService: "player-api",
-      capabilities: { routes: { dashboard: true, news: newsAvailable, contracts: true, messages: true }, actions: {} },
+      capabilities: { routes: { dashboard: true, news: newsAvailable, contracts: contractMode !== "disabled", messages: true }, actions: {} },
       endpoints: [
         { key: "bootstrap", operations: [{ method: "GET", pathTemplate: "/players/me" }] },
         { key: "dashboard", operations: [{ method: "GET", pathTemplate: "/players/me/game/dashboard" }] },
@@ -59,6 +59,8 @@ async function mountDashboard(page, baseURL, { newsAvailable = true, route = "da
       ] } },
     });
     if (path === "/players/me/world/countries") return json({ items: [] });
+    if (path === "/players/me/contracts" && contractMode === "failed") return route.fulfill({ status: 503, json: {} });
+    if (path === "/players/me/contracts" && contractMode === "empty") return json({ contracts: [], progress: [] });
     if (path === "/players/me/contracts") return json({
       contracts: [{ contractKey: "fixture-classroom-production-report", title: CONTRACT, description: LONG }],
       progress: [{ contractKey: "fixture-classroom-production-report", status: "active" }],
@@ -228,3 +230,24 @@ test("a restricted Player link keeps the class home usable and does not read tha
   expect(requests.some(({ path }) => path === "/players/me/contracts")).toBe(true);
   expect(requests.every(({ path, method }) => path !== "/players/me/world/news" && method === "GET")).toBe(true);
 });
+
+for (const [contractMode, title] of [
+  ["empty", "No contracts to start right now"],
+  ["failed", "Contract details unavailable"],
+  ["disabled", "Contracts aren’t available here"],
+]) {
+  test(`Dashboard Contracts card reflects the ${contractMode} state`, async ({ page, baseURL }) => {
+    await mountDashboard(page, baseURL, { contractMode });
+    const cards = page.locator(".player-terminal-next-actions");
+    const card = cards.getByRole("button", { name: new RegExp(title) });
+    await expect(card).toBeVisible();
+    await expect(cards.getByText("Review available contracts")).toHaveCount(0);
+    if (contractMode === "disabled") {
+      await expect(card).toBeDisabled();
+      await expect(card).not.toHaveAttribute("data-route", "contracts");
+    } else {
+      await expect(card).toBeEnabled();
+      await expect(card).toHaveAttribute("data-route", "contracts");
+    }
+  });
+}

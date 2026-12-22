@@ -37,7 +37,9 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
   const { session, dashboard, countries, contracts, banking, messages, portfolio } = data;
   const label = (key) => dashboardResourceLabel(data, key, config.usePreviewData === true);
   const bankingUnavailable = Boolean(label("banking"));
-  const contractsUnavailable = Boolean(label("contracts"));
+  const contractStatus = label("contracts");
+  const contractsSupported = isRouteEnabled(data.capabilities, "contracts");
+  const contractsUnavailable = Boolean(contractStatus) || !contractsSupported;
   const messagesUnavailable = Boolean(label("messages"));
   const portfolioUnavailable = Boolean(label("portfolio"));
   const activeContract = contractsUnavailable ? null : contracts.items.find((item) => item.status === "Active");
@@ -51,17 +53,26 @@ export function renderDashboardPage(data, ui = {}, config = {}) {
   const checkingUnavailable = bankingUnavailable || checkingAvailability === null;
   const netWorth = money(dashboard.netWorth);
   const dailyChange = label("dashboard") || (Number.isFinite(dashboard.dailyChange) ? `${formatPercent(dashboard.dailyChange)} today` : "Daily change unavailable");
-  const activeCount = label("contracts") || String(contracts.items.filter((item) => item.status === "Active").length);
+  const activeCount = (!contractsSupported ? "Unavailable" : contractStatus) || String(contracts.items.filter((item) => item.status === "Active").length);
   const dueSoon = contractsUnavailable ? "Contract count unavailable" : `${contracts.items.filter((item) => item.status === "Active" && item.urgency === "high").length} due soon`;
   const worldEvents = label("news") ? [] : (dashboard.worldEvents || []);
   const arrival = dashboardArrivalGuidance(data);
   const unreadMessages = messagesUnavailable ? label("messages") : String(messages?.unread || 0);
 
-  const contractAction = contractsUnavailable
-    ? { eyebrow: label("contracts"), title: "Contract details unavailable", detail: "We couldn’t load your contracts. Open Contracts to check again." }
-    : activeContract
-      ? { eyebrow: activeContract.due, title: activeContract.title, detail: `${activeContract.progress}% complete · ${activeContract.objective}` }
-      : { eyebrow: "No deadline", title: "Review available contracts", detail: "Select a contract to begin earning capital and XP." };
+  let contractAction;
+  if (!contractsSupported) {
+    contractAction = { eyebrow: "Contracts", title: "Contracts aren’t available here", detail: "", disabled: true };
+  } else if (contractStatus === "Loading") {
+    contractAction = { eyebrow: "Contracts", title: "Checking your contracts", detail: "Open Contracts to view the list." };
+  } else if (contractsUnavailable) {
+    contractAction = { eyebrow: "Contracts", title: "Contract details unavailable", detail: "We couldn’t load your contracts. Open Contracts to check again." };
+  } else if (activeContract) {
+    contractAction = { eyebrow: activeContract.due, title: activeContract.title, detail: `${activeContract.progress}% complete · ${activeContract.objective}` };
+  } else if (contracts.items.some((item) => item.status === "Available")) {
+    contractAction = { eyebrow: "Contracts", title: "Review available contracts", detail: "Open Contracts to review the requirements." };
+  } else {
+    contractAction = { eyebrow: "Contracts", title: "No contracts to start right now", detail: "Open Contracts to view your records." };
+  }
   const messageAction = messagesUnavailable
     ? { eyebrow: label("messages"), detail: "Communications could not be loaded. Retry from the Messages section." }
     : { eyebrow: `${messages?.unread || 0} unread`, detail: messages?.threads?.find((thread) => thread.unread)?.preview || "No urgent messages. Review official announcements when ready." };
