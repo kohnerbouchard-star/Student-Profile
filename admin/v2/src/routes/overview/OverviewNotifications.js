@@ -13,7 +13,7 @@ function unavailable(model, error, onRetry) {
   }
   return AdminErrorState({
     title: "We couldn’t load notifications",
-    message: error?.userMessage || "Administrator notification status could not be confirmed.",
+    message: error?.userMessage || "Open the relevant page to check for updates.",
     requestId: error?.requestId,
     retryAfterSeconds: error?.retryAfterSeconds,
     compact: true,
@@ -36,8 +36,8 @@ function loanReviewAction(notice, onReviewLoan, submittedAtId) {
 function noticeList(notices, summary, onReviewLoan) {
   if (!notices.length) {
     return AdminEmptyState({
-      title: summary ? "No notifications for this class" : "No administrator notifications",
-      message: summary ? null : "There are no notifications for the current administrator scope.",
+      title: summary ? "No notifications for this class" : "No notifications",
+      message: null,
       compact: true,
     });
   }
@@ -59,7 +59,7 @@ function noticeList(notices, summary, onReviewLoan) {
       return createElement("article", {
         className: "admin-overview-route__notice",
         children: [
-          createElement("strong", { text: notice.title || notice.label || "Administrator notice" }),
+          createElement("strong", { text: notice.title || notice.label || "Notification" }),
           notice.message || notice.description
             ? createElement("p", { text: notice.message || notice.description })
             : null,

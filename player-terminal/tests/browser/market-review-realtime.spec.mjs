@@ -1,7 +1,7 @@
 import path from "node:path";
 import { test, expect } from '@playwright/test';
 
-async function mountReviewFixture(page, { productStyles = false, styled = false, textScale = 100, quoteLifetimeMs = 300_000 } = {}) {
+async function mountReviewFixture(page, { productStyles = false, styled = false, textScale = 100, quoteLifetimeMs = 300_000, relatedNewsTitle, newsEnabled = true, newsUnavailable = false } = {}) {
   if (productStyles || styled) {
     // Load the installed page and its style order, then mount the existing synthetic Market owner below.
     await page.route("**/src/main.js", (route) => route.fulfill({ contentType: "application/javascript", body: "" }));
@@ -14,7 +14,7 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
   }));
     await page.goto('/market-refresh-fixture#market');
   }
-  await page.evaluate(async ({ styled, quoteLifetimeMs }) => {
+  await page.evaluate(async ({ styled, quoteLifetimeMs, relatedNewsTitle, newsEnabled, newsUnavailable }) => {
     const [{ createPlayerTerminal }, { installMarketOrderFlow }, { PlayerApi },
       { installPlayerInvalidationController }, { installMarketObservationView }, fixture] = await Promise.all([
       import('/src/app.js'), import('/src/features/market/market-order-flow.js'),
@@ -23,6 +23,14 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
       import('/tests/fixtures/business-market-fixture.mjs'),
     ]);
     const data = fixture.businessMarketData(), actions = [];
+    data.capabilities.routes.news = newsEnabled;
+    if (newsUnavailable) data.resourceStatus.news = { state: "unavailable" };
+    if (relatedNewsTitle) {
+      data.market.assets[0].newsIds = ["long-related-story"];
+      data.news.items = [{
+        id: "long-related-story", title: relatedNewsTitle, time: "Dec 18, 10:30 UTC", severity: "", tone: "neutral",
+      }];
+    }
     const price = styled ? 12345678.1234 : 2.5;
     if (styled) {
       const asset = data.market.assets[0];
@@ -41,7 +49,13 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
       return this.freshness.track(structuredClone(data), this.freshness.capture([]));
     };
     PlayerApi.prototype.loadRoute = async function () {
-      return this.freshness.track({ data: structuredClone(data), errors: {} }, this.freshness.capture(['market']));
+      const routeData = structuredClone(data);
+      if (!newsEnabled) {
+        // A Market route read does not replace the bootstrap capability snapshot.
+        delete routeData.session;
+        delete routeData.dashboard;
+      }
+      return this.freshness.track({ data: routeData, errors: {} }, this.freshness.capture(['market']));
     };
     PlayerApi.prototype.loadResources = async function (keys) {
       if (keys.length !== 1 || keys[0] !== 'market') throw new Error('Unexpected refresh resource');
@@ -89,7 +103,7 @@ async function mountReviewFixture(page, { productStyles = false, styled = false,
       terminal, flow, controller, actions, disposeObservations: styled ? installMarketObservationView({ mount, terminal }) : () => {}, reads: () => reads, delivered: () => delivered,
       hold: () => { hold = true; }, release: () => release?.(),
     };
-  }, { styled, quoteLifetimeMs });
+  }, { styled, quoteLifetimeMs, relatedNewsTitle, newsEnabled, newsUnavailable });
 }
 
 for (const side of ['buy-quote', 'sell-review']) {
@@ -489,3 +503,46 @@ test("Market time labels fit a phone at 200% text", async ({ page }, testInfo) =
   const evidence = process.env.MARKET_REFLOW_EVIDENCE_DIR;
   if (evidence) await axis.screenshot({ path: path.join(evidence, "market-time-axis-390-200.png") });
 });
+
+test("Market related news keeps long linked headlines readable at 200% text", async ({ page }, testInfo) => {
+  const title = "Regional trade and classroom production · WorkshopMaterialPlanningReferenceWorkshopMaterialPlanningReference";
+  const widths = testInfo.project.name.includes("mobile") ? [360, 768] : [1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 1024 });
+    await mountReviewFixture(page, { styled: true, textScale: 200, relatedNewsTitle: title });
+    const story = page.locator(".player-terminal-market-news-strip [data-player-news-link]");
+    await expect(story.locator("strong")).toHaveText(title);
+    await expect(story.locator("small")).toHaveText("Dec 18, 10:30 UTC");
+    await story.evaluate((control) => control.scrollIntoView({ block: "center", behavior: "instant" }));
+    const layout = await story.evaluate((control) => {
+      const headline = control.querySelector("strong");
+      const box = control.getBoundingClientRect();
+      const style = getComputedStyle(headline);
+      return {
+        wraps: style.whiteSpace === "normal",
+        textSize: parseFloat(style.fontSize),
+        overflow: Math.max(...[document.documentElement, control, headline]
+          .map((element) => element.scrollWidth - element.clientWidth)),
+        reachable: control.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)),
+      };
+    });
+    expect(layout.wraps, `${width}px headline wraps`).toBe(true);
+    expect(layout.textSize, `${width}px headline scales`).toBeGreaterThanOrEqual(24);
+    expect(layout.overflow, `${width}px horizontal overflow`).toBeLessThanOrEqual(1);
+    expect(layout.reachable, `${width}px story link is unobstructed`).toBe(true);
+  }
+});
+
+for (const [label, options, message] of [
+  ["unavailable in this game", { newsEnabled: false, relatedNewsTitle: "Previous story" }, "News isn’t available in this game."],
+  ["failed read", { newsUnavailable: true }, "We couldn’t load related news."],
+  ["confirmed empty", {}, "No recent stories for this asset."],
+]) {
+  test(`Market related news distinguishes ${label}`, async ({ page }) => {
+    await mountReviewFixture(page, options);
+    const news = page.locator(".player-terminal-market-news-strip");
+    await expect(news.getByText(message, { exact: true })).toBeVisible();
+    await expect(news.getByRole("button", { name: "Open news" })).toHaveCount(options.newsEnabled === false ? 0 : 1);
+    await expect(news.locator("[data-player-news-link]")).toHaveCount(0);
+  });
+}

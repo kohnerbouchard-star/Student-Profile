@@ -1,3 +1,4 @@
+import { isRouteEnabled } from "../api/capabilities.js";
 import { formatMoneyToTwoDecimals, formatBankingCurrency } from "../features/banking/fx-decimal-display.js";
 import { reportedMarketStatus } from "../features/market/reported-market-status.js";
 import { marketHistoryChart, normalizeMarketObservations, RECENT_MARKET_OBSERVATIONS } from "../features/market/price-history.js";
@@ -133,8 +134,12 @@ export function renderMarketPage(data, ui, config) {
   const positionValue = position.owned * selected.price;
   const gain = position.owned ? positionValue - position.owned * position.averageCost : 0;
   const bankingFxUnavailable = isResourceUnavailable(data, "bankingFx");
+  const newsEnabled = isRouteEnabled(data.capabilities, "news");
   const newsUnavailable = isResourceUnavailable(data, "news");
-  const relatedNews = newsUnavailable ? [] : data.news.items.filter((item) => selected.newsIds?.includes(item.id)).slice(0, 3);
+  const relatedNews = !newsEnabled || newsUnavailable ? []
+    : data.news.items.filter((item) => selected.newsIds?.includes(item.id)).slice(0, 3);
+  const newsStatus = !newsEnabled ? "News isn’t available in this game."
+    : newsUnavailable ? "We couldn’t load related news." : "No recent stories for this asset.";
   const marketVolume = market.assets.reduce((sum, asset) => sum + asset.volume, 0);
   const composite = market.assets.find((asset) => asset.id === "cel-index");
   const compositePrice = composite?.currentPriceDecimal !== undefined
@@ -180,7 +185,7 @@ export function renderMarketPage(data, ui, config) {
 
     <div class="player-terminal-market-layout">
       <section class="player-terminal-panel player-terminal-asset-browser" aria-label="Asset directory">
-        <header class="player-terminal-panel-header"><div><h3>Browse assets</h3><span>${escapeHtml(assets.length)} instrument${assets.length === 1 ? "" : "s"}</span></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
+        <header class="player-terminal-panel-header"><div><h3 id="playerMarketDirectoryHeading" tabindex="-1">Browse assets</h3><span>${escapeHtml(assets.length)} instrument${assets.length === 1 ? "" : "s"}</span></div>${renderPlayerButton({ label: "Search assets", variant: "icon", iconName: "search", expanded: false, controls: "playerMarketSearchPanel", data: { "player-local-action": "market-search" } })}</header>
         <p class="player-terminal-market-change-meaning">Changes are measured against each asset’s reference price.</p>
         <div id="playerMarketSearchPanel" class="player-terminal-filter-row" data-player-market-search-panel hidden>
           <label class="player-terminal-search-field"><span>Search by company or ticker</span><input class="player-terminal-control-field" type="search" data-player-market-search autocomplete="off" placeholder="Company or ticker"></label>
@@ -200,6 +205,7 @@ export function renderMarketPage(data, ui, config) {
           <div><small data-player-market-listing-label>${escapeHtml(selected.type)} · ${escapeHtml(selected.sector)} · ${escapeHtml(listingCaption)}</small><h3 id="playerMarketSelectedAsset" data-player-market-selected-asset="${escapeHtml(selected.id)}" tabindex="-1">${escapeHtml(selected.name)}</h3><p>${escapeHtml(selected.symbol)} · ${escapeHtml(selectedCountry?.name || "Celestial Exchange")}</p></div>
           <div class="player-terminal-selected-price"><strong>${escapeHtml(selectedValue("currentPriceDecimal", "price"))}</strong>${renderChange(selected.change)}<small class="player-terminal-market-change-meaning">vs. reference price</small><button class="player-terminal-watchlist-button${selected.watchlisted ? " is-active" : ""}" type="button" data-player-market-watchlist="${escapeHtml(selected.id)}" data-watchlisted="${String(selected.watchlisted)}" aria-label="Watch ${escapeHtml(selected.symbol)}" aria-pressed="${Boolean(selected.watchlisted)}">${icon("star")} ${selected.watchlisted ? "Watching" : "Watch"}</button></div>
         </header>
+        ${renderPlayerButton({ label: "Back to assets", controls: "playerMarketAssetList", data: { "player-local-action": "market-return-to-assets" } })}
         ${renderSelectedMarketHistory(data, selected, config, ui.marketChartRange)}
       </section>
 
@@ -273,7 +279,15 @@ export function renderMarketPage(data, ui, config) {
           <span><small>Risk and outlook</small><strong>${escapeHtml(selected.risk)} · ${escapeHtml(selected.outlook)}</strong></span>
         </div>
         ${renderBusinessShareFacts(selected)}
-        <div class="player-terminal-market-news-strip"><header><small>Related news</small><button type="button" data-route="news">Open news ${icon("chevronRight")}</button></header><div>${newsUnavailable ? "<p>We couldn’t load related news.</p>" : relatedNews.map((item) => `<button type="button" data-player-news-link="${escapeHtml(item.id)}"><span class="is-${escapeHtml(item.tone)}">${icon("news")}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.time)} · ${escapeHtml(item.severity)} impact</small></div></button>`).join("") || "<p>No recent stories for this asset.</p>"}</div></div>
+        <div class="player-terminal-market-news-strip">
+          <header><small>Related news</small>
+            ${newsEnabled ? `<button type="button" data-route="news">Open news ${icon("chevronRight")}</button>` : ""}
+          </header>
+          <div>${relatedNews.map((item) => `<button type="button" data-player-news-link="${escapeHtml(item.id)}">
+            <span class="is-${escapeHtml(item.tone)}">${icon("news")}</span>
+            <div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.time)}${item.severity ? ` · ${escapeHtml(item.severity)} impact` : ""}</small></div>
+          </button>`).join("") || `<p>${newsStatus}</p>`}</div>
+        </div>
       </section>
 
     </div>

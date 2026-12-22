@@ -49,7 +49,7 @@ export function AdminTopbar({
 
   function setNotificationCount(nextCount, implementationStatus = null) {
     const count = nextCount === null ? null : Math.max(0, Number(nextCount) || 0);
-    const unavailable = implementationStatus === "not_configured" ? "not configured" : "status unavailable";
+    const unavailable = implementationStatus === "not_configured" ? "not set up" : "status unavailable";
     notificationBadge.textContent = count > 99 ? "99+" : String(count ?? "");
     notificationBadge.hidden = !count;
     const title = count === null ? `Open notifications, ${unavailable}` : "Open notifications";

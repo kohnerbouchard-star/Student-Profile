@@ -170,7 +170,7 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
       return;
     }
     const action = actionControl.dataset.playerLocalAction;
-    if (!["download-transactions", "market-search", "market-find-asset", "chart-range"].includes(action)) return;
+    if (!["download-transactions", "market-search", "market-find-asset", "market-return-to-assets", "chart-range"].includes(action)) return;
 
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -183,6 +183,12 @@ export function installLocalControlsFlow({ mount, terminal, runtime = globalThis
       searchOpener = find ? MARKET_FIND : MARKET_SEARCH;
       setMarketSearch(mount, elements, open, open ? elements.input.value : "");
       focusMarketControl(open ? elements.input : elements.button, find);
+    }
+    if (action === "market-return-to-assets") {
+      const directory = marketSearchElements(mount);
+      const selectedRow = directory.rows.find((row) => !row.hidden && row.getAttribute("aria-pressed") === "true");
+      const target = selectedRow || mount.querySelector("#playerMarketDirectoryHeading");
+      if (target) focusMarketControl(target, true);
     }
     if (action === "chart-range") {
       const range = actionControl.dataset.range;
