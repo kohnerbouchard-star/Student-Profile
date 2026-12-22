@@ -34,7 +34,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned tooling
@@ -61,10 +61,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -124,7 +124,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -204,7 +204,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/banking-fx-database-docker.log || true
     - name: Upload disposable diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: banking-fx-database-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -226,7 +226,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned tooling
@@ -260,7 +260,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned tooling
@@ -294,7 +294,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned tooling
@@ -335,7 +335,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -386,7 +386,7 @@ jobs:
       run: npx supabase db lint --workdir backend --local --level warning 2>&1 | tee /tmp/business-multicurrency-treasury-db-lint.log
     - name: Upload rebuilt-schema lint evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-multicurrency-treasury-db-lint-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/business-multicurrency-treasury-db-lint.log
@@ -419,7 +419,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -539,7 +539,7 @@ jobs:
         fi
     - name: Upload sanitized database diagnostics
       if: failure() && steps.database_evidence_privacy.outcome == 'success'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-database-settlement-diagnostics
         path: /tmp/phase10a4-database-sanitized/
@@ -566,7 +566,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -673,7 +673,7 @@ jobs:
         fi
     - name: Upload sanitized database replay diagnostics
       if: failure() && steps.database_replay_evidence_privacy.outcome == 'success'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-database-replay-diagnostics
         path: /tmp/phase10a4-database-replay-sanitized/
@@ -699,7 +699,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -788,7 +788,7 @@ jobs:
           | tee /tmp/business-player-store-fx-final-advisors.json
     - name: Upload rebuilt-schema advisor evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-player-store-fx-final-advisors-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -815,7 +815,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned tooling
@@ -857,7 +857,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -921,7 +921,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/phase10a3-database-docker.log || true
     - name: Upload database-settlement diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a3-database-settlement-diagnostics
         path: |
@@ -954,7 +954,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1080,7 +1080,7 @@ jobs:
           | tee /tmp/business-store-sales-convergence-advisors.json
     - name: Upload rebuilt-schema evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-store-sales-convergence-database-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1116,7 +1116,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1195,7 +1195,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -1243,7 +1243,7 @@ jobs:
         test "$GITHUB_BASE_REF" = "$EXPECTED_BASE_REF"
         test "$EXPECTED_DRAFT" = "true"
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1284,7 +1284,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1339,7 +1339,7 @@ jobs:
           2>&1 | tee /tmp/crafting-activation-local-acceptance.log
     - name: Upload sanitized activation evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: crafting-activation-connected-v2-${{ github.event.pull_request.head.sha }}
         path: |
@@ -1368,7 +1368,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1415,7 +1415,7 @@ jobs:
     - name: Bind exact scoped draft PR before installing or running anything
       run: node scripts/fx-temporal-cutover-qualification.mjs --event
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1498,7 +1498,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1577,7 +1577,7 @@ jobs:
           2>&1 | tee /tmp/license-redemption-local-acceptance.log
     - name: Upload sanitized provisioning evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: game-creation-provisioning-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1608,7 +1608,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1710,7 +1710,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Use the repository Node pin
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1773,7 +1773,7 @@ jobs:
         JS
     - name: Retain sanitized native proof
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: manufacturing-timer-${{ github.event.pull_request.head.sha }}
         path: ${{ runner.temp }}/manufacturing-proof.log
@@ -1811,7 +1811,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1875,7 +1875,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/multicurrency-funding-docker.log || true
     - name: Upload disposable diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-funding-core-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1904,7 +1904,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1963,7 +1963,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/multicurrency-marketplace-funding-docker.log || true
     - name: Upload disposable diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-marketplace-funding-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1992,7 +1992,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2054,7 +2054,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/multicurrency-stock-funding-docker.log || true
     - name: Upload disposable diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-stock-funding-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -2095,7 +2095,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2149,7 +2149,7 @@ jobs:
         docker system df 2>&1 | tee -a /tmp/multicurrency-store-funding-docker.log || true
     - name: Upload disposable diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-store-funding-diagnostics-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -2175,7 +2175,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2219,7 +2219,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2269,7 +2269,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2316,7 +2316,7 @@ jobs:
       run: npm run audit:architecture
     - name: Upload exact-head qualification evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref009-reward-qualification-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/ref009/
@@ -2342,7 +2342,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2438,7 +2438,7 @@ jobs:
           scripts/ref-010-access-reset-acceptance.ts 2>&1 | tee /tmp/ref010/current.log
     - name: Upload sanitized exact-source evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref010-qualification-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/ref010/
@@ -2472,7 +2472,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2652,7 +2652,7 @@ jobs:
       run: npm run audit:architecture
     - name: Upload exact-head qualification evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref018-attendance-qualification-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/ref018/
@@ -2675,7 +2675,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2699,7 +2699,7 @@ jobs:
       run: for phase in events leases; do node scripts/ref-046-disposable-qualification.mjs finalize "$phase"; done
     - name: Upload exact-head Campaign receipts and teardown evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref046-owned-phases-${{ github.event.pull_request.head.sha || github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
         path: /tmp/ref018/
@@ -2718,7 +2718,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2777,7 +2777,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2844,7 +2844,7 @@ jobs:
           2>&1 | tee /tmp/game-feature-activation-v2-local-acceptance.log
     - name: Upload sanitized onboarding evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: runtime-stabilization-onboarding-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -2873,7 +2873,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2909,7 +2909,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up the repository Node pin
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2941,7 +2941,7 @@ jobs:
           --read-clients 8 --seconds 20 | tee "$RUNNER_TEMP/task9-mixed-receipt.json"
     - name: Upload aggregate evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: task9-disposable-mixed-receipt
         path: ${{ runner.temp }}/task9-mixed-receipt.json

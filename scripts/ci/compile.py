@@ -12,15 +12,10 @@ W = ROOT/'.github/workflows'
 S = ROOT/'config/ci/suites'
 PINS = {
     'actions/checkout@v7': '3d3c42e5aac5ba805825da76410c181273ba90b1',
-    'actions/checkout@v6': 'd23441a48e516b6c34aea4fa41551a30e30af803',
-    'actions/checkout@v4': '11d5960a326750d5838078e36cf38b85af677262',
-    'actions/setup-node@v7': '820762786026740c76f36085b0efc47a31fe5020',
-    'actions/setup-node@v6': '249970729cb0ef3589644e2896645e5dc5ba9c38',
-    'actions/setup-node@v4': '49933ea5288caeca8642d1e84afbd3f7d6820020',
-    'actions/upload-artifact@v4': 'ea165f8d65b6e75b540449e92b4886f43607fa02',
-    'actions/upload-artifact@v6': 'b7c566a772e6b6bfb58ed0dc250532a479d7789f',
+    'actions/setup-node@v7': '8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce',
+    'actions/upload-artifact@v7': 'cf430e030ddbb5b0abf93d22962f4752f3646cd9',
     'denoland/setup-deno@v2': '22d081ff2d3a40755e97629de92e3bcbfa7cf2ed',
-    'actions/github-script@v8': 'ed597411d8f924073f98dfc5c65a23a2325f34cd',
+    'actions/github-script@v9': '3a2844b7e9c422d3c10d287c895573f7108da1b3',
 }
 CHECKOUT = 'actions/checkout@' + PINS['actions/checkout@v7']
 GROUPS = ('source', 'database', 'browser', 'connected')
@@ -287,7 +282,7 @@ PY
             'name':'Publish Marketplace status', 'needs':['marketplace'],
             'if': "always() && needs.marketplace.result != 'skipped' && github.actor != 'dependabot[bot]' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)",
             'permissions':{'statuses':'write'}, 'runs-on':'ubuntu-24.04', 'timeout-minutes':5,
-            'steps':[{'uses':'actions/github-script@' + PINS['actions/github-script@v8'],
+            'steps':[{'uses':'actions/github-script@' + PINS['actions/github-script@v9'],
                       'env':{'CHECK_RESULT':'${{ needs.marketplace.result }}'},
                       'with':{'script':"""await github.rest.repos.createCommitStatus({
   ...context.repo,

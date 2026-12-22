@@ -669,3 +669,16 @@ test("PR 1172 binds staging admission to validation only", async () => {
   assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
   assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
 });
+
+test("PR 1146 binds monitored action pins to validation only", async () => {
+  const manifestPath = authorityPathForPullRequest(1146);
+  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const input = { manifest, changedPaths: manifest.allowedPaths, pullRequestNumber: 1146, baseRef: "main", manifestPath };
+  assert.equal(verifyAuthority(input).changedPathCount, 106);
+  assert.deepEqual(manifest.requiredFiles, manifest.allowedPaths);
+  for (const gate of ["Domain validation gate", "Browser validation gate", "Release pipeline source gate", "Security validation gate"]) {
+    assert.ok(manifest.criticalJobChecks.includes(gate));
+  }
+  assert.throws(() => verifyAuthority({ ...input, changedPaths: [...input.changedPaths, "backend/supabase/migrations/unreviewed.sql"] }), /does not allow/u);
+  assert.throws(() => verifyAuthority({ ...input, manifest: { ...manifest, productionDeploymentAllowed: true } }), /deny/u);
+});

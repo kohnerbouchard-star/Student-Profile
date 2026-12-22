@@ -34,7 +34,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned browser tooling
@@ -49,7 +49,7 @@ jobs:
       run: |
         test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
         node scripts/admin-v2-business-browser-smoke.mjs
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
         name: admin-business-supervision-browser-${{ github.event.pull_request.head.sha || github.sha }}
@@ -67,7 +67,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -119,7 +119,7 @@ jobs:
       run: node scripts/admin-game-lifecycle-smoke.mjs
     - name: Upload lifecycle diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-game-lifecycle-${{ github.sha }}
         path: |
@@ -140,7 +140,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -160,7 +160,7 @@ jobs:
       run: node scripts/admin-v2-game-lifecycle-browser-smoke.mjs
     - name: Upload native lifecycle diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-lifecycle-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/admin-v2-lifecycle-evidence/
@@ -177,7 +177,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -250,7 +250,7 @@ jobs:
         node scripts/admin-game-creation-browser-smoke-runner.mjs 2>&1 | tee /tmp/admin-game-creation-browser.log
     - name: Upload Admin control diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-game-session-controls-${{ github.event.pull_request.head.sha }}
         path: |
@@ -272,7 +272,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -291,7 +291,7 @@ jobs:
         node scripts/admin-mfa-browser-smoke.mjs 2>&1 | tee "$RUNNER_TEMP/admin-mfa-browser.log"
     - name: Upload Admin MFA diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-mfa-browser-diagnostics
         path: ${{ runner.temp }}/admin-mfa-browser.log
@@ -314,7 +314,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -363,7 +363,7 @@ jobs:
           2>&1 | tee admin-scroll-integrity-artifacts/run.log
     - name: Upload sanitized scroll evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-scroll-integrity-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -388,7 +388,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -534,7 +534,7 @@ jobs:
         cp docs/architecture/inventories/econovaria-architecture-inventory-v2.json "$output/inventory-generated.json"
     - name: Upload browser diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-browser-smoke-${{ github.sha }}
         path: admin-browser-smoke-artifacts/
@@ -553,7 +553,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -617,7 +617,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -646,7 +646,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -689,7 +689,7 @@ jobs:
         ADMIN_V2_CONTRACTS_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
       run: node scripts/sanitize-admin-v2-contracts-evidence.mjs
     - name: Upload Contracts evidence
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-contracts-${{ github.event.pull_request.head.sha || github.sha }}
         path: docs/operations/evidence/admin-ui-v2-contracts/
@@ -707,7 +707,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -736,7 +736,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -761,7 +761,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -791,7 +791,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -842,7 +842,7 @@ jobs:
       run: node scripts/admin-v2-messages-browser-smoke.mjs
     - name: Upload Messages browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-messages-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/admin-v2-messages-evidence/
@@ -861,7 +861,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -923,7 +923,7 @@ jobs:
           | tee /tmp/admin-v2-news-events-evidence/admin-v2-news-events-permission-results.json
     - name: Upload News & Events browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-news-events-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/admin-v2-news-events-evidence/
@@ -942,7 +942,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1000,7 +1000,7 @@ jobs:
       run: node scripts/admin-v2-roster-import-browser-smoke.mjs
     - name: Upload Players V2 browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-players-evidence
         path: |
@@ -1023,7 +1023,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1050,7 +1050,7 @@ jobs:
       run: git diff --check origin/main...HEAD
     - name: Upload Settings browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-v2-settings-evidence-${{ github.event.pull_request.head.sha || github.sha }}
         path: /tmp/admin-v2-settings-evidence/
@@ -1061,10 +1061,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate browser-hosted auth review boundary
@@ -1139,7 +1139,7 @@ jobs:
           scripts/player-edge-trusted-ip-entrypoint-contract.test.mjs \
           scripts/player-production-secret-provision-contract.test.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1193,7 +1193,7 @@ jobs:
         npm run browser 2>&1 | tee "$RUNNER_TEMP/player-terminal-browser.log"
     - name: Upload failed verification log
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: player-terminal-verify-log
         path: ${{ runner.temp }}/player-terminal-verify.log
@@ -1201,7 +1201,7 @@ jobs:
         retention-days: 14
     - name: Upload failed browser artifacts
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: player-terminal-browser-failure
         path: |
@@ -1224,7 +1224,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned browser tooling
@@ -1241,7 +1241,7 @@ jobs:
         test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
         cd player-terminal
         npx playwright test tests/browser/player-business-market.spec.mjs tests/browser/player-business-ipo.spec.mjs
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
         name: business-financial-market-browser-${{ github.event.pull_request.head.sha || github.sha }}
@@ -1258,7 +1258,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned browser tooling
@@ -1275,7 +1275,7 @@ jobs:
         test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
         cd player-terminal
         npx playwright test tests/browser/player-business-workspace.spec.mjs
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
         name: business-financial-reporting-browser-${{ github.event.pull_request.head.sha || github.sha }}
@@ -1299,7 +1299,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1330,7 +1330,7 @@ jobs:
           --project=chromium-desktop --project=chromium-mobile
     - name: Upload browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-multicurrency-treasury-browser-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1356,7 +1356,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1469,7 +1469,7 @@ jobs:
         fi
     - name: Upload Player Terminal diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-player-terminal-diagnostics
         path: |
@@ -1498,7 +1498,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1534,7 +1534,7 @@ jobs:
           --project=chromium-mobile
     - name: Upload focused browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-player-store-fx-final-browser-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1552,7 +1552,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Install pinned browser tooling
@@ -1569,7 +1569,7 @@ jobs:
         test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
         cd player-terminal
         npx playwright test tests/browser/player-business-ipo.spec.mjs tests/browser/player-business-workspace.spec.mjs
-    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       if: always()
       with:
         name: business-primary-ipo-browser-${{ github.event.pull_request.head.sha || github.sha }}
@@ -1593,7 +1593,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1629,7 +1629,7 @@ jobs:
           --project=chromium-mobile
     - name: Upload focused browser evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-store-sales-convergence-player-admin-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1679,7 +1679,7 @@ jobs:
         )
         diff -u <(printf '%s\n' "${expected[@]}") <(printf '%s\n' "${migrations[@]}")
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1787,7 +1787,7 @@ jobs:
         ! git diff --name-only "2b073019ed36ca63cf9a9b3c7acd14569fe88116...HEAD" | grep -Ei 'crafting.*(payload|transport|materializ|generator|reconstruct|snapshot|finaliz)|(payload|transport|materializ|generator|reconstruct|snapshot|finaliz).*crafting'
     - name: Upload Crafting diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: crafting-diagnostics-${{ github.sha }}
         path: |
@@ -1811,7 +1811,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1837,7 +1837,7 @@ jobs:
       run: npx playwright test tests/browser/player-button-click-safety.spec.mjs --project=chromium-desktop --fully-parallel --workers=4
     - name: Upload diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: player-button-click-safety-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -1856,7 +1856,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1900,7 +1900,7 @@ jobs:
       run: node scripts/player-login-identity-smoke.mjs
     - name: Upload cutover diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: player-runtime-cutover-${{ github.sha }}
         path: |
@@ -1919,7 +1919,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1964,7 +1964,7 @@ jobs:
         test "$status" -eq 0
     - name: Upload Player capability failure log
       if: failure() && steps.player_capabilities.outputs.status != '0'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: progression-player-capabilities-${{ github.event.pull_request.head.sha || github.sha }}
         path: ${{ runner.temp }}/player-capabilities.log
@@ -1998,7 +1998,7 @@ jobs:
         test "$status" -eq 0
     - name: Upload backend smoke failure log
       if: failure() && steps.backend_smoke.outputs.status != '0'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: progression-backend-smoke-${{ github.event.pull_request.head.sha || github.sha }}
         path: ${{ runner.temp }}/progression-backend-smoke.log
@@ -2027,14 +2027,14 @@ jobs:
         git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/ref014-source/source-tree.txt"
         git archive --format=tar.gz --output="$RUNNER_TEMP/ref014-source/source.tar.gz" HEAD
     - name: Upload tracked source review input
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref014-source-${{ github.event.pull_request.head.sha || github.sha }}
         path: ${{ runner.temp }}/ref014-source/
         retention-days: 7
         if-no-files-found: error
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2083,7 +2083,7 @@ jobs:
         node scripts/admin-settings-disclosure-smoke.mjs 2>&1 | tee admin-browser-smoke-artifacts/ref014/settings-browser.log
     - name: Upload qualification evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: ref014-settings-${{ github.event.pull_request.head.sha || github.sha }}
         path: admin-browser-smoke-artifacts/
@@ -2103,7 +2103,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm

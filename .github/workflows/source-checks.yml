@@ -68,7 +68,7 @@ jobs:
         exit 0
     - name: Upload admin API diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-api-diagnostics
         path: |
@@ -80,7 +80,7 @@ jobs:
         retention-days: 7
     - name: Upload validated admin API runtime
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-api-runtime
         path: backend/supabase/functions/admin-api/
@@ -128,7 +128,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Verify Admin session manager baseline
@@ -163,11 +163,11 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Check out source
-      uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate scripts and branded email contracts
@@ -200,7 +200,7 @@ jobs:
         test "$(jq -r '.renderedDigest' dist/auth-email-contract/staging-evidence.json)" != \
           "$(jq -r '.renderedDigest' dist/auth-email-contract/production-evidence.json)"
     - name: Upload sanitized template evidence
-      uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-auth-email-contract-${{ github.sha }}
         if-no-files-found: error
@@ -229,7 +229,7 @@ jobs:
         exit 0
     - name: Upload bundle contract audit
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-bundle-contract-audit
         path: |
@@ -264,7 +264,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -312,7 +312,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -354,7 +354,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -412,7 +412,7 @@ jobs:
         exit 0
     - name: Upload backend typecheck diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: backend-typecheck-diagnostics
         path: |
@@ -441,7 +441,7 @@ jobs:
         exit 0
     - name: Upload backend smoke diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: backend-smoke-diagnostics
         path: |
@@ -489,7 +489,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -529,10 +529,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -551,7 +551,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -630,7 +630,7 @@ jobs:
         } 2>&1 | tee "$RUNNER_TEMP/beta-security-typecheck.log"
     - name: Upload Beta Security typecheck diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: beta-security-typecheck-diagnostics
         path: ${{ runner.temp }}/beta-security-typecheck.log
@@ -661,7 +661,7 @@ jobs:
         node scripts/admin-session-manager-smoke.mjs 2>&1 | tee "$RUNNER_TEMP/admin-session-manager.log"
     - name: Upload Admin session-manager diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: admin-session-manager-diagnostics
         path: ${{ runner.temp }}/admin-session-manager.log
@@ -690,7 +690,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -715,7 +715,7 @@ jobs:
         test "$status" -eq 0
     - name: Upload failed runtime contract diagnostics
       if: failure() && steps.runtime-contract.outputs.status != '0'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-banking-runtime-contract-diagnostics
         path: ${{ runner.temp }}/business-banking-runtime-contract.log
@@ -762,7 +762,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Verify exact source and retained authority
@@ -787,11 +787,11 @@ jobs:
     name: Business economy authority contract
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22
     - run: node scripts/business-formation-authority-contract.mjs
@@ -808,7 +808,7 @@ jobs:
         git diff --exit-code -- \
           docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload Business V2 review bundle
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-v2-review-bundle
         path: |
@@ -827,11 +827,11 @@ jobs:
     name: business-economy-v2 / Backend typecheck
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22
         cache: npm
@@ -870,7 +870,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -932,7 +932,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -968,7 +968,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -1004,7 +1004,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Run deterministic classroom load and isolation acceptance
@@ -1020,7 +1020,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1050,7 +1050,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1082,7 +1082,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1122,7 +1122,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1242,7 +1242,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1288,7 +1288,7 @@ jobs:
         git diff --exit-code -- docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload generated architecture inventory
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-architecture-inventory
         path: docs/architecture/inventories/econovaria-architecture-inventory-v2.json
@@ -1304,7 +1304,7 @@ jobs:
         npm run security:verify 2>&1 | tee /tmp/phase10a4-supply-chain-security.log
     - name: Upload authority diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a4-authority-diagnostics
         path: |
@@ -1331,7 +1331,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1417,7 +1417,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1519,7 +1519,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -1562,7 +1562,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1606,7 +1606,7 @@ jobs:
         git diff --exit-code -- docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload generated architecture inventory
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a3-architecture-inventory
         path: docs/architecture/inventories/econovaria-architecture-inventory-v2.json
@@ -1622,7 +1622,7 @@ jobs:
         npm run security:verify 2>&1 | tee /tmp/phase10a3-supply-chain-security.log
     - name: Upload authority diagnostics
       if: failure()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a3-authority-diagnostics
         path: |
@@ -1649,7 +1649,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1759,7 +1759,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1802,7 +1802,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1864,7 +1864,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1894,7 +1894,7 @@ jobs:
       run: node scripts/architecture/build-architecture-inventory.mjs
     - name: Upload generated architecture inventory
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: phase10a2-architecture-inventory
         path: docs/architecture/inventories/econovaria-architecture-inventory-v2.json
@@ -1914,7 +1914,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -1964,7 +1964,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2014,7 +2014,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2118,7 +2118,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2217,7 +2217,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2362,7 +2362,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2403,7 +2403,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2443,7 +2443,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2505,7 +2505,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2551,7 +2551,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2615,7 +2615,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2697,7 +2697,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2752,7 +2752,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate Phase 4A authority foundation
@@ -2767,7 +2767,7 @@ jobs:
         git diff --exit-code -- \
           docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload Phase 4A review bundle
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: business-workforce-payroll-v2-review
         path: |
@@ -2789,7 +2789,7 @@ jobs:
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2811,7 +2811,7 @@ jobs:
       with:
         fetch-depth: 0
         persist-credentials: false
-    - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2869,7 +2869,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2915,7 +2915,7 @@ jobs:
         test "$GITHUB_BASE_REF" = "$EXPECTED_BASE_REF"
         test "$EXPECTED_DRAFT" = "true"
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -2963,7 +2963,7 @@ jobs:
         test "$GITHUB_BASE_REF" = "$EXPECTED_BASE_REF"
         test "$EXPECTED_DRAFT" = "true"
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3012,7 +3012,7 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3075,7 +3075,7 @@ jobs:
         exit 0
     - name: Upload validation diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: required-game-market-timezone-diagnostics
         path: |
@@ -3104,7 +3104,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3181,7 +3181,7 @@ jobs:
         NODE
     - name: Upload immutable candidate calibration evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: crafting-activation-calibration-v3-${{ github.event.pull_request.head.sha }}
         path: |
@@ -3208,7 +3208,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3269,7 +3269,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3417,7 +3417,7 @@ jobs:
         NODE
     - name: Upload validation evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: economic-balance-lab-validation-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -3435,11 +3435,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate runtime configuration contract
@@ -3480,7 +3480,7 @@ jobs:
         exit 0
     - name: Upload environment-neutral diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: environment-neutral-browser-diagnostics
         path: |
@@ -3509,7 +3509,7 @@ jobs:
         persist-credentials: false
         fetch-depth: 0
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3563,7 +3563,7 @@ jobs:
         exit 0
     - name: Upload validation diagnostics
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: exchange-calendar-runtime-v1-diagnostics
         path: /tmp/exchange-calendar-runtime-v1-run-log.txt
@@ -3590,7 +3590,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3751,7 +3751,7 @@ jobs:
         NODE
     - name: Upload deterministic validation evidence
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: full-financial-markets-validation-${{ github.event.pull_request.head.sha || github.sha }}
         path: |
@@ -3774,11 +3774,11 @@ jobs:
     timeout-minutes: 10
     steps:
     - name: Check out repository
-      uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3793,10 +3793,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3817,7 +3817,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha }}
         persist-credentials: false
     - name: Set up pinned Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3876,7 +3876,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3933,7 +3933,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -3989,7 +3989,7 @@ jobs:
         git diff --exit-code -- docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload generated architecture inventory
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-marketplace-architecture-${{ github.event.pull_request.head.sha || github.sha }}
         path: docs/architecture/inventories/econovaria-architecture-inventory-v2.json
@@ -4020,7 +4020,7 @@ jobs:
         EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4083,7 +4083,7 @@ jobs:
         git diff --exit-code -- docs/architecture/inventories/econovaria-architecture-inventory-v2.json
     - name: Upload generated architecture inventory
       if: always()
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: multicurrency-stock-funding-architecture-${{ github.event.pull_request.head.sha || github.sha }}
         path: docs/architecture/inventories/econovaria-architecture-inventory-v2.json
@@ -4122,7 +4122,7 @@ jobs:
         MANUAL_HEAD_SHA: ${{ inputs.expected_head_sha }}
       run: node scripts/manual-pr-context.mjs
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4161,10 +4161,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4186,7 +4186,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate bounded runtime and production-secret contracts
@@ -4204,7 +4204,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Set up Deno
@@ -4310,7 +4310,7 @@ jobs:
         fetch-depth: 0
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4341,7 +4341,7 @@ jobs:
       if: github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.base_ref != 'main')
     - name: Upload repository quality failure log
       if: failure() && steps.repository-tests.outputs.status != '0'
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
         name: repository-quality-log
         path: ${{ runner.temp }}/repository-quality.log
@@ -4366,7 +4366,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4385,10 +4385,10 @@ jobs:
     if: contains(fromJSON(inputs.selected), 'staging-account-recovery__contracts') && (github.event_name == 'pull_request')
     runs-on: ubuntu-24.04
     steps:
-    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version-file: .nvmrc
     - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
@@ -4406,10 +4406,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       with:
         persist-credentials: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
         cache: npm
@@ -4513,7 +4513,7 @@ jobs:
       with:
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Validate deployment source syntax
@@ -4545,7 +4545,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: 22.23.1
     - name: Reject movable action references
@@ -4561,7 +4561,7 @@ jobs:
         ref: ${{ github.event.pull_request.head.sha || github.sha }}
         persist-credentials: false
     - name: Set up Node
-      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
       with:
         node-version: '22'
         cache: npm

@@ -189,6 +189,21 @@ function beforeSuiteMove(name, source) {
   return source.replace(current, former);
 }
 
+// Advance only the two reviewed action references in the frozen workflow.
+function withReviewedRosterActionPins(workflow) {
+  const updates = [
+    ['actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7',
+      'actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7'],
+    ['actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2',
+      'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2'],
+  ];
+  for (const [original, approved] of updates) {
+    assert.equal(workflow.split(original).length, 2);
+    workflow = workflow.replace(original, approved);
+  }
+  return workflow;
+}
+
 test('installation diagnostics run only on locked-tools failure without changing any prior workflow byte', async () => {
   const workflow = await read('../../config/ci/suites/roster-connected-e2e.yml');
   const baseline = execFileSync('git',['-C',root,'show','978b178ac9f21aebf16bd4b3d1ecd2a13b01a966:.github/workflows/roster-connected-e2e.yml'],{encoding:'utf8'});
@@ -199,7 +214,7 @@ test('installation diagnostics run only on locked-tools failure without changing
         run: node scripts/roster-connected/install-diagnostics.mjs
 `;
   assert.equal(workflow.split(id).length,2);assert.equal(workflow.split(step).length,2);
-  assert.equal(workflow.replace(id,'').replace(step,''),baseline);
+  assert.equal(workflow.replace(id,'').replace(step,''),withReviewedRosterActionPins(baseline));
   assert.ok(workflow.indexOf(step)>workflow.indexOf('npx playwright install --with-deps chromium'));
   assert.ok(workflow.indexOf(step)<workflow.indexOf('Validate isolated gate contracts'));
   assert.ok(!step.includes('continue-on-error'));assert.ok(!step.includes('always()'));
@@ -368,7 +383,7 @@ test('checkpoint inverse preserves all original flow bytes and exact runtime gua
     const source = beforeSuiteMove(name, await read(`./${name}`));
     assert.equal(name === 'provisioning.mjs' ? withoutLocalDatabaseTransport(source) : source, expected);
   }
-  assert.equal(await read('../../config/ci/suites/roster-connected-e2e.yml'),baseline('.github/workflows/roster-connected-e2e.yml'));
+  assert.equal(await read('../../config/ci/suites/roster-connected-e2e.yml'),withReviewedRosterActionPins(baseline('.github/workflows/roster-connected-e2e.yml')));
 });
 
 test('each literal checkpoint is bound to the intended source channel and serialized only once',async()=>{

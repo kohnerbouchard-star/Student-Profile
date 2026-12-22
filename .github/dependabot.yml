@@ -38,6 +38,14 @@ updates:
 
   - package-ecosystem: github-actions
     directory: "/"
+    # Compiler outputs only. test_routes requires each SHA in a monitored owner.
+    exclude-paths:
+      - ".github/workflows/browser-checks.yml"
+      - ".github/workflows/browser-validation.yml"
+      - ".github/workflows/connected-checks.yml"
+      - ".github/workflows/database-checks.yml"
+      - ".github/workflows/domain-validation.yml"
+      - ".github/workflows/source-checks.yml"
     schedule:
       interval: weekly
       day: monday

@@ -43,6 +43,30 @@ class Routing(unittest.TestCase):
             self.assertEqual(list(doc['on']), ['workflow_call'])
             self.assertEqual(set(doc['jobs']['verify_selection']['needs']), set(self.workers[group]))
 
+    def test_dependabot_monitors_each_generated_action_at_its_exact_revision(self):
+        config = yaml.load((ROOT/'.github/dependabot.yml').read_text(), Loader=Loader)
+        update, = [entry for entry in config['updates'] if entry['package-ecosystem'] == 'github-actions']
+        self.assertEqual(update['directory'], '/')
+        self.assertEqual(update['schedule']['interval'], 'weekly')
+        excluded = {ROOT/path for path in update['exclude-paths']}
+        self.assertEqual(excluded, {path for path in files() if path.parent == W})
+
+        def actions(paths):
+            refs = set()
+            for path in paths:
+                jobs = yaml.load(path.read_text(), Loader=Loader)['jobs']
+                for job in jobs.values():
+                    for step in job.get('steps', []):
+                        if 'uses' in step:
+                            self.assertRegex(step['uses'], r'^[a-zA-Z0-9_./-]+@[0-9a-f]{40}$')
+                            refs.add(step['uses'])
+            return refs
+
+        monitored = actions({p for p in W.iterdir() if p.suffix in ('.yml', '.yaml')} - excluded)
+        generated = actions(excluded)
+        self.assertTrue(generated)
+        self.assertFalse(generated - monitored, 'Update the reviewed compiler pins and suite sources together')
+
     def test_main_ruleset_and_producers(self):
         settings = json.loads(RULESET.read_text())
         self.assertEqual(settings['conditions'], {'ref_name':{'include':['refs/heads/main'],'exclude':[]}})
