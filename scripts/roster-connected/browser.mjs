@@ -306,6 +306,10 @@ export async function runBrowser(report, checkServerLogs, onBrowser = () => {}, 
     const staff = await login(staffPage, teacher);
     privateValues.push(...staff.secrets);
     authSecrets.push(...staff.authSecrets);
+    report.stage = 'rotation-staff-select-class';
+    await staffPage.locator('#adminGamesStep:not(.hidden)').waitFor({ state: 'visible' });
+    await staffPage.locator('#adminGameList .game-row', { hasText: gameName }).click();
+    await staffPage.waitForURL(/\/admin\/(?:index\.html)?(?:\?.*)?$/u);
     const row = logoutReceipt.students[0];
     const staffLabel = `Synthetic staff label ${randomUUID().slice(0, 12)}`;
     const staffNote = `Synthetic staff note ${randomUUID().slice(0, 12)}`;
@@ -328,6 +332,7 @@ export async function runBrowser(report, checkServerLogs, onBrowser = () => {}, 
       void pending.catch(() => {});
       await editor.getByRole('button', { name: button, exact: true }).click();
       const response = await pending;
+      report.rotationMutationStatus = response.status();
       check(response.ok(), 'rotation-admin-response');
       await editor.waitFor({ state: 'hidden' });
       return response.url().slice(0, -suffix.length);
@@ -337,25 +342,31 @@ export async function runBrowser(report, checkServerLogs, onBrowser = () => {}, 
       await verifyStudentRotation({ game, gameName, row, newCode, staffMetadata: [staffLabel, staffNote],
         pageFor, privateValues, rosterValues, report,
         async saveMetadata() {
+          report.stage = 'rotation-metadata-roster';
           await staffPage.goto(playersUrl);
           const drawer = await openDrawer();
+          report.stage = 'rotation-metadata-editor';
           await drawer.getByRole('button', { name: 'Edit admin metadata', exact: true }).click();
           const editor = staffPage.getByRole('dialog', { name: 'Edit admin metadata', exact: true });
           await editor.getByRole('region', { name: 'Editing player' }).getByText(row.displayName, { exact: true }).waitFor();
           await editor.getByLabel('Staff display label').fill(staffLabel);
           await editor.getByLabel('Staff note').fill(staffNote);
+          report.stage = 'rotation-metadata-save';
           scopedPlayer = await mutation(editor, 'Save profile', 'PATCH', '/settings');
+          report.stage = 'rotation-metadata-staff-readback';
           await staffPage.reload();
           const freshDrawer = await openDrawer();
           await freshDrawer.getByText(staffLabel, { exact: true }).waitFor();
           await freshDrawer.getByText(staffNote, { exact: true }).waitFor();
         },
         async rotate() {
+          report.stage = 'rotation-credential-editor';
           const drawer = staffPage.getByRole('dialog', { name: row.displayName, exact: true });
           await drawer.getByRole('button', { name: 'Update credentials', exact: true }).click();
           const editor = staffPage.getByRole('dialog', { name: 'Update credentials', exact: true });
           await editor.getByRole('region', { name: 'Editing player' }).getByText(row.displayName, { exact: true }).waitFor();
           await editor.getByLabel('New Access Code').fill(newCode);
+          report.stage = 'rotation-credential-save';
           const target = await mutation(editor, 'Update credentials', 'POST', '/access-code/reset');
           equal(target, scopedPlayer, 'rotation-same-staff-target');
           absent(await staffPage.locator('body').innerText(), [row.accessCode, newCode], 'rotation-admin-render-privacy');
