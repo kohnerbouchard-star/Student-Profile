@@ -5,7 +5,7 @@ import { normalizeTerminalBootstrap, mergeTerminalRead } from "../src/api/read-m
 import { renderDashboardPage } from "../src/pages/dashboard-page.js";
 
 const seed = () => normalizeTerminalBootstrap({}, null);
-const ready = (arrival) => ({ ...seed(), capabilities: { routes: { world: true } }, resourceStatus: { worldRuntime: { state: "ready" } }, worldRuntime: { arrival } });
+const ready = (arrival) => ({ ...seed(), capabilities: { routes: { world: true, contracts: true } }, resourceStatus: { worldRuntime: { state: "ready" } }, worldRuntime: { arrival } });
 const actions = (html) => html.match(/<div class="player-terminal-next-actions">(.*?)<\/div><\/section>/s)?.[1] || "";
 test("Dashboard requests World runtime once as an optional resource", () => {
   const plan = resourcesForRoute("dashboard");

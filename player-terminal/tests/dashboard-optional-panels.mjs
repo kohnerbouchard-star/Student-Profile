@@ -22,7 +22,7 @@ test("partial optional data preserves core dashboard and unknown inventory/count
   assert.equal(data.dashboard.contractsActive, null);
   assert.equal(data.dashboard.contractsDueSoon, null);
   assert.equal(dashboardResourceLabel(data, "contracts"), "Unavailable");
-  const html = renderDashboardPage(data);
+  const html = renderDashboardPage({ ...data, capabilities: { routes: { contracts: true } } });
   assert.match(html, /Contract details unavailable/);
   assert.doesNotMatch(html, /Review available contracts/);
   assert.match(html, /data-route="banking"/);
