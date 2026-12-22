@@ -525,7 +525,7 @@ Rows began PLANNED when the plan was adopted. This is the canonical detailed tas
 | [FRD-117](#frd-117) | Player | Player navigation, deep links and contextual help | IN_PROGRESS | Local navigation comparison. Full contextual economic help, exact record links and signed-in acceptance remain open. |
 | [FRD-200](#frd-200) | Admin | Staff access, MFA/recovery and class selection | PLANNED | Parent dependencies remain open; #1153 merged bounded class-return/access recovery. MFA interrupted-enrollment cleanup remains an audit finding. |
 | [FRD-201](#frd-201) | Admin | Admin Overview | PLANNED | Parent dependencies FRD-200/017, whole-route acceptance and current signed-in staging evidence remain open. Merged child work: #1118 loan notices, #1135 responsive Overview/navigation and #1145 leaderboard stability/access clearing. |
-| [FRD-202](#frd-202) | Admin | Admin Players | IN_PROGRESS | Local Players comparison. Scoped credential and one-time CSV results verified in a synthetic fixture. Signed-in lifecycle, Player result and owner review remain open. |
+| [FRD-202](#frd-202) | Admin | Admin Players | IN_PROGRESS | Local drawer and edit-context reflow at `788be7508` on merged `3718c626a`; seven mounted Chromium groups passed. Scoped credentials and one-time CSV results retain prior synthetic evidence. Signed-in lifecycle, Player result and owner review remain open. Public record links require FRD-219/DEP-15. |
 | [FRD-203](#frd-203) | Admin | Admin Attendance | IN_PROGRESS | Paired local Attendance evidence. Parent dependencies remain open. Class-date and daily reward linkage are tested on the local candidate. The local scanner preserves an unconfirmed result and provides an explicit original-request check. Main, connected reward proof, reload recovery, and history/export remain open. Preserve physical scanner and representative browser acceptance. |
 | [FRD-204](#frd-204) | Admin | Admin Market Monitor | IN_PROGRESS | Paired local Portfolio and Market Monitor evidence and mounted access-state checks. Full route and hosted acceptance remain open. |
 | [FRD-205](#frd-205) | Admin | Admin Banking | PLANNED | Unassigned; see dependencies. |
@@ -1295,6 +1295,8 @@ Every card inherits the common completion, state, responsiveness, authority and 
 **Required evidence.** Affected mounted Admin workflow, relevant role/class/command cases, dense and narrow layouts, and an exact-source visual review; apply the common completion rule.
 
 **Source anchors to inspect.** admin/v2/src/core/navigation-registry.js; admin/v2/src/routes/; admin/v2/src/app-controllers.js
+
+**FRD-202 drawer reflow on merged main.** Local `788be7508` on `3718c626a` reconciles the retained drawer and edit-form layout into the existing Players route, stylesheet and browser fixture. All seven mounted Chromium Groups passed, including enlarged-text drawer and edit context. The existing drawer now keeps the selected player readable and actions reachable on short screens. Public record links remain with FRD-219 and DEP-15. FRD-202 remains IN_PROGRESS pending hosted acceptance.
 
 ### FRD-203
 

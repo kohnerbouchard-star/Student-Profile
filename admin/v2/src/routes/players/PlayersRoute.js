@@ -42,7 +42,7 @@ export function PlayersRoute({
     current?.destroy?.();
   }
 
-  function openFormDialog({ title, description, opener, createForm, submit }) {
+  function openFormDialog({ title, description, player, opener, createForm, submit }) {
     destroyDialog();
     let dialog;
     let form;
@@ -59,14 +59,31 @@ export function PlayersRoute({
         return result;
       },
     });
+    const playerName = player ? createElement("strong", {
+      text: player.displayName,
+      attrs: { tabindex: "-1" },
+    }) : null;
+    const target = player ? createElement("section", {
+      className: "admin-players-form__target",
+      attrs: { "aria-label": "Editing player" },
+      children: [
+        playerName,
+        player.rosterLabel ? createElement("span", { text: `Roster label: ${player.rosterLabel}` }) : null,
+        className ? createElement("span", { text: className }) : null,
+      ],
+    }) : null;
     dialog = AdminDialog({
       title,
-      description,
-      content: form.element,
+      description: player ? undefined : description,
+      content: [
+        target,
+        player ? createElement("p", { className: "admin-players-form__guidance", text: description }) : null,
+        form.element,
+      ],
       footer: form.footer,
       size: "large",
       className: "admin-players-dialog",
-      initialFocus: () => form.fields[0]?.control,
+      initialFocus: () => playerName ?? form.fields[0]?.control,
       onClose() {
         queueMicrotask(() => {
           if (activeDialog?.dialog === dialog) destroyDialog();
@@ -91,7 +108,8 @@ export function PlayersRoute({
   function editProfile(player, opener) {
     openFormDialog({
       title: "Edit admin metadata",
-      description: "These staff-only labels and notes do not rename or reassign the player-facing roster identity shown above.",
+      description: "Only staff see these labels and notes.",
+      player,
       opener,
       createForm: (options) => PlayerProfileForm({ ...options, player }),
       submit: (input) => onEditProfile(player, input),
@@ -100,8 +118,9 @@ export function PlayersRoute({
 
   function editCredentials(player, opener) {
     openFormDialog({
-      title: "Update Player credentials",
-      description: "Enter only the credential that should change. Existing Player IDs and Access Codes are not revealed by this screen.",
+      title: "Update credentials",
+      description: "Enter the new Player ID, Access Code, or both.",
+      player,
       opener,
       createForm: (options) => PlayerCredentialForm(options),
       submit: (input) => onUpdateCredentials(player, input),
@@ -128,7 +147,7 @@ export function PlayersRoute({
     });
     actions.append(profileButton, credentialButton);
     detailDrawer = AdminDrawer({
-      title: player.displayName,
+      title: "Player details",
       content: detailContent(player),
       footer: actions,
       size: "large",
@@ -139,6 +158,8 @@ export function PlayersRoute({
         });
       },
     });
+    detailDrawer.panel.removeAttribute("aria-labelledby");
+    detailDrawer.panel.setAttribute("aria-label", player.displayName);
     detailDrawer.body.setAttribute("tabindex", "0");
     detailDrawer.body.setAttribute("role", "region");
     detailDrawer.body.setAttribute("aria-label", "Player details");
