@@ -88,6 +88,19 @@ async function storage(page) {
   return page.evaluate(async()=>({local:{...localStorage},session:{...sessionStorage},
     indexedDb:(await indexedDB.databases()).length,caches:(await caches.keys()).length}));
 }
+
+async function openStudentLogin(page, joinCode, row) {
+  await page.goto(`${BASE}/?mode=player`);
+  await page.locator('#gameCode').fill(joinCode);
+  await page.locator('#playerId').fill(row.playerIdentifier);
+  return async code => {
+    await page.locator('#playerAccessCode').fill(code);
+    const pending = page.waitForResponse(response => response.url() === `${PREFIX}/login` && response.request().method() === 'POST');
+    void pending.catch(() => {});
+    await page.locator('#playerForm button[type="submit"]').click();
+    return pending;
+  };
+}
 // Read-only identity proof binds the creation response's exact game ID, the
 // normalized Game Code hash, imported STU identity and session foreign keys.
 // Only counts, booleans, public identity and a material fingerprint leave SQL.
@@ -148,15 +161,9 @@ export async function verifyStudentAccess({game, gameName, cohorts, pageFor, pri
     const work=async()=>{
       const before=await accountSnapshot(game,joinCode,row);assertAccountReady(before);
       check(before.sessions===0 && before.active===0,'student-no-prior-session');
-      await page.goto(`${BASE}/?mode=player`);await page.locator('#gameCode').waitFor({state:'visible'});
+      const submit=await openStudentLogin(page,joinCode,row);
       check((await cookies()).length===0,'student-anonymous-cookies');
       assertStudentStorage(await storage(page),null,forbidden);
-      await page.locator('#gameCode').fill(joinCode);await page.locator('#playerId').fill(row.playerIdentifier);
-      const submit=async code=>{
-        await page.locator('#playerAccessCode').fill(code);
-        const pending=page.waitForResponse(response=>response.url()===`${PREFIX}/login` && response.request().method()==='POST');
-        void pending.catch(()=>{});await page.locator('#playerForm button[type="submit"]').click();return pending;
-      };
       const denied=await submit(bad), deniedBody=await json(denied);
       assertStudentControlDto(deniedBody,'wrong-code');
       equal(denied.request().postDataJSON(),{gameJoinCode:joinCode,playerIdentifier:row.playerIdentifier,accessCode:bad},'student-wrong-same-identity');
@@ -211,4 +218,95 @@ export async function verifyStudentAccess({game, gameName, cohorts, pageFor, pri
   }
   report.studentAccess={representativeAccounts:2,totalImportedInCohorts:70,allCredentialsAuthenticated:false,
     lifecycleVerified:true,authenticationOutsideImportDeadline:true,cohorts:results};
+}
+
+export async function verifyStudentRotation({game, gameName, row, newCode, staffMetadata, saveMetadata,
+  rotate, pageFor, privateValues, rosterValues, report}) {
+  const joinCode = game.created.data.joinCode;
+  const originalPage = await pageFor();
+  const replacementPage = await pageFor();
+  const readPlayer = async (page, requestHeaders, phase) => {
+    const response = await page.request.get(`${PREFIX}/status`, { headers: requestHeaders, maxRedirects: 0 });
+    const body = await response.json();
+    if (phase === 'revoked') {
+      check(response.status() === 401, 'rotation-revoked-session-status');
+      assertStudentControlDto(body, 'revoked-session');
+      return;
+    }
+    check(response.status() === 200, 'rotation-active-session-status');
+    assertStudentDto(body, row, gameName);
+    privateValues.push(body.csrfToken);
+    const forbidden = [...staffMetadata, row.accessCode, newCode];
+    absent(JSON.stringify(body), forbidden, 'rotation-player-status-privacy');
+    assertStudentStorage(await storage(page), body, forbidden);
+    absent(await page.locator('body').innerText(), forbidden, 'rotation-player-render-privacy');
+  };
+  const signIn = async (page, submit, code) => {
+    const response = await submit(code);
+    check(response.status() === 200, 'rotation-player-login');
+    const body = await response.json();
+    assertStudentDto(body, row, gameName);
+    privateValues.push(body.csrfToken);
+    const headers = await response.request().allHeaders();
+    const device = headers['x-econovaria-device-id'];
+    check(headers.apikey?.startsWith('sb_publishable_') && device, 'rotation-own-public-headers');
+    await page.waitForURL(/\/player-terminal\/(?:index\.html)?(?:#.*)?$/);
+    await page.locator('.player-terminal-app-root').waitFor({ state: 'visible' });
+    const cookies = await page.context().cookies();
+    check(cookies.length === 1 && cookies[0].name === COOKIE && cookies[0].httpOnly, 'rotation-player-cookie');
+    const [cookie] = cookies;
+    privateValues.push(cookie.value);
+    absent(JSON.stringify(cookies), rosterValues, 'rotation-player-cookie-privacy');
+    return { headers: { origin: BASE, apikey: headers.apikey, 'x-econovaria-device-id': device }, cookie };
+  };
+  try {
+    report.stage = 'rotation-original-login';
+    const before = await accountSnapshot(game, joinCode, row);
+    assertAccountReady(before);
+    check(before.sessions === 0, 'rotation-no-prior-session');
+    const submitOriginal = await openStudentLogin(originalPage, joinCode, row);
+    const original = await signIn(originalPage, submitOriginal, row.accessCode);
+    const signed = await accountSnapshot(game, joinCode, row);
+    assertAccountTransition(before, signed, 'login');
+    await readPlayer(originalPage, original.headers);
+
+    report.stage = 'rotation-staff-metadata';
+    await saveMetadata();
+    report.stage = 'rotation-metadata-player-readback';
+    await readPlayer(originalPage, original.headers);
+    equal(await accountSnapshot(game, joinCode, row), signed, 'metadata-preserves-account-session-and-credential');
+
+    report.stage = 'rotation-staff-credentials';
+    await rotate();
+    report.stage = 'rotation-revoked-session';
+    const rotated = await accountSnapshot(game, joinCode, row);
+    assertAccountReady(rotated);
+    check(rotated.material !== signed.material && rotated.sessions === signed.sessions
+      && rotated.active === 0 && rotated.revoked === signed.revoked + 1, 'rotation-credential-and-session-transition');
+    // Use the session issued to the actual browser before the Staff rotation.
+    const { cookie } = original;
+    await readPlayer(replacementPage, { ...original.headers, cookie: `${cookie.name}=${cookie.value}` }, 'revoked');
+
+    report.stage = 'rotation-old-code-rejected';
+    const submitReplacement = await openStudentLogin(replacementPage, joinCode, row);
+    const rejected = await submitReplacement(row.accessCode);
+    check(rejected.status() === 401, 'rotation-old-code-status');
+    assertStudentControlDto(await rejected.json(), 'wrong-code');
+    check((await replacementPage.context().cookies()).length === 0, 'rotation-old-code-no-cookie');
+    assertAccountTransition(rotated, await accountSnapshot(game, joinCode, row), 'wrong');
+
+    report.stage = 'rotation-replacement-player-readback';
+    const replacement = await signIn(replacementPage, submitReplacement, newCode);
+    check(replacement.cookie.value !== original.cookie.value, 'rotation-new-session-cookie');
+    await readPlayer(replacementPage, replacement.headers);
+    assertAccountTransition(rotated, await accountSnapshot(game, joinCode, row), 'login');
+    report.metadataAndRotation = {
+      representativeAccounts: 1, staffMetadataReadBack: true, playerIdentityUnchanged: true,
+      metadataPrivate: true, oldSessionRevoked: true, revokedCookieDenied: true,
+      oldCodeRejected: true, replacementCodeAuthenticated: true, canonicalV2Credential: true,
+    };
+  } finally {
+    await originalPage.context().close();
+    await replacementPage.context().close();
+  }
 }
